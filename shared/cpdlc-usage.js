@@ -110,8 +110,12 @@ export function renderCpdlcStats(s) {
   }
   const c = s.controllers || {};
   const p = s.pilots || {};
+  // KUSA notice opt-outs are a current total, not tied to CPDLC activity: shown even with none recorded.
+  const optTile = s.kusaNotice ? tile("KUSA notice opt-outs", s.kusaNotice.optOuts ?? 0,
+    s.kusaNotice.enabled ? "pilots, all time" : "pilots, all time · telex off") : "";
   if (!s.trackingSince) {
-    return `<p class="muted">No CPDLC activity recorded yet. Counting starts once the hub with usage stats is deployed.</p>`;
+    return `<p class="muted">No CPDLC activity recorded yet. Counting starts once the hub with usage stats is deployed.</p>`
+      + (optTile ? `<div class="cu-tiles">${optTile}</div>` : "");
   }
   const r = s.range || {};
   const cov = rangeCoverage(s);
@@ -129,8 +133,7 @@ export function renderCpdlcStats(s) {
     + tile("Controllers opened", c.opened ?? 0, `${pct(c.signedIn, c.opened)} went on to sign in`)
     + tile("Pilots logged on", p.unique ?? 0, `${p.logons ?? 0} logons`)
     + tile("Pilots per controller", c.signedIn ? (p.unique / c.signedIn).toFixed(1) : "—", "unique, this range")
-    + (s.kusaNotice ? tile("KUSA notice opt-outs", s.kusaNotice.optOuts ?? 0,
-      s.kusaNotice.enabled ? "pilots, all time" : "pilots, all time · telex off") : "")
+    + optTile
     + `</div>`;
   const daily = fillDaily(s.daily, cov.start, cov.end);
 
