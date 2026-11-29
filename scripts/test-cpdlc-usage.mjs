@@ -40,3 +40,15 @@ assert(html.includes('4.5'), 'pilots per controller');
 assert(html.includes('ZJX_23_CTR&lt;') && !html.includes('ZJX_23_CTR<'), 'escaped');
 assert(html.includes('unknown'), 'callsign-only pilot');
 console.log('cpdlc-usage tests passed');
+
+{
+  const { rangeCoverage } = await import('../shared/cpdlc-usage.js');
+  const now = Date.parse('2026-11-29T15:00:00Z');
+  const short = rangeCoverage({ trackingSince: '2026-11-26', range: { days: 7 } }, now);
+  assert(short.tracked === 4 && short.coversAll && short.start === '2026-11-26', 'short history covers all');
+  const long = rangeCoverage({ trackingSince: '2026-11-01', range: { days: 7 } }, now);
+  assert(!long.coversAll && long.start === '2026-11-23' && long.end === '2026-11-29', '7-day window');
+  const all = rangeCoverage({ trackingSince: '2026-11-01', range: { days: null } }, now);
+  assert(all.coversAll && all.start === '2026-11-01', 'since start');
+  console.log('rangeCoverage tests passed');
+}

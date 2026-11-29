@@ -53,6 +53,30 @@ export function fillDaily(daily, from, to) {
   return out;
 }
 
+const DAY_MS = 86400000;
+
+function utcDay(t) {
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/**
+ * Where the requested window starts, and whether it reaches back before
+ * tracking began (then every longer range shows the same totals).
+ */
+export function rangeCoverage(s, now = Date.now()) {
+  const since = s && s.trackingSince;
+  const days = (s && s.range && s.range.days) || 0;
+  const today = utcDay(now);
+  const tracked = since ? Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / DAY_MS) + 1 : 0;
+  const start = days ? utcDay(Date.parse(`${today}T00:00:00Z`) - (days - 1) * DAY_MS) : since;
+  return {
+    tracked,
+    start: since && start < since ? since : start,
+    end: today,
+    coversAll: !days || (since ? days >= tracked : true),
+  };
+}
+
 function tile(label, value, sub) {
   return `<div class="cu-tile"><div class="cu-val">${esc(value)}</div>`
     + `<div class="cu-lbl">${esc(label)}</div>${sub ? `<div class="cu-sub">${esc(sub)}</div>` : ""}</div>`;
@@ -90,15 +114,23 @@ export function renderCpdlcStats(s) {
     return `<p class="muted">No CPDLC activity recorded yet. Counting starts once the hub with usage stats is deployed.</p>`;
   }
   const r = s.range || {};
-  const head = `<p class="muted">Tracking since <b>${esc(s.trackingSince)}</b>`
-    + (r.from ? ` · showing ${esc(r.from)} to ${esc(r.to)}` : " · no activity in this range") + `.</p>`;
+  const cov = rangeCoverage(s);
+  let head = `<p class="muted">Tracking since <b>${esc(s.trackingSince)}</b>`
+    + ` (${cov.tracked} day${cov.tracked === 1 ? "" : "s"} of data)`
+    + ` · showing ${esc(cov.start)} to ${esc(cov.end)}`
+    + (r.from ? "" : " · no activity in this range") + `.</p>`;
+  if (r.days && cov.coversAll) {
+    head += `<p class="cu-note">This range goes back further than tracking does, so it shows everything`
+      + ` recorded so far, the same as <b>Since start</b>. Ranges differ once there is more than`
+      + ` ${r.days} days of data.</p>`;
+  }
   const tiles = `<div class="cu-tiles">`
     + tile("Controllers signed in", c.signedIn ?? 0, `${c.signInSessions ?? 0} sessions`)
     + tile("Controllers opened", c.opened ?? 0, `${pct(c.signedIn, c.opened)} went on to sign in`)
     + tile("Pilots logged on", p.unique ?? 0, `${p.logons ?? 0} logons`)
     + tile("Pilots per controller", c.signedIn ? (p.unique / c.signedIn).toFixed(1) : "—", "unique, this range")
     + `</div>`;
-  const daily = fillDaily(s.daily, r.from, r.to);
+  const daily = fillDaily(s.daily, cov.start, cov.end);
 
   const arts = Object.entries(s.byArtcc || {})
     .sort((a, b) => (b[1].pilots - a[1].pilots) || (b[1].controllers - a[1].controllers));
