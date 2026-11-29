@@ -34,9 +34,12 @@ const html = renderCpdlcStats({
   daily: [{ day: '2026-11-01', controllersOpened: 4, controllersSignedIn: 2, pilots: 9 }],
   controllerList: [{ cid: '1', signedIn: true, signIns: 3, days: 1, callsigns: ['ZJX_23_CTR<'] }],
   pilotList: [{ id: 'cs:AAL1', logons: 1, days: 1, callsigns: ['AAL1'] }],
+  kusaNotice: { enabled: true, optOuts: 7 },
 });
 assert(html.includes('50% went on to sign in'), 'conversion');
 assert(html.includes('4.5'), 'pilots per controller');
 assert(html.includes('ZJX_23_CTR&lt;') && !html.includes('ZJX_23_CTR<'), 'escaped');
 assert(html.includes('unknown'), 'callsign-only pilot');
+assert(/KUSA notice opt-outs/.test(html) && html.includes('>7<'), 'opt-out tile');
+assert(!/KUSA notice opt-outs/.test(renderCpdlcStats({ ok: true, trackingSince: '2026-11-01', range: {} })), 'no tile from an old hub');
 console.log('cpdlc-usage tests passed');
