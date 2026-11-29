@@ -45,19 +45,50 @@ const GROUND = [
   },
 ];
 
-/** A couple airborne so the enroute side of the route menu is exercised too. */
+/**
+ * Airborne traffic. They fly (advanceTestFlights), so the probe, GPD and data blocks change as you watch:
+ * - DAL2201 / AAL1850 head-on at FL350, about 7 minutes apart: a red conflict appears as they close.
+ * - N812CP: an /A (no RNAV) on a Q route: Flight Ineligible for Route coding.
+ * - AAL1850 carries STS/ and RMK/ remarks (the yellow * on the ACL).
+ * - SKW4402 isn't on CPDLC (no L box), for the voice-only paths.
+ */
 const AIRBORNE = [
   {
-    cs: "UAL219", type: "B752", dep: "KATL", arr: "KIAD",
+    cs: "UAL219", type: "B752/L", dep: "KATL", arr: "KIAD",
     route: "KATL PENCL3 PENCL SOT LVL AML KIAD",
     squawk: "4231", assignedSquawk: "4231", alt: 340, gs: 448, hdg: 41,
-    lat: 34.92, lon: -82.71,
+    lat: 34.92, lon: -82.71, cid: "21A",
   },
   {
-    cs: "FDX1290", type: "B763", dep: "KMEM", arr: "KMIA",
+    cs: "FDX1290", type: "B763/L", dep: "KMEM", arr: "KMIA",
     route: "KMEM ELVIS3 HLI MGM CTY LEESE4 KMIA",
     squawk: "6517", assignedSquawk: "6517", alt: 380, gs: 486, hdg: 148,
-    lat: 32.14, lon: -85.03,
+    lat: 32.14, lon: -85.03, cid: "47F", sector: "20",
+  },
+  {
+    cs: "DAL2201", type: "A321/L", dep: "KBNA", arr: "KCLT",
+    route: "KBNA VXV SPA KCLT",
+    squawk: "3301", assignedSquawk: "3301", alt: 350, gs: 455, hdg: 90,
+    lat: 34.60, lon: -84.40, cid: "6C2",
+  },
+  {
+    cs: "AAL1850", type: "B38M/L", dep: "KCLT", arr: "KBNA",
+    route: "KCLT SPA VXV KBNA",
+    squawk: "5702", assignedSquawk: "5702", alt: 350, gs: 445, hdg: 270,
+    lat: 34.60, lon: -82.40, cid: "9D4",
+    rmk: "PBN/A1B1C1D1 DOF/261128 STS/MEDEVAC RMK/PATIENT ON BOARD REQ DIRECT ROUTING",
+  },
+  {
+    cs: "N812CP", type: "BE58/A", dep: "KAGS", arr: "KTRI",
+    route: "KAGS Q22 GRD KTRI",
+    squawk: "4615", assignedSquawk: "4615", alt: 90, gs: 190, hdg: 335,
+    lat: 33.95, lon: -82.10, cid: "3B7",
+  },
+  {
+    cs: "SKW4402", type: "CRJ9/L", dep: "KATL", arr: "KCHA",
+    route: "KATL NOTWO2 NOTWO RMG KCHA",
+    squawk: "2160", assignedSquawk: "2160", alt: 170, gs: 340, hdg: 330,
+    lat: 34.05, lon: -84.75, noCpdlc: true,
   },
 ];
 
@@ -85,6 +116,10 @@ function toRow(f, airborne) {
     source: "manual",
     onFreq: true,
     test: true,
+    rmk: f.rmk || "",
+    noCpdlc: !!f.noCpdlc,
+    testCid: f.cid || "",
+    testSector: f.sector || "",
   };
 }
 
@@ -93,9 +128,52 @@ export function makeTestFlights() {
   return GROUND.map((f) => toRow(f, false)).concat(AIRBORNE.map((f) => toRow(f, true)));
 }
 
-/** Callsigns in the synthetic fleet — used to mark them CPDLC-connected. */
+/** Callsigns in the synthetic fleet on CPDLC — used to mark them connected. */
 export function testCallsigns() {
-  return makeTestFlights().map((a) => a.cs);
+  return makeTestFlights().filter((a) => !a.noCpdlc).map((a) => a.cs);
+}
+
+/** Pretend CRC CIDs (as vUSALink App would learn them from QF readouts): {cs: {cid, sector}}. */
+export function testCids() {
+  const out = {};
+  for (const a of makeTestFlights()) if (a.testCid) out[a.cs] = { cid: a.testCid, sector: a.testSector };
+  return out;
+}
+
+const CLIMB_FPM = 2000;
+
+/**
+ * Moves the airborne test aircraft dtSec seconds along their heading at their groundspeed, and climbs or descends
+ * them toward the altitude you assigned (assigned: {cs: FL}) at 2,000 ft/min. Ground aircraft stay put.
+ */
+export function advanceTestFlights(rows, dtSec, assigned = {}) {
+  for (const a of rows || []) {
+    if (!a || !a.test || !(a.alt > 0) || !(a.gs > 0)) continue;
+    const nm = (a.gs * dtSec) / 3600;
+    const brg = ((+a.hdg || 0) * Math.PI) / 180;
+    a.lat += (nm * Math.cos(brg)) / 60;
+    a.lon += (nm * Math.sin(brg)) / (60 * Math.cos((a.lat * Math.PI) / 180));
+    const want = assigned[a.cs];
+    if (want != null && Number.isFinite(+want) && +want !== a.alt) {
+      const step = (CLIMB_FPM / 100) * (dtSec / 60);
+      a.alt = Math.abs(+want - a.alt) <= step ? +want : a.alt + Math.sign(+want - a.alt) * step;
+      a.alt = Math.round(a.alt * 10) / 10;
+    }
+  }
+}
+
+/** Pilot requests the test fleet sends now and then (CPDLC downlinks), so the request paths get practised. */
+const REQUESTS = [
+  { cs: "UAL219", message: "REQUEST CLIMB TO FL380" },
+  { cs: "FDX1290", message: "REQUEST DIRECT TO CTY" },
+  { cs: "DAL2201", message: "REQUEST DESCENT TO FL310" },
+  { cs: "AAL1850", message: "REQUEST WEATHER DEVIATION UP TO 20NM LEFT OF ROUTE" },
+  { cs: "N812CP", message: "REQUEST CLIMB TO 11000" },
+];
+
+/** The n-th pilot request (cycles through the list). */
+export function testRequest(n) {
+  return REQUESTS[((n % REQUESTS.length) + REQUESTS.length) % REQUESTS.length];
 }
 
 /**

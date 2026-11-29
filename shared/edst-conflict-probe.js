@@ -491,6 +491,8 @@ export function probeConflicts(aircraft, ctx = {}) {
     });
 
     if (status) continue;
+    // On the ground (taxiing or parked, under 40 kt): not probed, or every aircraft at an airport would conflict.
+    if (a.gs != null && Number.isFinite(+a.gs) && +a.gs < 40) continue;
     samplesBy.set(cs, buildProbeSamples(a, {
       assignedFl: assigned[cs],
       altPending: altPending.has(cs),

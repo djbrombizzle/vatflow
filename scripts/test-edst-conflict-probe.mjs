@@ -167,6 +167,12 @@ assert(
   "cleared climb conflict is not muted",
 );
 
+// Aircraft on the ground (under 40 kt) aren't probed: two parked at the same field must not conflict.
+const gA = { cs: "GND1", lat: 33.64, lon: -84.43, alt: 10, gs: 0, hdg: 90, routeFixes: [] };
+const gB = { cs: "GND2", lat: 33.641, lon: -84.431, alt: 10, gs: 12, hdg: 270, routeFixes: [] };
+const mapG = probeConflicts([gA, gB], {});
+assert(mapG.get("GND1").r === 0 && mapG.get("GND2").r === 0 && !mapG.get("GND1").status, "ground aircraft not probed, no status letter");
+
 // No position → X
 const e = { cs: "N1", lat: null, lon: null, alt: 100 };
 assert(probeConflicts([e], {}).get("N1").status === "X", "no position → X");

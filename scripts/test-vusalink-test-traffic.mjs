@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeTestFlights, simulateReply, testCallsigns } from "../shared/vusalink-test-traffic.js";
+import { makeTestFlights, simulateReply, testCallsigns, testCids, advanceTestFlights, testRequest } from "../shared/vusalink-test-traffic.js";
+import { probeConflicts } from "../shared/edst-conflict-probe.js";
+import { fifrCheck, remarksOf } from "../shared/edst-acl-route.js";
 import { createCdrStore, stripRouteEnds } from "../shared/vusalink-clearance.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,7 +30,33 @@ for (const a of flights) {
 
 const callsigns = flights.map((a) => a.cs);
 assert(new Set(callsigns).size === callsigns.length, "callsigns are unique");
-assert(testCallsigns().join() === callsigns.join(), "testCallsigns matches the fleet");
+assert(testCallsigns().join() === flights.filter((a) => !a.noCpdlc).map((a) => a.cs).join(),
+  "testCallsigns is the fleet on CPDLC");
+assert(flights.some((a) => a.noCpdlc), "one aircraft is voice only (not on CPDLC)");
+
+// ---- the airborne scenarios ------------------------------------------------
+const cids = testCids();
+assert(Object.keys(cids).length >= 4 && Object.values(cids).every((v) => /^[0-9A-Z]{3}$/.test(v.cid)), "test CIDs are 3 characters");
+assert(Object.values(cids).some((v) => v.sector), "one track is owned by another sector");
+const fifr = flights.find((a) => fifrCheck(a._routeRaw, a.type));
+assert(fifr && fifr.cs === "N812CP", "N812CP (/A on a Q route) is ineligible for its route");
+assert(flights.some((a) => remarksOf(a.rmk).sts === "MEDEVAC"), "one aircraft has STS/MEDEVAC remarks");
+
+// The head-on pair: no conflict at first (about 100 NM apart), red once they've closed.
+const pair = () => makeTestFlights().filter((a) => a.cs === "DAL2201" || a.cs === "AAL1850");
+const p0 = pair();
+assert(probeConflicts(p0, {}).get("DAL2201").r === 0, "the head-on pair starts without a conflict");
+advanceTestFlights(p0, 150, {});
+assert(probeConflicts(p0, {}).get("DAL2201").r >= 1, "after 2.5 min the head-on pair is a red conflict");
+const p1 = pair();
+const alt0 = p1[0].alt;
+advanceTestFlights(p1, 60, { DAL2201: 370 });
+assert(p1.find((a) => a.cs === "DAL2201").alt === 370 && alt0 === 350, "an assigned altitude is flown at 2,000 ft/min");
+const g = makeTestFlights();
+const before = g.find((a) => a.cs === "DAL1234").lat;
+advanceTestFlights(g, 60, {});
+assert(g.find((a) => a.cs === "DAL1234").lat === before, "ground aircraft don't move");
+assert(/^REQUEST /.test(testRequest(0).message) && testRequest(5).cs === testRequest(0).cs, "pilot requests cycle");
 
 // Ground aircraft are the point of the exercise — the clearance panel opens for them.
 const ground = flights.filter((a) => a.gs <= 50);

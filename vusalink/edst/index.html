@@ -3036,13 +3036,21 @@ function persist(){LS.set('vedst_settings',settings);LS.set('vedst_min',minCount
   LS.set('vedst_manual',manual);LS.set('vedst_assigned',assigned);LS.set('vedst_sq_pending',sqPending);}
 //============================================================ TEST MODE
 // Synthetic traffic so the board can be practised without a VATSIM position or
-// a CPDLC logon. Hard-gated to signed-out/observer sessions and to the main
-// window, and sendCpdlc short-circuits, so nothing can reach the hub.
+// a CPDLC logon. Main window only. Signed out, or signed in but not controlling
+// (no verified position): while it's on, sendCpdlc short-circuits, api() sends
+// nothing to the hub, the poll stops and nothing is echoed to CRC.
 let testFlights=[];                      // populated on first activation
 let testMod=null;
 const testReplyTimers=[];
+let testSignedIn=false;                  // turned on this page load while signed in (never restored on reload)
+let testTick=null, testReqTimer=null, testReqN=0, testLastTick=0;
+function testAllowed(){
+  if(listMode()||crcMode())return false;
+  return monitorMode()||(hubMode()&&!verifyOK);
+}
 function testMode(){
-  return !!settings.testMode&&!listMode()&&!crcMode()&&monitorMode();
+  if(!settings.testMode||listMode()||crcMode())return false;
+  return monitorMode()||(testSignedIn&&hubMode()&&!verifyOK);
 }
 async function testEnsureMod(){
   if(testMod)return testMod;
@@ -3058,20 +3066,53 @@ async function setTestMode(on){
   if(on){
     await testEnsureMod();
     testFlights=testMod.makeTestFlights();
+    liveFlights=[];                      // live traffic stays out of the board and the probe
     // Show them as CPDLC-connected so the L box and the ground filter behave.
     testMod.testCallsigns().forEach(cs=>connected.add(cs));
+    // Pretend CRC CIDs, as vUSALink App would learn them from QF readouts.
+    Object.entries(testMod.testCids()).forEach(([cs,v])=>crcCidByCs.set(cs,v));
+    testStartTraffic();
     setVat('','TEST MODE — synthetic traffic, nothing is sent');
     setHoppie(true,'TEST MODE — uplinks are simulated');
     logMsg('sys','','TEST MODE on — synthetic aircraft, no uplink leaves the browser');
   }else{
     testClearTimers();
-    testFlights.forEach(a=>connected.delete(a.cs));
+    testStopTraffic();
+    testFlights.forEach(a=>{connected.delete(a.cs);if(a.testCid)crcCidByCs.delete(a.cs);});
     testFlights=[];
+    testSignedIn=false;
     logMsg('sys','','TEST MODE off');
     refreshVatsim(true);
   }
   if(btn)btn.classList.toggle('test-on',!!on);
   updateMode();renderBoard();
+}
+// The test fleet flies: every 4 s the airborne aircraft move along their heading and climb or descend to the
+// altitude you assigned, and the probe runs. Every 90 s (first after 25 s) one of them sends a pilot request.
+function testStartTraffic(){
+  testStopTraffic();
+  testLastTick=Date.now();
+  testTick=setInterval(()=>{
+    if(!testMode()){testStopTraffic();return;}
+    const now=Date.now(),dt=Math.min(30,(now-testLastTick)/1000);testLastTick=now;
+    testMod.advanceTestFlights(testFlights,dt,assigned);
+    if(!menusOpen())renderBoard();
+    if(typeof runConflictProbe==='function')runConflictProbe();
+  },4000);
+  const req=()=>{
+    if(!testMode())return;
+    const r=testMod.testRequest(testReqN++);
+    if(r&&connected.has(r.cs)&&testFlights.some(a=>a.cs===r.cs)){
+      handleIncoming({from:r.cs,type:'cpdlc',packet:'/data2/'+(900+testReqN)+'//Y/'+r.message});
+      renderBoard();
+    }
+    testReqTimer=setTimeout(req,90000);
+  };
+  testReqTimer=setTimeout(req,25000);
+}
+function testStopTraffic(){
+  if(testTick){clearInterval(testTick);testTick=null;}
+  if(testReqTimer){clearTimeout(testReqTimer);testReqTimer=null;}
 }
 // Stand-in for sendCpdlc: logs the uplink, tracks the WILCO the same way a real
 // send does, and schedules a synthetic pilot reply.
@@ -3105,22 +3146,25 @@ function syncTestUi(){
   const on=testMode();
   if(btn){
     btn.classList.toggle('test-on',on);
-    btn.disabled=!on&&!monitorMode();
+    btn.disabled=!on&&!testAllowed();
     btn.title=on?'TEST MODE on — synthetic aircraft, nothing is sent'
-      :monitorMode()?'Practise with synthetic aircraft — nothing is sent to the hub'
-      :'TEST MODE is for signed-out sessions only';
+      :testAllowed()?'Practise with synthetic aircraft — nothing is sent to the hub or CRC'
+      :'TEST MODE is off while you control a position (verified on the network)';
   }
   if(!on&&testFlights.length){
     testClearTimers();
-    testFlights.forEach(a=>connected.delete(a.cs));
+    testStopTraffic();
+    testFlights.forEach(a=>{connected.delete(a.cs);if(a.testCid)crcCidByCs.delete(a.cs);});
     testFlights=[];
+    testSignedIn=false;
   }
 }
 (function wireTestMode(){
   const btn=document.getElementById('btnTest');
   if(btn)btn.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
-    if(!testMode()&&!monitorMode()){flashStatus('TEST MODE is for signed-out sessions');return;}
+    if(!testMode()&&!testAllowed()){flashStatus('TEST MODE is off while you control a position');return;}
+    if(!testMode())testSignedIn=hubMode();
     setTestMode(!testMode());
   });
   // Restore a persisted TEST MODE once the board has booted.
@@ -3725,6 +3769,7 @@ async function api(path,extra){
     return {ok:false,error:'list view is read-only'};
   }
   let url, body;
+  if(testMode()&&hubMode())return {ok:false,error:'TEST MODE'};   // nothing reaches the hub while testing
   if(hubMode()){                      // hub API (signed-in session)
     const cid=(settings.cid||'').trim();
     const ep=HUB_EP[path];
@@ -3872,7 +3917,7 @@ function applyUplinkEffects(cs,min,effects){
 let hostCrcEcho=false;
 // amend: true for an AMEND (the app types it even with its CRC ECHO toggle off; AMEND is an explicit "put this in CRC").
 function crcEcho(text,amend){
-  if(!hostCrcEcho)return false;
+  if(!hostCrcEcho||testMode())return false;   // TEST MODE never types into CRC
   try{window.chrome.webview.postMessage(JSON.stringify({t:'crcEcho',text,amend:!!amend}));return true;}catch(e){return false;}
 }
 // entry.crc is the ERAM command without the FLID ("QU LUNNI" -> "QU LUNNI DAL123"), or has a {FLID} placeholder
@@ -4067,6 +4112,7 @@ function applyQueueCollapsed(){
 }
 async function pollOnce(){
   if(!configured()&&!hubMode())return;
+  if(testMode())return;                   // TEST MODE: nothing from the hub
   try{const res=await api('/api/poll',{sinceGi:giSince});
     setHoppie(true,hubMode()?('hub '+(hubArtcc||'\u2026')):('online as '+settings.station));
     if(res.error){setHoppie(false,res.error==='VATSIM sign-in required'?'sign in required':'verify position to send');return;}
