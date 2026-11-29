@@ -129,6 +129,8 @@ export function renderCpdlcStats(s) {
     + tile("Controllers opened", c.opened ?? 0, `${pct(c.signedIn, c.opened)} went on to sign in`)
     + tile("Pilots logged on", p.unique ?? 0, `${p.logons ?? 0} logons`)
     + tile("Pilots per controller", c.signedIn ? (p.unique / c.signedIn).toFixed(1) : "—", "unique, this range")
+    + (s.kusaNotice ? tile("KUSA notice opt-outs", s.kusaNotice.optOuts ?? 0,
+      s.kusaNotice.enabled ? "pilots, all time" : "pilots, all time · telex off") : "")
     + `</div>`;
   const daily = fillDaily(s.daily, cov.start, cov.end);
 
