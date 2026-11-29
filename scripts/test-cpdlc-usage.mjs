@@ -42,6 +42,8 @@ assert(html.includes('ZJX_23_CTR&lt;') && !html.includes('ZJX_23_CTR<'), 'escape
 assert(html.includes('unknown'), 'callsign-only pilot');
 assert(/KUSA notice opt-outs/.test(html) && html.includes('>7<'), 'opt-out tile');
 assert(!/KUSA notice opt-outs/.test(renderCpdlcStats({ ok: true, trackingSince: '2026-11-01', range: {} })), 'no tile from an old hub');
+const empty = renderCpdlcStats({ ok: true, trackingSince: null, kusaNotice: { enabled: true, optOuts: 3 } });
+assert(/No CPDLC activity/.test(empty) && /KUSA notice opt-outs/.test(empty) && empty.includes('>3<'), 'opt-out tile with no activity');
 console.log('cpdlc-usage tests passed');
 
 {
