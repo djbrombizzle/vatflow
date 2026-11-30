@@ -59,8 +59,8 @@
 <body>
 <div id="vatflowAppNav"></div>
 <main class="page">
-  <p class="eyebrow">MSFS 2024 add-on · test build 0.1.1 · 1 Nov 2026</p>
-  <h1>VATFLOW Tower Cab <span class="ver">v0.1.1</span></h1>
+  <p class="eyebrow">MSFS 2024 add-on · test build 0.2.0 · 30 Nov 2026</p>
+  <h1>VATFLOW Tower Cab <span class="ver">v0.2.0</span></h1>
   <p>A tower cab you load like an aircraft at any airport. It moves itself up onto the sim's control tower and gives you a
   real tower-cab view of live VATSIM traffic, with working controller screens on the consoles: tower and ground radar,
   departure sequence, IDS, IDST releases, VATSMART, ramp maps, flight strip bays and runway / taxiway closures.</p>
@@ -69,7 +69,7 @@
   <h2>Downloads</h2>
   <div class="downloads">
     <a class="dl main" href="downloads/tower-cab/VATFLOW-Tower-Cab.zip" download>
-      <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.1.1 · 1 Nov 2026 · 56 MB · <a href="#changelog" style="color:inherit">what changed</a></span></span></div>
+      <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.2.0 · 30 Nov 2026 · 56 MB · what changed: see Changelog below</span></span></div>
       <span class="btn">DOWNLOAD</span>
     </a>
     <a class="dl" href="downloads/tower-cab/VATFLOW-Tower-Cab-Manual.pdf" target="_blank" rel="noopener">
@@ -112,7 +112,15 @@
   <h2 id="changelog">Changelog</h2>
   <p>Which version you have: the <code>package_version</code> in <code>Community\vatflow-towercab\manifest.json</code>, or the first line of its <code>READ ME - install.txt</code>.</p>
   <div class="changes">
-    <h3>0.1.1<span class="when">1 Nov 2026</span><span class="tag">LATEST</span></h3>
+    <h3>0.2.0<span class="when">30 Nov 2026</span><span class="tag">LATEST</span></h3>
+    <ul>
+      <li><b>New VATUSA OIS screen</b> (any screen's MENU &gt; VATUSA OIS): ground stops, GDPs and rate programs, NTML restrictions, the FCAs in force, and FCA release times (CFR / EDCT) for flights leaving your airport, live from the vZDC OIS. Anything about your airport or ARTCC is amber, and a ground stop or GDP at your airport shows as a banner.</li>
+      <li>TOWER SETUP has an <b>[X] OIS</b> switch: off takes it out of the MENU and stops asking the OIS.</li>
+      <li>The version shows on TOWER SETUP, next to its title.</li>
+    </ul>
+  </div>
+  <div class="changes">
+    <h3>0.1.1<span class="when">1 Nov 2026</span></h3>
     <ul>
       <li><b>Fixed: the cab's position wasn't kept after restarting MSFS.</b> The TOWER SETUP move buttons now save the spot for that airport as soon as the cab gets there, so the next flight goes straight back to it. Your existing saved spots carry over.</li>
       <li>TOWER SETUP says <b>COULD NOT SAVE</b> if the sim's storage doesn't keep a saved spot.</li>
@@ -128,6 +136,7 @@
     </ul>
   </div>
   <div class="grid">
+    <figure><img src="downloads/tower-cab/ois.jpg" alt="VATUSA OIS screen"><figcaption>The VATUSA OIS screen (sample data).</figcaption></figure>
     <figure><img src="downloads/tower-cab/closures.jpg" alt="Closure objects"><figcaption>Closure objects: porta potty, dirt and rock piles, lighted X, trucks, barricades.</figcaption></figure>
     <figure><img src="downloads/tower-cab/halloween.jpg" alt="Halloween decorations"><figcaption>Halloween on the back console.</figcaption></figure>
     <figure><img src="downloads/tower-cab/exterior.jpg" alt="The cab from outside"><figcaption>The cab from outside.</figcaption></figure>
