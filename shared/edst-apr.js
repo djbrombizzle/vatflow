@@ -96,8 +96,9 @@ export function aprProblems(row, flight, now = Date.now()) {
   }
   const a = String(acft || "");
   if (/RNAV|GPS|DME\/DME/.test(a) && !RNAV.has(equipSuffix(flight.type))) out.push("EQUIPMENT");
-  if (/NON[- ]?JET|PROP|PISTON|SINGLE ENGINE/.test(a)) { if (cls === "jet") out.push("AIRCRAFT CLASS"); }
-  else if (/JET/.test(a) && cls && cls !== "jet") out.push("AIRCRAFT CLASS");
+  const jets = /\bJETS?\b|TURBOJET/.test(a.replace(/NON[- ]?JETS?/g, "")), props = /NON[- ]?JET|PROP|PISTON|SINGLE ENGINE/.test(a);
+  if (props && !jets) { if (cls === "jet") out.push("AIRCRAFT CLASS"); }            // "TURBOJETS & TURBOPROPS" takes both
+  else if (jets && !props && cls && cls !== "jet") out.push("AIRCRAFT CLASS");
   if (!inHours(hours, now)) out.push("TIME");
   return out;
 }

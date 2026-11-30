@@ -49,6 +49,7 @@ const NAV_ITEMS = [
       { id: "erids", href: "erids.html", label: "ERIDS" },
       { id: "swim2vice", href: "swim2vice.html", label: "SWIM \u2192 vICE" },
       { id: "controller-list", href: "controller-list.html", label: "Controller List" },
+      { id: "prd-check", href: "prd-check.html", label: "Preferred Routes" },
     ],
   },
   {
