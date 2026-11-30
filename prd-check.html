@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Preferred Route Checker — VATFLOW</title>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<style>
+  :root {
+    --bg: #080b10;
+    --panel: #0e1319;
+    --panel2: #121922;
+    --text: #d4dde6;
+    --muted: #8a97a3;
+    --dim: #5c6b78;
+    --amber: #e8a838;
+    --cyan: #3fb7b0;
+    --green: #57d98a;
+    --red: #e07070;
+    --line: #1e2834;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --vatflow-nav-h: 28px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--ui); }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 700; }
+  main { max-width: 1280px; margin: 0 auto; padding: calc(var(--vatflow-nav-h) + 20px) 16px 40px; }
+  h1 { font-family: var(--mono); font-size: 18px; letter-spacing: 0.14em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0 0 16px; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  select, input[type=text], button {
+    font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--panel);
+    border: 1px solid #2a3644; border-radius: 6px; padding: 7px 10px;
+  }
+  input[type=text] { text-transform: uppercase; }
+  #aptIn { width: 220px; }
+  #q { width: 200px; }
+  button { cursor: pointer; }
+  button:hover, select:hover { border-color: var(--amber); }
+  button.on { border-color: var(--amber); color: var(--amber); }
+  label.chk { font-family: var(--mono); font-size: 12px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button + button { border-left: none; }
+  .status { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-left: auto; }
+  .status.err { color: var(--red); }
+
+  .sum { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+  .sum button { font-size: 12px; padding: 5px 10px; display: inline-flex; gap: 7px; align-items: baseline; }
+  .sum b { font-size: 15px; }
+  .sum .flag b { color: var(--red); }
+  .sum .check b { color: var(--amber); }
+  .sum .ok b { color: var(--green); }
+  .sum .none b { color: var(--muted); }
+
+  .tbl { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  th { text-align: left; font-weight: 500; color: var(--dim); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--panel2); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.fl { cursor: pointer; }
+  tr.fl:hover td { background: #111821; }
+  tr.fl.open td { background: #121a24; border-bottom-color: transparent; }
+  td.cs { font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; }
+  td.nw { white-space: nowrap; }
+  td.rte { color: var(--muted); overflow-wrap: anywhere; min-width: 260px; }
+  .muted { color: var(--dim); }
+  .badge { display: inline-block; font-size: 10px; letter-spacing: 0.08em; padding: 2px 7px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+  .badge.flag { color: var(--red); background: rgba(224, 112, 112, 0.12); font-weight: 700; }
+  .badge.check { color: var(--amber); }
+  .badge.ok { color: var(--green); }
+  .badge.none, .badge.na { color: var(--dim); border-color: transparent; padding-left: 0; }
+  .tag { font-size: 10px; letter-spacing: 0.06em; color: var(--muted); }
+  .tag.pre { color: var(--dim); }
+  .off { color: var(--red); text-decoration: underline wavy rgba(224, 112, 112, 0.6); text-underline-offset: 3px; }
+  .miss { color: var(--amber); font-weight: 700; }
+
+  tr.det td { padding: 2px 10px 12px 10px; background: #121a24; }
+  .det-grid { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 12px; align-items: baseline; }
+  .det-grid .k { color: var(--dim); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+  .det-grid .v { overflow-wrap: anywhere; line-height: 1.5; }
+  .prd { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 4px 0; border-top: 1px dashed var(--line); }
+  .prd:first-child { border-top: none; }
+  .prd .r { flex: 1 1 340px; overflow-wrap: anywhere; }
+  .prd .m { color: var(--dim); font-size: 11px; }
+  .prd.inel .r { color: var(--dim); text-decoration: line-through; text-decoration-color: rgba(92, 107, 120, 0.6); }
+  .prd button { font-size: 11px; padding: 2px 8px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 24px 14px; }
+  .foot { color: var(--dim); font-size: 11px; line-height: 1.6; margin-top: 18px; }
+  .foot b { color: var(--muted); font-weight: 600; }
+
+  @media (max-width: 720px) {
+    #aptIn, #q { width: 100%; }
+    .status { margin-left: 0; width: 100%; }
+    .det-grid { grid-template-columns: 1fr; }
+    .tbl { overflow-x: visible; }
+    thead { display: none; }
+    table, tbody, tr, td { display: block; }
+    tr.fl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+    tr.fl.open { border-bottom-color: transparent; background: #121a24; }
+    tr.fl td { padding: 0; border: none; background: none !important; }
+    td.rte { flex-basis: 100%; min-width: 0; }
+    tr.det td { padding: 0 12px 12px; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+<main>
+  <h1>PREFERRED ROUTE CHECKER</h1>
+  <p class="sub">Departures on the ground and prefiles, filed route against the FAA preferred routes from their airport to their destination. No preferred route for the city pair: no flag.</p>
+
+  <div class="bar">
+    <div class="seg" id="modeSeg">
+      <button type="button" data-mode="artcc" class="on">ARTCC</button>
+      <button type="button" data-mode="apt">Airport</button>
+    </div>
+    <select id="artccSel" aria-label="ARTCC"></select>
+    <input type="text" id="aptIn" placeholder="KATL KCLT…" autocomplete="off" spellcheck="false" aria-label="Departure airports" hidden>
+    <input type="text" id="q" placeholder="Callsign, dest, fix…" autocomplete="off" spellcheck="false" aria-label="Search">
+    <span class="status" id="status">Loading…</span>
+  </div>
+  <div class="bar">
+    <label class="chk"><input type="checkbox" id="optGnd" checked> On the ground</label>
+    <label class="chk"><input type="checkbox" id="optPre" checked> Prefiles</label>
+    <label class="chk" title="Hide flights with no preferred route, or none that applies to them"><input type="checkbox" id="optHideNone"> Hide flights with no preferred route</label>
+  </div>
+  <div class="sum" id="sum"></div>
+  <div class="tbl" id="out"></div>
+  <p class="foot">
+    <b>FLAG</b>: the filed route doesn't follow any preferred route that applies to the flight.
+    <b>CHECK</b>: close to one (it has every preferred fix in order plus extras, or one item differs); the differences are marked.
+    <b>OK</b>: on a preferred route. SID and STAR chart numbers are ignored, and a SID or STAR is accepted where the preferred route leaves it open.
+    Preferred routes only count when they apply to the flight: the altitude, aircraft class, equipment (RNAV) and hours in the database
+    (hours checked at the filed departure time). If there are some but none applies, the flight shows <b>N/A</b> and isn't flagged.
+    Departure airports are placed in an ARTCC by their position. Click a row for every preferred route. Source:
+    <span id="prdSrc">FAA National Preferred Routes database</span>; traffic from the VATSIM data feed. Reference only.
+  </p>
+</main>
+
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+import { getAirport, loadAirports } from "./shared/fca-metering.js";
+import { fetchArtccBoundaries, artccForPoint } from "./shared/artcc-scope.js";
+import { ARTCC_LIST } from "./shared/artcc-constants.js";
+import { shortApt } from "./shared/edst-acl-route.js";
+import { checkFlight } from "./shared/prd-check.js";
+import { isUserTyping, VATSIM_FEED_MS } from "./shared/vatflow-refresh.js";
+
+const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
+const PREFS_KEY = "vatflow.prdCheck.prefs";
+const GND_KT = 40, GND_NM = 6;
+
+mountVatflowNav(document.getElementById("vatflowAppNav"), "prd-check");
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let prefs = {};
+try { prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {}; } catch (_) { prefs = {}; }
+const url = new URLSearchParams(location.search);
+let mode = url.get("apt") ? "apt" : url.get("artcc") ? "artcc" : (prefs.mode === "apt" ? "apt" : "artcc");
+let statusFilter = "";
+const open = new Set();
+let feed = null, feedAt = 0, feedErr = "";
+let geoReady = false;
+let prdDests = null, prdInfo = "";
+const prdRows = new Map();      // DEST -> rows | null (loading) | [] (none)
+
+function savePrefs() {
+  const p = { mode, artcc: $("artccSel").value, apt: $("aptIn").value, gnd: $("optGnd").checked, pre: $("optPre").checked, hideNone: $("optHideNone").checked };
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {}
+}
+
+/* ---------------- setup ---------------- */
+
+$("artccSel").innerHTML = ARTCC_LIST.map(a => `<option value="${a}">${a}</option>`).join("");
+$("artccSel").value = (url.get("artcc") || prefs.artcc || "ZDC").toUpperCase();
+if (!$("artccSel").value) $("artccSel").value = "ZDC";
+$("aptIn").value = (url.get("apt") || prefs.apt || "").toUpperCase();
+if (prefs.gnd === false) $("optGnd").checked = false;
+if (prefs.pre === false) $("optPre").checked = false;
+if (prefs.hideNone) $("optHideNone").checked = true;
+setMode(mode);
+
+$("modeSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-mode]");
+  if (b) { setMode(b.dataset.mode); savePrefs(); render(); if (mode === "apt") $("aptIn").focus(); }
+});
+$("artccSel").addEventListener("change", () => { savePrefs(); render(); });
+$("aptIn").addEventListener("input", () => { savePrefs(); render(); });
+$("q").addEventListener("input", () => render());
+["optGnd", "optPre", "optHideNone"].forEach(id => $(id).addEventListener("change", () => { savePrefs(); render(); }));
+$("sum").addEventListener("click", e => {
+  const b = e.target.closest("button[data-st]");
+  if (!b) return;
+  statusFilter = statusFilter === b.dataset.st ? "" : b.dataset.st;
+  render();
+});
+$("out").addEventListener("click", e => {
+  const c = e.target.closest("button[data-copy]");
+  if (c) {
+    e.stopPropagation();
+    navigator.clipboard?.writeText(c.dataset.copy).then(() => { c.textContent = "COPIED"; setTimeout(() => { c.textContent = "COPY"; }, 1200); }, () => {});
+    return;
+  }
+  const tr = e.target.closest("tr.fl");
+  if (!tr) return;
+  const cs = tr.dataset.cs;
+  open.has(cs) ? open.delete(cs) : open.add(cs);
+  render();
+});
+
+function setMode(m) {
+  mode = m;
+  $("modeSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  $("artccSel").hidden = m !== "artcc";
+  $("aptIn").hidden = m !== "apt";
+}
+
+Promise.all([loadAirports().catch(() => null), fetchArtccBoundaries().catch(() => null)])
+  .then(() => { geoReady = true; render(); });
+fetch("data/prd/index.json").then(r => r.json()).then(j => {
+  prdDests = new Set(j.dests || []);
+  prdInfo = `FAA National Preferred Routes database, ${j.routes} routes (built ${j.generated})`;
+  $("prdSrc").textContent = prdInfo;
+  render();
+}).catch(() => { prdDests = new Set(); feedErr = feedErr || "Preferred route data unavailable"; render(); });
+poll();
+setInterval(poll, VATSIM_FEED_MS);
+
+async function poll() {
+  try {
+    const r = await fetch(VATSIM_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    feed = await r.json();
+    feedAt = Date.now();
+    feedErr = "";
+  } catch (e) {
+    feedErr = "VATSIM feed unavailable (" + (e.message || e) + ")";
+  }
+  if (!isUserTyping() || document.activeElement === $("q") || document.activeElement === $("aptIn")) render();
+}
+
+/* ---------------- data ---------------- */
+
+function prdFor(arr) {
+  const key = shortApt(arr);
+  if (!prdDests || !prdDests.has(key)) return [];
+  if (prdRows.has(key)) return prdRows.get(key);
+  prdRows.set(key, null);
+  fetch(`data/prd/to-${encodeURIComponent(key)}.json`).then(r => (r.ok ? r.json() : []))
+    .catch(() => []).then(rows => { prdRows.set(key, rows || []); scheduleRender(); });
+  return null;
+}
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => { renderQueued = false; render(); }, 30);
+}
+
+function nm(a, b) {
+  const R = 3440.065, r = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+const artccCache = new Map();
+function depArtcc(dep) {
+  if (artccCache.has(dep)) return artccCache.get(dep);
+  const ll = getAirport(dep);
+  const a = ll ? artccForPoint(ll[0], ll[1]) : null;
+  if (geoReady) artccCache.set(dep, a);
+  return a;
+}
+
+function aptList() {
+  return $("aptIn").value.toUpperCase().split(/[\s,;]+/).filter(Boolean)
+    .flatMap(a => [a, a.length === 3 ? "K" + a : a, shortApt(a)]);
+}
+
+function departures() {
+  if (!feed) return [];
+  const want = mode === "apt" ? new Set(aptList()) : null;
+  const artcc = $("artccSel").value;
+  const inScope = dep => {
+    if (want) return want.has(dep) || want.has(shortApt(dep));
+    return geoReady && depArtcc(dep) === artcc;
+  };
+  const out = [];
+  const add = (p, prefile) => {
+    const fp = p.flight_plan;
+    if (!fp || !fp.departure || !fp.arrival) return;
+    if (String(fp.flight_rules || "I").toUpperCase() === "V") return;
+    const dep = fp.departure.toUpperCase();
+    if (!inScope(dep)) return;
+    if (!prefile) {
+      if ((p.groundspeed || 0) > GND_KT) return;
+      const ll = getAirport(dep);
+      if (ll && p.latitude != null && nm(ll, [p.latitude, p.longitude]) > GND_NM) return;
+    }
+    out.push({
+      callsign: p.callsign, cid: p.cid, prefile,
+      dep, arr: fp.arrival.toUpperCase(), route: fp.route || "", altitude: fp.altitude || "",
+      type: fp.aircraft_faa || fp.aircraft_short || fp.aircraft || "", typeShort: fp.aircraft_short || "",
+      tas: parseInt(fp.cruise_tas, 10) || 0, deptime: fp.deptime || "",
+    });
+  };
+  if ($("optGnd").checked) (feed.pilots || []).forEach(p => add(p, false));
+  if ($("optPre").checked) {
+    const live = new Set((feed.pilots || []).map(p => p.callsign));
+    (feed.prefiles || []).forEach(p => { if (!live.has(p.callsign)) add(p, true); });
+  }
+  return out;
+}
+
+/* ---------------- render ---------------- */
+
+const LABEL = { flag: "FLAG", check: "CHECK", ok: "OK", na: "N/A", none: "NO PRD", wait: "…" };
+const ORDER = { flag: 0, check: 1, ok: 2, na: 3, none: 4, wait: 5 };
+
+function altText(a) {
+  const n = parseInt(String(a).replace(/^F(L)?/i, ""), 10);
+  if (!Number.isFinite(n)) return esc(a);
+  return n >= 1000 ? (n >= 18000 ? "FL" + Math.round(n / 100) : String(n)) : (n >= 180 ? "FL" + n : String(n * 100));
+}
+
+function filedHtml(f, res) {
+  if (!res || !res.best || res.status === "ok") return esc(f.route || "(no route)");
+  const off = new Set(res.best.cmp.filedOff);
+  if (!res.filedParts.length) return `<span class="off">${esc(f.route || "(no route)")}</span>`;
+  return res.filedParts.map((p, i) => off.has(i) ? `<span class="off">${esc(p.raw)}</span>` : esc(p.raw)).join(" ");
+}
+
+function prefHtml(p) {
+  const miss = new Set(p.cmp.missing);
+  return p.parts.map(x => (miss.has(x.t) ? `<span class="miss">${esc(x.raw)}</span>` : esc(x.raw))).join(" ");
+}
+
+function prefMeta(p) {
+  const [, , type, alt, acft, hours, dir, area] = p.row;
+  return [type && `type ${type}`, alt && `alt ${alt}`, acft, hours && `${hours}Z`, dir, area].filter(Boolean).map(esc).join(" · ");
+}
+
+function detailHtml(f, res) {
+  const rows = [];
+  rows.push(`<div class="k">Filed</div><div class="v">${filedHtml(f, res)}</div>`);
+  if (!res || !res.prefs.length) {
+    rows.push(`<div class="k">Preferred</div><div class="v muted">No preferred route from ${esc(shortApt(f.dep))} to ${esc(shortApt(f.arr))}.</div>`);
+  } else {
+    const list = res.prefs.map(p => {
+      const lvl = p.eligible ? `<span class="badge ${p.cmp.level === "match" ? "ok" : p.cmp.level === "close" ? "check" : "flag"}">${p.cmp.level === "match" ? "MATCH" : p.cmp.level === "close" ? "CLOSE" : "DIFFERENT"}</span>` : `<span class="badge na">N/A: ${esc(p.problems.join(", "))}</span>`;
+      return `<div class="prd${p.eligible ? "" : " inel"}">${lvl}<span class="r">${prefHtml(p)}</span><span class="m">${prefMeta(p)}</span>` +
+        `<button type="button" data-copy="${esc(p.route)}" title="Copy the route">COPY</button></div>`;
+    }).join("");
+    rows.push(`<div class="k">Preferred</div><div class="v">${list}</div>`);
+    if (res.best && res.best.cmp.missing.length && res.status !== "ok")
+      rows.push(`<div class="k">Missing</div><div class="v"><span class="miss">${res.best.parts.filter(x => res.best.cmp.missing.includes(x.t)).map(x => esc(x.raw)).join(" ")}</span> <span class="muted">(from the closest applicable preferred route)</span></div>`);
+  }
+  rows.push(`<div class="k">Plan</div><div class="v muted">${esc(f.type)} · ${altText(f.altitude)}${f.tas ? ` · ${f.tas} kt` : ""}${f.deptime ? ` · P${esc(f.deptime)}Z` : ""}</div>`);
+  return `<tr class="det"><td colspan="8"><div class="det-grid">${rows.join("")}</div></td></tr>`;
+}
+
+function render() {
+  const st = $("status");
+  if (feedErr && !feed) { st.textContent = feedErr; st.classList.add("err"); }
+  else {
+    st.classList.toggle("err", !!feedErr);
+    st.textContent = feedErr || (feed ? `Feed ${new Date(feedAt).toISOString().slice(11, 16)}Z · refresh ${Math.round(VATSIM_FEED_MS / 1000)} s` : "Loading VATSIM feed…");
+  }
+  if (!feed || !prdDests) { $("out").innerHTML = `<div class="empty">Loading…</div>`; $("sum").innerHTML = ""; return; }
+  if (mode === "artcc" && !geoReady) { $("out").innerHTML = `<div class="empty">Loading airport positions and ARTCC boundaries…</div>`; return; }
+  if (mode === "apt" && !aptList().length) { $("out").innerHTML = `<div class="empty">Type one or more departure airports (KATL KCLT …).</div>`; $("sum").innerHTML = ""; return; }
+
+  const now = Date.now();
+  const items = departures().map(f => {
+    const rows = prdFor(f.arr);
+    if (rows === null) return { f, res: null, st: "wait" };
+    const res = checkFlight(f, rows, now);
+    return { f, res, st: res.status };
+  });
+
+  const counts = { flag: 0, check: 0, ok: 0, none: 0 };
+  items.forEach(i => { counts[i.st === "na" || i.st === "wait" ? "none" : i.st]++; });
+  const sumBtn = (k, label) => `<button type="button" class="${k}${statusFilter === k ? " on" : ""}" data-st="${k}"><b>${counts[k]}</b> ${label}</button>`;
+  $("sum").innerHTML = sumBtn("flag", "flagged") + sumBtn("check", "check") + sumBtn("ok", "on preferred route") + sumBtn("none", "no preferred route") +
+    `<span class="tag" style="align-self:center">${items.length} departure${items.length === 1 ? "" : "s"}</span>`;
+
+  const q = $("q").value.trim().toUpperCase();
+  let shown = items.filter(i => {
+    if (statusFilter && (statusFilter === "none" ? !["none", "na", "wait"].includes(i.st) : i.st !== statusFilter)) return false;
+    if ($("optHideNone").checked && !statusFilter && ["none", "na"].includes(i.st)) return false;
+    if (q && ![i.f.callsign, i.f.dep, i.f.arr, i.f.route, i.f.type].some(x => String(x).toUpperCase().includes(q))) return false;
+    return true;
+  });
+  shown.sort((a, b) => (ORDER[a.st] - ORDER[b.st]) || a.f.dep.localeCompare(b.f.dep) || a.f.callsign.localeCompare(b.f.callsign));
+
+  if (!shown.length) {
+    const where = mode === "apt" ? aptList().filter((_, i) => i % 3 === 0).join(" ") : $("artccSel").value;
+    $("out").innerHTML = `<div class="empty">${items.length ? "Nothing matches the filters." : `No departures from ${esc(where)} right now.`}</div>`;
+    return;
+  }
+
+  const body = shown.map(({ f, res, st }) => {
+    const isOpen = open.has(f.callsign);
+    const best = res && res.best && st !== "ok"
+      ? `<div class="muted" style="margin-top:3px">PRD: ${prefHtml(res.best)}</div>` : "";
+    return `<tr class="fl${isOpen ? " open" : ""}" data-cs="${esc(f.callsign)}">` +
+      `<td class="nw"><span class="badge ${st}">${LABEL[st]}</span></td>` +
+      `<td class="cs">${esc(f.callsign)}</td>` +
+      `<td class="nw">${f.prefile ? `<span class="tag pre">PREFILE</span>` : `<span class="tag">GROUND</span>`}</td>` +
+      `<td class="nw">${esc(f.dep)}</td><td class="nw">${esc(f.arr)}</td>` +
+      `<td class="nw">${esc(f.typeShort || f.type)}</td><td class="nw">${altText(f.altitude)}</td>` +
+      `<td class="rte">${filedHtml(f, res)}${best}</td></tr>` +
+      (isOpen ? detailHtml(f, res) : "");
+  }).join("");
+  $("out").innerHTML = `<table><thead><tr><th>Status</th><th>Callsign</th><th></th><th>Dep</th><th>Dest</th><th>Type</th><th>Alt</th><th>Filed route</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+</script>
+</body>
+</html>
