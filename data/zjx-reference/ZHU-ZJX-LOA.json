@@ -190,7 +190,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "J2 CEW"
+   ]
   },
   {
    "ref": "6 Entering ZJX",
@@ -213,7 +216,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "DEFUN CUGAR"
+   ]
   },
   {
    "ref": "6 Entering ZHU",
@@ -273,7 +279,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "SJI",
+    "GPT MNSTR#"
+   ]
   },
   {
    "ref": "6 Entering ZHU",

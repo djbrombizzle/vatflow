@@ -52,6 +52,7 @@ for (const name of readdirSync(SRC).filter(f => f.endsWith(".json")).sort()) {
       fixMode: it.fixMode === "all" ? "all" : "any", acft: String(it.acft || "").toLowerCase(),
       minAlt: it.minAlt ?? null, maxAlt: it.maxAlt ?? null, flow: String(it.flow || ""),
       both: !!it.both, fr: String(it.fr || "").toUpperCase(), live: !!it.live, kw: Array.isArray(it.kw) ? it.kw.map(String) : [],
+      rte: Array.isArray(it.rte) ? it.rte.map(r => String(r).trim().toUpperCase()).filter(Boolean) : [],
     };
     if (!CATS.includes(item.cat)) fail(w, `bad cat ${item.cat}`);
     if (!item.title || !item.text) fail(w, "missing title/text");
@@ -60,6 +61,8 @@ for (const name of readdirSync(SRC).filter(f => f.endsWith(".json")).sort()) {
     if (!ACFT.includes(item.acft)) fail(w, `bad acft ${item.acft}`);
     for (const a of [...item.dep, ...item.arr]) if (!/^[A-Z][A-Z0-9]{3}$/.test(a)) fail(w, `airport not ICAO: ${a}`);
     for (const f of item.fixes) if (!/^[A-Z0-9]{2,7}$/.test(f)) fail(w, `bad fix token: ${f}`);
+    for (const r of item.rte) if (!/^[A-Z0-9]{2,7}#?( [A-Z0-9]{2,7}#?)*$/.test(r)) fail(w, `bad rte alternative: ${r}`);
+    if (item.rte.length && !item.dep.length && !item.arr.length) fail(w, "rte needs dep or arr");
     for (const k of ["minAlt", "maxAlt"]) if (item[k] != null && !(Number.isFinite(item[k]) && item[k] >= 1000)) fail(w, `${k} must be feet`);
     if (item.live && !item.dep.length && !item.arr.length && !item.fixes.length) item.live = false;
     // Compact output: drop empty fields.

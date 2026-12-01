@@ -32,3 +32,4 @@ live in `shared/zdc-sop-data.js`, which ZDC Crossings shares.
 | `flow` | Runway configuration the rule applies to (shown, not matched) |
 | `live` | `true` when the rule is about a specific flight and should show on matching live traffic. Live items need at least one of dep/arr/fixes |
 | `kw` | Extra search words |
+| `rte` | Required routing alternatives (`["HOBTT#", "GNDLF#", "LGC"]`, `#` = any STAR version), used by ZJX Crossings' Preferred routes tab; needs dep or arr |

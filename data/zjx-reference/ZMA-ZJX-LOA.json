@@ -638,7 +638,10 @@
    "live": true,
    "kw": [],
    "both": true,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TEBOW"
+   ]
   },
   {
    "ref": "Table 2-3",
@@ -665,7 +668,10 @@
    "live": true,
    "kw": [],
    "both": true,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "JUTTS"
+   ]
   },
   {
    "ref": "3-1B",
@@ -712,7 +718,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CUUDA#"
+   ]
   },
   {
    "ref": "Table 3-1",
@@ -739,7 +748,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CLMNT#"
+   ]
   },
   {
    "ref": "Table 3-1",
@@ -766,7 +778,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CPTAN#"
+   ]
   },
   {
    "ref": "Table 3-1",
@@ -793,7 +808,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "BNFSH#"
+   ]
   },
   {
    "ref": "Table 3-1",
@@ -870,7 +888,13 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CUUDA#",
+    "QUASH GISSH",
+    "TARPN#",
+    "JIPOD RONQU BLUFI"
+   ]
   },
   {
    "ref": "Table 3-2",
@@ -900,7 +924,13 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CSTAL#",
+    "ANNEY#",
+    "TARPN#",
+    "JIPOD RONQU BLUFI"
+   ]
   },
   {
    "ref": "Table 3-2",
@@ -930,7 +960,13 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CPTAN#",
+    "STOOP#",
+    "JESTR#",
+    "MLB#"
+   ]
   },
   {
    "ref": "Table 3-2",
@@ -959,7 +995,13 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CPTAN#",
+    "STOOP PBI",
+    "JESTR#",
+    "JIPOD RONQU BLUFI"
+   ]
   },
   {
    "ref": "Table 3-2",
@@ -982,7 +1024,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TUXXI"
+   ]
   },
   {
    "ref": "Table 3-2",
@@ -1031,7 +1076,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "FNTSY#"
+   ]
   },
   {
    "ref": "3-3B/D",
@@ -1086,7 +1134,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "PRICY#",
+    "MINEE#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1114,7 +1166,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TEEKY#",
+    "FORTL#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1143,7 +1199,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "VUUDU#",
+    "TTYLR#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1171,7 +1231,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "FROGZ#",
+    "PALMZ#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1198,7 +1262,12 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CUURT#",
+    "PALMZ#",
+    "FORTL#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1224,7 +1293,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "FNTSY#",
+    "KRAKN#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1250,7 +1323,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TYNEE#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1278,7 +1354,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "SHFTY#",
+    "INPIN LBELL"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1304,7 +1384,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "PUMPP#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1332,7 +1415,12 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "SHFTY#",
+    "LAL LBELL",
+    "WEZER T349 QUNCY"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1358,7 +1446,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "PIKKR#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1384,7 +1475,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ZEILR#"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1409,7 +1503,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "PIKKR#",
+    "WHITL CODGR GUSEC"
+   ]
   },
   {
    "ref": "Table 3-3",
@@ -1434,7 +1532,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "LUBBR#",
+    "BREKR LYFIE ROSTY"
+   ]
   },
   {
    "ref": "Table 3-4",
@@ -1465,7 +1567,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CHRGE RAYZZ#",
+    "CHRGE RAYZZ PIE"
+   ]
   },
   {
    "ref": "Table 3-4",
@@ -1496,7 +1602,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "RAYZZ#"
+   ]
   },
   {
    "ref": "Table 3-4",
@@ -1531,7 +1640,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "PRICY#",
+    "MINEE#"
+   ]
   },
   {
    "ref": "Table 3-4",
@@ -1557,7 +1670,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TYNEE#"
+   ]
   }
  ]
 }

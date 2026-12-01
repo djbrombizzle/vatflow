@@ -146,6 +146,51 @@
   td.note { color: var(--muted); font-size: 11px; min-width: 160px; }
   .ref td.restr { white-space: normal; min-width: 130px; }
   table.outb td.restr { color: var(--amber); }
+
+  /* Preferred routes tab */
+  .sum { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+  .sum button { font-size: 12px; padding: 5px 10px; display: inline-flex; gap: 7px; align-items: baseline; }
+  .sum b { font-size: 15px; }
+  .sum .flag b, .sum .sopflag b { color: var(--red); }
+  .sum .check b { color: var(--amber); }
+  .sum .ok b, .sum .sop b { color: var(--green); }
+  .sum .none b { color: var(--muted); }
+  .sum .tag { align-self: center; }
+  table.prdt tr.fl { cursor: pointer; }
+  table.prdt tr.fl:hover td { background: #111821; }
+  table.prdt tr.fl.open td { background: #121a24; border-bottom-color: transparent; }
+  table.prdt td.cs { font-weight: 700; letter-spacing: 0.05em; white-space: nowrap; }
+  table.prdt td.rte { color: var(--muted); overflow-wrap: anywhere; min-width: 260px; }
+  .muted { color: var(--dim); }
+  .badge { display: inline-block; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; padding: 2px 7px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+  .badge.flag, .badge.sopflag { color: var(--red); background: rgba(224, 112, 112, 0.12); font-weight: 700; }
+  .badge.check, .badge.sopcheck { color: var(--amber); }
+  .badge.ok { color: var(--green); }
+  .badge.sop { color: var(--cyan); }
+  .badge.none, .badge.na, .badge.wait { color: var(--dim); border-color: transparent; padding-left: 0; }
+  .off { color: var(--red); text-decoration: underline wavy rgba(224, 112, 112, 0.6); text-underline-offset: 3px; }
+  .miss { color: var(--amber); font-weight: 700; }
+  .gov { color: var(--cyan); }
+  tr.det td { padding: 2px 10px 12px 10px; background: #121a24; }
+  .det-grid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; align-items: baseline; }
+  .det-grid .k { color: var(--dim); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+  .det-grid .v { overflow-wrap: anywhere; line-height: 1.5; }
+  .prd { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 4px 0; border-top: 1px dashed var(--line); }
+  .prd:first-child { border-top: none; }
+  .prd .r { flex: 1 1 340px; overflow-wrap: anywhere; }
+  .prd .m { color: var(--dim); font-size: 11px; }
+  .prd.inel .r, .prd.sup .r { color: var(--dim); }
+  .prd.inel .r { text-decoration: line-through; text-decoration-color: rgba(92, 107, 120, 0.6); }
+  .prd button { font-size: 11px; padding: 2px 8px; }
+  .prd .alt.via { color: var(--green); font-weight: 700; }
+  @media (max-width: 760px) {
+    .det-grid { grid-template-columns: 1fr; }
+    table.prdt thead { display: none; }
+    table.prdt tr.fl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+    table.prdt tr.fl td { padding: 0; border: none; background: none !important; }
+    table.prdt td.rte { flex-basis: 100%; min-width: 0; }
+    table.prdt tr.det, table.prdt tr.det td { display: block; }
+  }
   .inbh.out { color: var(--amber); }
 </style>
 </head>
@@ -162,6 +207,7 @@
         <button type="button" data-view="map">Map</button>
         <button type="button" data-view="ref">SOP tables</button>
         <button type="button" data-view="loa">LOAs</button>
+        <button type="button" data-view="prd">Preferred routes</button>
       </div>
       <select id="secSel" title="Show restrictions an area or sector gives or receives"></select>
       <input type="text" id="q" placeholder="Callsign, airport, fix…" autocomplete="off" spellcheck="false">
@@ -180,6 +226,13 @@
         <button type="button" data-strata="UTA">Ultra-high</button>
       </span>
     </div>
+    <div class="bar" id="prdOpts" hidden>
+      <label class="chk"><input type="checkbox" id="optPrdGnd" checked> ZJX departures on the ground</label>
+      <label class="chk"><input type="checkbox" id="optPrdPre" checked> ZJX prefiles</label>
+      <label class="chk"><input type="checkbox" id="optPrdAir"> Airborne in or inbound to ZJX</label>
+      <label class="chk"><input type="checkbox" id="optPrdHide"> Hide no preferred route</label>
+    </div>
+    <div class="sum" id="prdSum" hidden></div>
     <div id="out"></div>
     <div id="mapWrap" class="mapwrap" hidden>
       <div id="map"></div>
@@ -213,6 +266,9 @@ import { matchReference, artccId } from "./shared/zdc-reference-match.js";
 import { onlineFacilities } from "./shared/zdc-sop-match.js";
 import { ROWS, SECTORS, SECTOR_INFO, SECTOR_REF, AREAS, FACILITY_NAMES, SOP_ID, SOP_DATE } from "./shared/zjx-sop-data.js";
 import { matchFlight, engineClass, zjxPrimaries, zjxSatPrimaries } from "./shared/zjx-sop-match.js";
+import { checkFlight, routeTokens, procBase } from "./shared/prd-check.js";
+import { shortApt } from "./shared/edst-acl-route.js";
+import { routeGroups, priorityStatus } from "./shared/zjx-prd.js";
 
 const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
 const PREFS_KEY = "vatflow.zjxCrossings.prefs";
@@ -223,7 +279,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const prefs = loadPrefs();
-let view = ["ref", "map", "loa"].includes(prefs.view) ? prefs.view : "live";
+let view = ["ref", "map", "loa", "prd"].includes(prefs.view) ? prefs.view : "live";
 let feed = null, feedAt = 0, feedErr = "", onlineSet = new Set();
 let started = false, timer = null;
 
@@ -238,6 +294,7 @@ function savePrefs() {
     view, sec: $("secSel").value, strata,
     zjx: $("optZjx").checked, partial: $("optPartial").checked, loa: $("optLoa").checked,
     passed: $("optPassed").checked, prefile: $("optPrefile").checked,
+    prdGnd: $("optPrdGnd").checked, prdPre: $("optPrdPre").checked, prdAir: $("optPrdAir").checked, prdHide: $("optPrdHide").checked,
   };
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {}
 }
@@ -264,6 +321,11 @@ function start() {
   if (prefs.loa === false) $("optLoa").checked = false;
   if (prefs.passed) $("optPassed").checked = true;
   if (prefs.prefile) $("optPrefile").checked = true;
+  if (prefs.prdGnd === false) $("optPrdGnd").checked = false;
+  if (prefs.prdPre === false) $("optPrdPre").checked = false;
+  if (prefs.prdAir) $("optPrdAir").checked = true;
+  if (prefs.prdHide) $("optPrdHide").checked = true;
+  loadPrdIndex();
   setView(view);
 
   $("strataSeg").addEventListener("click", e => {
@@ -277,7 +339,28 @@ function start() {
     const b = e.target.closest("button[data-view]");
     if (b) { setView(b.dataset.view); savePrefs(); }
   });
-  ["secSel", "optZjx", "optPartial", "optLoa", "optPassed", "optPrefile"].forEach(id => $(id).addEventListener("change", () => { savePrefs(); render(); }));
+  ["secSel", "optZjx", "optPartial", "optLoa", "optPassed", "optPrefile", "optPrdGnd", "optPrdPre", "optPrdAir", "optPrdHide"]
+    .forEach(id => $(id).addEventListener("change", () => { savePrefs(); render(); }));
+  $("prdSum").addEventListener("click", e => {
+    const b = e.target.closest("button[data-st]");
+    if (!b) return;
+    prdFilter = prdFilter === b.dataset.st ? "" : b.dataset.st;
+    render();
+  });
+  $("out").addEventListener("click", e => {
+    if (view !== "prd") return;
+    const c = e.target.closest("button[data-copy]");
+    if (c) {
+      e.stopPropagation();
+      navigator.clipboard?.writeText(c.dataset.copy).then(() => { c.textContent = "COPIED"; setTimeout(() => { c.textContent = "COPY"; }, 1200); }, () => {});
+      return;
+    }
+    const tr = e.target.closest("tr.fl");
+    if (!tr) return;
+    const cs = tr.dataset.cs;
+    prdOpen.has(cs) ? prdOpen.delete(cs) : prdOpen.add(cs);
+    render();
+  });
   $("q").addEventListener("input", () => render());
   $("mapPanel").addEventListener("click", e => {
     const b = e.target.closest("button[data-cs], button[data-back]");
@@ -307,8 +390,10 @@ function start() {
 function setView(v) {
   view = v;
   $("viewSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
-  $("liveOpts").hidden = v === "ref" || v === "loa";
-  $("secSel").hidden = v === "loa";
+  $("liveOpts").hidden = v === "ref" || v === "loa" || v === "prd";
+  $("secSel").hidden = v === "loa" || v === "prd";
+  $("prdOpts").hidden = v !== "prd";
+  $("prdSum").hidden = v !== "prd";
   $("strataSeg").hidden = v !== "map";
   $("out").hidden = v === "map";
   $("mapWrap").hidden = v !== "map";
@@ -452,9 +537,9 @@ function nearDeparture(f, nm) {
 }
 
 /** LOA rules into ZJX for a flight not yet in ZJX whose route comes from the giving ARTCC. */
-function inboundRules(f, ri, st, ctx) {
+function inboundRules(f, ri, st, ctx, items = INBOUND_ITEMS) {
   const zjxAt = ctx.firstIn("ZJX");
-  return matchReference(f, INBOUND_ITEMS, ctx.opts).filter(({ item, hits }) => {
+  return matchReference(f, items, ctx.opts).filter(({ item, hits }) => {
     const from = artccId(item.from);
     if (!oceanicDirOk(item.from, hits, ctx, "in", f)) return false;
     // A TRACON's departures (Tampa Approach → ZJX) are inside ZJX's outer
@@ -470,9 +555,9 @@ function inboundRules(f, ri, st, ctx) {
 }
 
 /** LOA rules out of ZJX for a flight in, entering or departing ZJX whose route goes on to the receiving facility. */
-function outboundRules(f, ri, st, ctx) {
+function outboundRules(f, ri, st, ctx, items = OUTBOUND_ITEMS) {
   if (st.key === "out") return [];
-  return matchReference(f, OUTBOUND_ITEMS, ctx.opts).filter(({ item, hits }) => {
+  return matchReference(f, items, ctx.opts).filter(({ item, hits }) => {
     const to = artccId(item.to);
     if (!oceanicDirOk(item.to, hits, ctx, "out", f)) return false;
     if (!to) return true;   // Tampa Approach: no boundary to test
@@ -715,6 +800,230 @@ function renderLoa(qStr) {
       }).join("") + `</tbody></table></div>`;
   }).join("");
   $("out").innerHTML = html || `<p class="empty">No LOA rules match.</p>`;
+}
+
+/* ---------------- preferred routes view ----------------
+   FAA National Preferred Routes compliance (shared/prd-check.js, data/prd) for
+   ZJX departures, with the ZJX SOP and LOAs taking priority: an LOA rule with a
+   required routing (`rte` in data/zjx-reference) or an SOP descent-table row
+   whose routing the flight follows governs, and a different FAA preferred
+   route is then not flagged (shared/zjx-prd.js). */
+
+const PRD_GND_KT = 40, PRD_GND_NM = 6;
+let prdDests = null, prdInfo = "", prdFilter = "";
+const prdRows = new Map();      // DEST -> rows | null (loading) | [] (none)
+const prdOpen = new Set();
+// LOA rules with a required routing, matched on airports only (the fixes gate the live tab, not this one).
+const RTE_IN = INBOUND_ITEMS.filter(it => it.rte && it.rte.length).map(it => ({ ...it, fixes: [] }));
+const RTE_OUT = OUTBOUND_ITEMS.filter(it => it.rte && it.rte.length).map(it => ({ ...it, fixes: [] }));
+const SOP_LOA_PRIORITY = "ZJX SOP / LOA routing takes priority over the FAA preferred route.";
+
+function loadPrdIndex() {
+  fetch("data/prd/index.json").then(r => r.json()).then(j => {
+    prdDests = new Set(j.dests || []);
+    prdInfo = `FAA National Preferred Routes database, ${j.routes} routes (built ${j.generated})`;
+    render();
+  }).catch(() => { prdDests = new Set(); prdInfo = "Preferred route data unavailable"; render(); });
+}
+
+function prdFor(arr) {
+  const key = shortApt(arr);
+  if (!prdDests || !prdDests.has(key)) return prdDests ? [] : null;
+  if (prdRows.has(key)) return prdRows.get(key);
+  prdRows.set(key, null);
+  fetch(`data/prd/to-${encodeURIComponent(key)}.json`).then(r => (r.ok ? r.json() : []))
+    .catch(() => []).then(rows => { prdRows.set(key, rows || []); if (view === "prd") render(); });
+  return null;
+}
+
+/** A field inside ZJX: the ZJX boundary or any vZJX sector (F11, JAX TRACON … sit under low sectors). */
+function zjxField(apt) {
+  const p = ll(apt);
+  if (!p) return false;
+  if (inZjx(p)) return true;
+  return !!(zjxSectors && zjxSectors.all.some(s => s.rings.some(r => inRingLL(p, r))));
+}
+
+function prdFlights() {
+  if (!feed) return [];
+  const gnd = $("optPrdGnd").checked, pre = $("optPrdPre").checked, air = $("optPrdAir").checked;
+  const out = [];
+  const add = (p, kind) => {
+    const fp = p.flight_plan;
+    if (!fp || !fp.departure || !fp.arrival) return;
+    if (String(fp.flight_rules || "I").toUpperCase() === "V") return;
+    const dep = fp.departure.toUpperCase();
+    const f = {
+      callsign: p.callsign, kind, prefile: kind === "pre",
+      dep, arr: fp.arrival.toUpperCase(), route: fp.route || "", altitude: fp.altitude || "",
+      type: fp.aircraft_faa || fp.aircraft_short || fp.aircraft || "", typeShort: fp.aircraft_short || "",
+      tas: parseInt(fp.cruise_tas, 10) || 0, deptime: fp.deptime || "", rules: fp.flight_rules,
+      lat: kind === "pre" ? null : p.latitude, lon: kind === "pre" ? null : p.longitude,
+      gs: kind === "pre" ? 0 : p.groundspeed || 0, hdg: kind === "pre" ? null : p.heading,
+    };
+    out.push(f);
+  };
+  for (const p of feed.pilots || []) {
+    const fp = p.flight_plan;
+    if (!fp || !fp.departure) continue;
+    const dep = fp.departure.toUpperCase();
+    if ((p.groundspeed || 0) <= PRD_GND_KT) {
+      if (!gnd || !zjxField(dep)) continue;
+      const d = ll(dep);
+      if (d && nmBetween(d, [p.latitude, p.longitude]) > PRD_GND_NM) continue;
+      add(p, "gnd");
+    } else if (air) {
+      add(p, "air");
+    }
+  }
+  if (pre) {
+    const live = new Set((feed.pilots || []).map(p => p.callsign));
+    for (const p of feed.prefiles || []) {
+      const fp = p.flight_plan;
+      if (!fp || !fp.departure || live.has(p.callsign) || !zjxField(fp.departure.toUpperCase())) continue;
+      add(p, "pre");
+    }
+  }
+  return out;
+}
+
+/** Everything the tab shows for one flight, or null when it is out of scope (airborne, not in or into ZJX). */
+function prdItem(f, now) {
+  const ri = routeInfo(f);
+  const st = flightStatus(f, ri);
+  if (f.kind === "air" && !(st.key === "in" || st.key === "inb")) return null;
+  const ctx = loaCtx(f, ri, st);
+  const have = new Set(routeTokens(f.route, f.dep, f.arr));
+  if (ri) for (const a of ri.all) { have.add(a.name); have.add(procBase(a.name)); }
+  const loa = [...inboundRules(f, ri, st, ctx, RTE_IN), ...outboundRules(f, ri, st, ctx, RTE_OUT)];
+  const groups = routeGroups(loa, have);
+  const sop = (ri ? matchFlight(f, { ...geoCtx, extraFixes: ri.all.map(a => a.name) }) : matchFlight(f, geoCtx))
+    .filter(m => m.quality === "full" && m.row[3] && !/^\(/.test(m.row[3]));
+  const rows = prdFor(f.arr);
+  const prd = rows === null ? null : checkFlight(f, rows, now);
+  const status = rows === null && !groups.length && !sop.length ? "wait" : priorityStatus(prd, groups, sop);
+  return { f, st, ri, groups, sop, prd, status };
+}
+
+const PRD_LABEL = { sopflag: "SOP/LOA FLAG", flag: "FLAG", sopcheck: "SOP/LOA CHECK", check: "CHECK", sop: "SOP/LOA", ok: "OK", na: "N/A", none: "NO PRD", wait: "…" };
+const PRD_ORDER = { sopflag: 0, flag: 1, sopcheck: 2, check: 3, sop: 4, ok: 5, na: 6, none: 7, wait: 8 };
+const PRD_BUCKET = { sopflag: "flag", flag: "flag", sopcheck: "check", check: "check", sop: "ok", ok: "ok", na: "none", none: "none", wait: "none" };
+
+function prdAlt(a) {
+  const n = parseInt(String(a).replace(/^F(L)?/i, ""), 10);
+  if (!Number.isFinite(n)) return esc(a);
+  return n >= 1000 ? (n >= 18000 ? "FL" + Math.round(n / 100) : String(n)) : (n >= 180 ? "FL" + n : String(n * 100));
+}
+
+function prdFiledHtml(it) {
+  const { f, prd, status } = it;
+  if (!prd || !prd.best || !["flag", "check"].includes(status)) return esc(f.route || "(no route)");
+  const off = new Set(prd.best.cmp.filedOff);
+  if (!prd.filedParts.length) return `<span class="off">${esc(f.route || "(no route)")}</span>`;
+  return prd.filedParts.map((p, i) => (off.has(i) ? `<span class="off">${esc(p.raw)}</span>` : esc(p.raw))).join(" ");
+}
+
+function prefHtml(p) {
+  const miss = new Set(p.cmp.missing);
+  return p.parts.map(x => (miss.has(x.t) ? `<span class="miss">${esc(x.raw)}</span>` : esc(x.raw))).join(" ");
+}
+
+function prefMeta(p) {
+  const [, , type, alt, acft, hours, dir, area] = p.row;
+  return [type && `type ${type}`, alt && `alt ${alt}`, acft, hours && `${hours}Z`, dir, area].filter(Boolean).map(esc).join(" · ");
+}
+
+/** One line under the filed route: what governs, in a few words. */
+function prdSummaryLine(it) {
+  const { groups, sop, prd, status } = it;
+  const bad = groups.find(g => g.level === "no") || groups.find(g => g.level === "partial");
+  if (bad) {
+    const doc = REF_DOC[bad.doc];
+    return `<div class="muted" style="margin-top:3px"><span class="gov">${esc(doc ? doc.title : bad.doc)} ${esc(bad.from)}→${esc(bad.to)}:</span> ` +
+      `${bad.alts.map(esc).join(" / ")}${bad.level === "partial" ? ` <span class="muted">(STAR not filed)</span>` : ""}</div>`;
+  }
+  if (status === "sop") {
+    const g = groups[0];
+    const what = g ? `${esc((REF_DOC[g.doc] || {}).title || g.doc)} ${esc(g.via)}` : `ZJX SOP ${esc(SECTOR_REF[sop[0].row[0]] || "")} ${esc(sop[0].row[3])}`;
+    return `<div class="muted" style="margin-top:3px"><span class="gov">Follows ${what}</span>${prd && prd.best && prd.status !== "ok" ? " · FAA preferred route differs, SOP/LOA governs" : ""}</div>`;
+  }
+  if (prd && prd.best && ["flag", "check"].includes(status)) return `<div class="muted" style="margin-top:3px">PRD: ${prefHtml(prd.best)}</div>`;
+  return "";
+}
+
+function prdDetailHtml(it) {
+  const { f, groups, sop, prd } = it;
+  const rows = [];
+  rows.push(`<div class="k">Filed</div><div class="v">${prdFiledHtml(it)}</div>`);
+  const governed = groups.length || sop.length;
+  if (governed) {
+    const lvl = { ok: ["sop", "FOLLOWS"], partial: ["sopcheck", "STAR NOT FILED"], no: ["sopflag", "NOT FILED"] };
+    const g = groups.map(x => {
+      const doc = REF_DOC[x.doc];
+      const [cls, txt] = lvl[x.level];
+      const alts = x.alts.map(a => `<span class="alt${a === x.via && x.level !== "no" ? " via" : ""}">${esc(a)}</span>`).join(" <span class=\"muted\">or</span> ");
+      const refs = x.items.map(i => `${esc(i.ref || "")} ${esc(i.title)}`).join("<br>");
+      return `<div class="prd"><span class="badge ${cls}">${txt}</span><span class="r">${alts}</span>` +
+        `<span class="m">${esc(doc ? doc.title : x.doc)} · ${esc(x.from)} → ${esc(x.to)}<br>${refs}</span></div>`;
+    }).join("");
+    const s = sop.map(m => `<div class="prd"><span class="badge sop">FOLLOWS</span><span class="r">${esc(m.row[3])}</span>` +
+      `<span class="m">ZJX SOP ${esc(SECTOR_REF[m.row[0]] || "")} · sector ${esc(m.row[0])} ${esc(SECTORS[m.row[0]] || "")} · ${esc(forLabel(m.row))} · ${esc(m.row[4])}</span></div>`).join("");
+    rows.push(`<div class="k">SOP / LOA</div><div class="v">${g}${s}<div class="muted" style="padding-top:4px">${esc(SOP_LOA_PRIORITY)} Qualifiers such as "from ZTL20" or RNAV / non-RNAV aren't checked, so every alternative the LOA lists for the airport pair is accepted.</div></div>`);
+  }
+  if (!prd) {
+    rows.push(`<div class="k">FAA preferred</div><div class="v muted">Loading…</div>`);
+  } else if (!prd.prefs.length) {
+    rows.push(`<div class="k">FAA preferred</div><div class="v muted">No preferred route from ${esc(shortApt(f.dep))} to ${esc(shortApt(f.arr))}.</div>`);
+  } else {
+    const list = prd.prefs.map(p => {
+      const lvl = p.eligible ? `<span class="badge ${p.cmp.level === "match" ? "ok" : p.cmp.level === "close" ? "check" : "flag"}">${p.cmp.level === "match" ? "MATCH" : p.cmp.level === "close" ? "CLOSE" : "DIFFERENT"}</span>` : `<span class="badge na">N/A: ${esc(p.problems.join(", "))}</span>`;
+      return `<div class="prd${p.eligible ? "" : " inel"}${governed ? " sup" : ""}">${lvl}<span class="r">${prefHtml(p)}</span><span class="m">${prefMeta(p)}</span>` +
+        `<button type="button" data-copy="${esc(p.route)}" title="Copy the route">COPY</button></div>`;
+    }).join("");
+    rows.push(`<div class="k">FAA preferred</div><div class="v">${governed ? `<div class="muted">Superseded where it differs from the SOP / LOA routing above.</div>` : ""}${list}</div>`);
+    if (!governed && prd.best && prd.best.cmp.missing.length && prd.status !== "ok")
+      rows.push(`<div class="k">Missing</div><div class="v"><span class="miss">${prd.best.parts.filter(x => prd.best.cmp.missing.includes(x.t)).map(x => esc(x.raw)).join(" ")}</span> <span class="muted">(from the closest applicable preferred route)</span></div>`);
+  }
+  rows.push(`<div class="k">Plan</div><div class="v muted">${esc(f.type)} · ${prdAlt(f.altitude)}${f.tas ? ` · ${f.tas} kt` : ""}${f.deptime ? ` · P${esc(f.deptime)}Z` : ""}</div>`);
+  return `<tr class="det"><td colspan="8"><div class="det-grid">${rows.join("")}</div></td></tr>`;
+}
+
+function renderPrd(qStr) {
+  const age = feedAt ? Math.round((Date.now() - feedAt) / 1000) : null;
+  $("status").textContent = feedErr || (feed ? `feed ${age}s ago · ${prdInfo || "loading preferred routes…"}` : "Loading VATSIM feed…");
+  $("status").classList.toggle("err", !!feedErr);
+  if (!feed || !prdDests) { $("out").innerHTML = `<p class="empty">Loading…</p>`; $("prdSum").innerHTML = ""; return; }
+  const now = Date.now();
+  const items = prdFlights().map(f => prdItem(f, now)).filter(Boolean);
+  const counts = { flag: 0, check: 0, ok: 0, none: 0 };
+  items.forEach(i => counts[PRD_BUCKET[i.status]]++);
+  const btn = (k, label) => `<button type="button" class="${k}${prdFilter === k ? " on" : ""}" data-st="${k}"><b>${counts[k]}</b> ${label}</button>`;
+  $("prdSum").innerHTML = btn("flag", "flagged") + btn("check", "check") + btn("ok", "OK (preferred route or SOP/LOA)") + btn("none", "no preferred route") +
+    `<span class="tag">${items.length} flight${items.length === 1 ? "" : "s"}</span>`;
+  const shown = items.filter(i => {
+    if (prdFilter && PRD_BUCKET[i.status] !== prdFilter) return false;
+    if ($("optPrdHide").checked && !prdFilter && PRD_BUCKET[i.status] === "none") return false;
+    if (qStr && !qStr.split(/\s+/).every(w => [i.f.callsign, i.f.dep, i.f.arr, i.f.route, i.f.type].join(" ").toUpperCase().includes(w))) return false;
+    return true;
+  }).sort((a, b) => (PRD_ORDER[a.status] - PRD_ORDER[b.status]) || a.f.dep.localeCompare(b.f.dep) || a.f.callsign.localeCompare(b.f.callsign));
+  if (!shown.length) {
+    $("out").innerHTML = `<p class="empty">${items.length ? "Nothing matches the filters." : "No ZJX departures right now."}</p>`;
+    return;
+  }
+  const kindTag = f => (f.kind === "pre" ? `<span class="tag pre">PREFILE</span>` : f.kind === "gnd" ? `<span class="tag gnd">GROUND</span>` : `<span class="tag in">AIRBORNE</span>`);
+  const body = shown.map(it => {
+    const { f, status } = it;
+    const open = prdOpen.has(f.callsign);
+    return `<tr class="fl${open ? " open" : ""}" data-cs="${esc(f.callsign)}">` +
+      `<td><span class="badge ${status}">${PRD_LABEL[status]}</span></td>` +
+      `<td class="cs">${esc(f.callsign)}</td><td>${kindTag(f)}</td>` +
+      `<td>${esc(f.dep)}</td><td>${esc(f.arr)}</td><td>${esc(f.typeShort || f.type)}</td><td>${prdAlt(f.altitude)}</td>` +
+      `<td class="rte">${prdFiledHtml(it)}${prdSummaryLine(it)}</td></tr>` + (open ? prdDetailHtml(it) : "");
+  }).join("");
+  $("out").innerHTML = `<div class="ref"><table class="prdt"><thead><tr><th>Status</th><th>Callsign</th><th></th><th>Dep</th><th>Dest</th><th>Type</th><th>Alt</th><th>Filed route</th></tr></thead><tbody>${body}</tbody></table></div>` +
+    `<p class="foot">${esc(SOP_LOA_PRIORITY)} SOP/LOA FLAG: an LOA lists a required routing for this airport pair and the filed route follows none of its alternatives. ` +
+    `SOP/LOA: the filed route follows the ZJX SOP or LOA routing, whatever the FAA preferred route says. Otherwise the FAA check applies as on the Preferred Route Checker: ` +
+    `FLAG different route, CHECK close, N/A none applies to this flight (altitude, aircraft class, equipment or hours). ${esc(prdInfo)}.</p>`;
 }
 
 /* ---------------- map view ---------------- */
@@ -1109,6 +1418,7 @@ function render() {
   const qStr = $("q").value.trim().toUpperCase();
   if (view === "ref") renderRef(qStr);
   else if (view === "loa") renderLoa(qStr);
+  else if (view === "prd") renderPrd(qStr);
   else if (view === "map") renderMap(qStr);
   else renderLive(qStr);
 }
