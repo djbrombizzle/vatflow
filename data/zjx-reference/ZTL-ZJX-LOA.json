@@ -288,7 +288,10 @@
     "ZJX49"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TTHOR#"
+   ]
   },
   {
    "ref": "Att B",
@@ -312,7 +315,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TTHOR#"
+   ]
   },
   {
    "ref": "Att B",
@@ -386,7 +392,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "OHDEA#"
+   ]
   },
   {
    "ref": "Att B",
@@ -414,7 +423,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ALCRN#"
+   ]
   },
   {
    "ref": "Att B",
@@ -439,7 +451,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "MARQO#"
+   ]
   },
   {
    "ref": "Att B",
@@ -466,7 +481,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ZOOSS TAY"
+   ]
   },
   {
    "ref": "Att B",
@@ -492,7 +510,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ZOOSS"
+   ]
   },
   {
    "ref": "Att B",
@@ -520,7 +541,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "LPERD SNFLD#",
+    "LPERD GTOUT#"
+   ]
   },
   {
    "ref": "Att B",
@@ -547,7 +572,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "LPERD OMN BITHO#"
+   ]
   },
   {
    "ref": "Att B",
@@ -574,7 +602,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "LPERD TTHOR#"
+   ]
   },
   {
    "ref": "Att B",
@@ -603,7 +634,12 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "JAFAR#",
+    "GRNCH#",
+    "SHREK#"
+   ]
   },
   {
    "ref": "Att B",
@@ -630,7 +666,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "LEESE#"
+   ]
   },
   {
    "ref": "Att B",
@@ -677,7 +716,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CEW PENSI"
+   ]
   },
   {
    "ref": "Att B",
@@ -701,7 +743,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CEW PENSI"
+   ]
   },
   {
    "ref": "Att B",
@@ -778,7 +823,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "LOTTS",
+    "FIBRO FLYNT PLZZZ"
+   ]
   },
   {
    "ref": "Att B",
@@ -805,7 +854,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CANTR PLZZZ"
+   ]
   },
   {
    "ref": "Att B",
@@ -832,7 +884,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CANTR PLZZZ"
+   ]
   },
   {
    "ref": "Att B",
@@ -858,7 +913,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ALLMA"
+   ]
   },
   {
    "ref": "Att B",
@@ -884,7 +942,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ZOOSS TAY"
+   ]
   },
   {
    "ref": "Att B",
@@ -908,7 +969,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "ALLMA"
+   ]
   },
   {
    "ref": "Att B",
@@ -957,7 +1021,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CEW"
+   ]
   },
   {
    "ref": "Att B",
@@ -983,7 +1050,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "CEW"
+   ]
   },
   {
    "ref": "Att B",
@@ -1083,7 +1153,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "OSPRI#"
+   ]
   },
   {
    "ref": "Att B",
@@ -1111,7 +1184,12 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "BAGGY#",
+    "DEQUE",
+    "LOTTS"
+   ]
   },
   {
    "ref": "Att B",
@@ -1209,7 +1287,10 @@
    "live": true,
    "kw": [],
    "both": true,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "UNJAM OSPRI#"
+   ]
   },
   {
    "ref": "Att B",
@@ -1503,7 +1584,12 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "HOBTT#",
+    "GNDLF#",
+    "LGC"
+   ]
   },
   {
    "ref": "Att B",
@@ -1555,7 +1641,12 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "JJEDI#",
+    "SITTH#",
+    "SINCA"
+   ]
   },
   {
    "ref": "Att B",
@@ -1584,7 +1675,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "BOKRT#",
+    "DIFFI#"
+   ]
   },
   {
    "ref": "Att B",
@@ -1613,7 +1708,15 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "WRGNZ#",
+    "NOKIE",
+    "WOGOM",
+    "MCN",
+    "DBN",
+    "IRQ"
+   ]
   },
   {
    "ref": "Att B",
@@ -1640,7 +1743,11 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "BOKRT#",
+    "DIFFI#"
+   ]
   },
   {
    "ref": "Att B",
@@ -1667,7 +1774,15 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "WRGNZ#",
+    "NOKIE",
+    "WOGOM",
+    "MCN",
+    "DBN",
+    "IRQ"
+   ]
   },
   {
    "ref": "Att B",
@@ -1780,7 +1895,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TWINS"
+   ]
   },
   {
    "ref": "Att B",
@@ -1973,7 +2091,10 @@
    "live": true,
    "kw": [],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "KABEE#"
+   ]
   },
   {
    "ref": "Att B",

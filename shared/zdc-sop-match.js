@@ -207,7 +207,7 @@ const CTR_PREFIX = {
   ZNY: ["NY", "NYC", "ZNY"], ZBW: ["BOS", "ZBW"], ZDC: ["DC", "WAS", "ZDC"], ZID: ["IND", "ZID"],
   ZTL: ["ATL", "ZTL"], ZJX: ["JAX", "ZJX"], ZOB: ["CLE", "ZOB"], ZMA: ["MIA", "ZMA"], ZHU: ["HOU", "ZHU"],
 };
-const APP_PREFIX = { N90: ["N90", "NY", "NYC", "JFK", "LGA", "EWR"] };
+const APP_PREFIX = { N90: ["N90", "NY", "NYC", "JFK", "LGA", "EWR"], TPA: ["TPA"] };
 
 /**
  * Facilities staffed in a VATSIM v3 controllers[] list: a Set of ARTCCs

@@ -191,7 +191,10 @@
     "speed control"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "AMYLU#"
+   ]
   },
   {
    "ref": "C South",
@@ -219,7 +222,10 @@
     "SOOOP"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "Q409 SESUE SOOOP"
+   ]
   },
   {
    "ref": "C South",
@@ -272,7 +278,10 @@
     "Q85"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "IGARY Q85"
+   ]
   },
   {
    "ref": "C South",
@@ -299,7 +308,10 @@
     "ESENT"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "Q409 SESUE ESENT"
+   ]
   },
   {
    "ref": "C South",
@@ -327,7 +339,11 @@
     "RASLN"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "OKNEE MLLET#",
+    "FLO RASLN#"
+   ]
   },
   {
    "ref": "C South",
@@ -356,7 +372,10 @@
     "CLT"
    ],
    "both": true,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "TORQD MLLET#"
+   ]
   },
   {
    "ref": "C South",
@@ -436,7 +455,11 @@
     "released for descent"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "DMSTR#",
+    "BUZZY#"
+   ]
   },
   {
    "ref": "C North",
@@ -464,7 +487,10 @@
     "released for descent"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "GARIC BLOGS#"
+   ]
   },
   {
    "ref": "C North",
@@ -490,7 +516,10 @@
     "BLOCC"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "BLOCC#"
+   ]
   },
   {
    "ref": "C North",
@@ -561,7 +590,10 @@
     "SDZ"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "SDZ"
+   ]
   },
   {
    "ref": "C North",
@@ -609,7 +641,10 @@
     "OGRAE"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "OGRAE"
+   ]
   },
   {
    "ref": "C North",
@@ -636,7 +671,11 @@
     "Q113"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "Q99",
+    "Q113"
+   ]
   },
   {
    "ref": "C North",
@@ -661,7 +700,10 @@
     "Q135"
    ],
    "both": false,
-   "fr": ""
+   "fr": "",
+   "rte": [
+    "Q135"
+   ]
   }
  ]
 }

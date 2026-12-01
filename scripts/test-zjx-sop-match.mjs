@@ -11,6 +11,8 @@ import {
   matchFlight, zjxPrimaries, zjxSatPrimaries, zjxSectorShapes, sectorsOnPath, entryPoint, pointInRings,
 } from "../shared/zjx-sop-match.js";
 import { REF_DOCS, REF_ITEMS } from "../shared/zjx-reference-data.js";
+import { altCompliance, routeGroups, priorityStatus } from "../shared/zjx-prd.js";
+import { routeTokens } from "../shared/prd-check.js";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok  " + name); };
@@ -138,10 +140,34 @@ t("vZJX map sectors: every SOP sector has a shape; each chart has its sectors", 
 });
 
 t("ZJX LOA items: live rules name ZJX and a neighbouring ARTCC", () => {
-  assert.deepEqual(REF_DOCS.map(d => d.id).sort(), ["ZJX-ZDC-LOA", "ZMA-ZJX-LOA", "ZTL-ZJX-LOA"]);
+  assert.deepEqual(REF_DOCS.map(d => d.id).sort(), ["ZHU-ZJX-LOA", "ZJX-TPA-LOA", "ZJX-ZDC-LOA", "ZJX-ZWY-LOA", "ZMA-F11-LOA", "ZMA-ZJX-LOA", "ZTL-ZJX-LOA"]);
   const dir = REF_ITEMS.filter(i => i.live && i.from && i.to);
   assert.ok(dir.length > 100);
-  for (const i of dir) assert.ok([i.from, i.to].includes("ZJX") && [i.from, i.to].some(f => /^Z(TL|MA|DC)/.test(f)), i.title);
+  const zjxSide = f => ["ZJX", "F11"].includes(f), neighbour = f => /^Z(TL|MA|DC|HU|WY)$/.test(f) || f === "TPA";
+  for (const i of dir) assert.ok((zjxSide(i.from) && neighbour(i.to)) || (neighbour(i.from) && zjxSide(i.to)), i.title);
+});
+
+t("Preferred routes: ZJX SOP / LOA routing takes priority over the FAA preferred route", () => {
+  const have = r => new Set(routeTokens(r, "KJAX", "KATL"));
+  assert.equal(altCompliance("HOBTT#", have("BRSTL1 BAXLY HOBTT3")), "ok");
+  assert.equal(altCompliance("LPERD SNFLD#", have("QUIWE Q93 GIPPL Q85 LPERD")), "partial");
+  assert.equal(altCompliance("Q409 SESUE ESENT", have("Q409 SESUE")), "no");
+  const atl = REF_ITEMS.filter(i => i.doc === "ZTL-ZJX-LOA" && i.rte && i.arr.includes("KATL")).map(item => ({ item }));
+  assert.ok(atl.length >= 2, "ATL has west and east routings");
+  // JJEDI4 (east of ZPLEN) satisfies the ZTL-ZJX group even though HOBTT/GNDLF (west) aren't filed.
+  const ok = routeGroups(atl, have("BRSTL1 BAXLY LAIRI LARZZ JJEDI4"));
+  assert.equal(ok.length, 1);
+  assert.equal(ok[0].level, "ok");
+  const bad = routeGroups(atl, have("BRSTL1 BAXLY MCN"));
+  assert.equal(bad[0].level, "no");
+  const prdFlag = { status: "flag", best: {}, prefs: [{}] }, prdOk = { status: "ok" }, prdNone = { status: "none", prefs: [] };
+  assert.equal(priorityStatus(prdFlag, ok), "sop", "LOA routing followed: FAA mismatch not flagged");
+  assert.equal(priorityStatus(prdOk, bad), "sopflag", "LOA routing broken: flagged even on the FAA route");
+  assert.equal(priorityStatus(prdOk, ok), "ok");
+  assert.equal(priorityStatus(prdNone, []), "none");
+  assert.equal(priorityStatus(prdFlag, []), "flag");
+  assert.equal(priorityStatus(prdFlag, [], [{ row: ["34"] }]), "sop", "SOP routing followed");
+  assert.equal(priorityStatus(null, []), "wait");
 });
 
 console.log(`\n${passed} passed`);
