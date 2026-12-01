@@ -5,10 +5,11 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ROWS, SECTORS, SECTOR_INFO, SECTOR_REF, SECTOR_FALLBACK, AREAS } from "../shared/zjx-sop-data.js";
+import { ROWS, SECTORS, SECTOR_INFO, SECTOR_REF, SECTOR_FALLBACK, AREAS, GENERAL } from "../shared/zjx-sop-data.js";
 import { parseFor, parseRouting, restrictionFix } from "../shared/zdc-sop-match.js";
 import {
   matchFlight, zjxPrimaries, zjxSatPrimaries, zjxSectorShapes, sectorsOnPath, entryPoint, pointInRings,
+  matchGeneral, altParity, sectorsAtAltitude,
 } from "../shared/zjx-sop-match.js";
 import { REF_DOCS, REF_ITEMS } from "../shared/zjx-reference-data.js";
 import { altCompliance, routeGroups, priorityStatus } from "../shared/zjx-prd.js";
@@ -145,6 +146,43 @@ t("ZJX LOA items: live rules name ZJX and a neighbouring ARTCC", () => {
   assert.ok(dir.length > 100);
   const zjxSide = f => ["ZJX", "F11"].includes(f), neighbour = f => /^Z(TL|MA|DC|HU|WY)$/.test(f) || f === "TPA";
   for (const i of dir) assert.ok((zjxSide(i.from) && neighbour(i.to)) || (neighbour(i.from) && zjxSide(i.to)), i.title);
+});
+
+t("General Procedures: data shape and matching", () => {
+  const known = new Set(Object.keys(SECTOR_INFO));
+  for (const g of GENERAL) {
+    assert.ok(g.ref && g.title && g.text && g.kind, g.title);
+    for (const s of [...(g.sectors || []), ...(g.cross || []).flat()]) assert.ok(known.has(s), `${g.ref}: sector ${s}`);
+    if (g.live !== false) assert.ok(g.cross || g.dep || g.arr || g.fixes, `${g.ref}: live rule needs a condition`);
+    for (const a of [...(g.dep || []), ...(g.arr || [])]) assert.match(a, /^K[A-Z]{3}$/);
+  }
+  assert.equal(altParity(37000), "odd");
+  assert.equal(altParity(36000), "even");
+  assert.equal(altParity(11000), "odd");
+  const ctx = (hit, extra = {}) => ({ hit: new Set(hit), tokens: new Set(), viaArtcc: () => false, dir: "nb", artccDir: () => null, ...extra });
+  // Alma -> Lake City (both groups of the GC/Key - Alma/Mou - LKE/LTY rule), northbound at FL360: needs ODD.
+  const m = matchGeneral({ dep: "KMCO", arr: "KBOS", type: "B738", altitude: "36000" }, ctx(["50", "78"]))
+    .find(x => x.item.title.startsWith("Green Cove/Keystone"));
+  assert.ok(m, "pairwise rule matches two of its groups");
+  assert.equal(m.need, "odd");
+  assert.equal(m.filedOk, false);
+  // One group only: not "between" anything.
+  assert.ok(!matchGeneral({ dep: "KMCO", arr: "KBOS", altitude: "36000" }, ctx(["50", "49"])).some(x => x.item.title.startsWith("Green Cove/Keystone")));
+  // ZTL corridor: to ZTL odd.
+  const z = matchGeneral({ dep: "KJAX", arr: "KATL", type: "B738", altitude: "35000" }, ctx(["50"], { viaArtcc: id => id === "ZTL", artccDir: () => "to" }))
+    .find(x => x.item.ref === "3.8");
+  assert.equal(z.need, "odd");
+  assert.equal(z.filedOk, true);
+  // RDU via Aiken: required routing carried.
+  const r = matchGeneral({ dep: "KMCO", arr: "KRDU", type: "B738", altitude: "35000" }, ctx(["66"])).find(x => x.item.rte);
+  assert.deepEqual(r.item.rte, ["DMSTR#", "BUZZY#"]);
+  // Altitude profile: a low sector counts near the field, a high one only at cruise.
+  const sq = (num, floor, ceiling) => ({ num, floor, ceiling, rings: [[[29, -83], [31, -83], [31, -81], [29, -81]]] });
+  const track = Array.from({ length: 60 }, (_, i) => [30, -83 + i * 0.033]);
+  const low = sectorsAtAltitude(track, [sq("14", 0, 260), sq("16", 270, 340)], 33000, [30, -83], null);
+  assert.ok(low.has("14") && low.has("16"));
+  const over = sectorsAtAltitude(track, [sq("14", 0, 260), sq("16", 270, 340)], 33000, null, null);
+  assert.ok(!over.has("14") && over.has("16"), "overflight at FL330 is not in the low sector");
 });
 
 t("Preferred routes: ZJX SOP / LOA routing takes priority over the FAA preferred route", () => {

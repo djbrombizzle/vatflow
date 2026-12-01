@@ -192,6 +192,8 @@
     table.prdt tr.det, table.prdt tr.det td { display: block; }
   }
   .inbh.out { color: var(--amber); }
+  .inbh.gp { color: var(--muted); }
+  .bad { color: var(--red); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -264,8 +266,8 @@ import { isUserTyping, VATSIM_FEED_MS } from "./shared/vatflow-refresh.js";
 import { REF_DOCS, REF_ITEMS } from "./shared/zjx-reference-data.js";
 import { matchReference, artccId } from "./shared/zdc-reference-match.js";
 import { onlineFacilities } from "./shared/zdc-sop-match.js";
-import { ROWS, SECTORS, SECTOR_INFO, SECTOR_REF, AREAS, FACILITY_NAMES, SOP_ID, SOP_DATE } from "./shared/zjx-sop-data.js";
-import { matchFlight, engineClass, zjxPrimaries, zjxSatPrimaries } from "./shared/zjx-sop-match.js";
+import { ROWS, SECTORS, SECTOR_INFO, SECTOR_REF, AREAS, FACILITY_NAMES, SOP_ID, SOP_DATE, GENERAL } from "./shared/zjx-sop-data.js";
+import { matchFlight, engineClass, zjxPrimaries, zjxSatPrimaries, matchGeneral, sectorsAtAltitude } from "./shared/zjx-sop-match.js";
 import { checkFlight, routeTokens, procBase } from "./shared/prd-check.js";
 import { shortApt } from "./shared/edst-acl-route.js";
 import { routeGroups, priorityStatus } from "./shared/zjx-prd.js";
@@ -370,12 +372,13 @@ function start() {
   });
 
   $("foot").innerHTML =
-    `Sources: ${esc(SOP_ID)} (effective ${esc(SOP_DATE)}), Chapters 4–9 sector descent tables, plus the Alma 7 MIT and Summer SAV/SVN crossing from General Procedures; ` +
+    `Sources: ${esc(SOP_ID)} (effective ${esc(SOP_DATE)}), Chapters 4–9 sector descent tables and General Procedures, Chapters 2–3; ` +
     `${REF_DOCS.map(d => `${esc(d.title)} (${esc(d.effective)})`).join(", ")}. ` +
     `"+" destinations include fields within 35 nm of the named airports. ` +
     `A "?" marks a partial route match (the STAR or most of the routing matched, not every fix). ` +
     `A sector's rows show only when the route line crosses that sector. Sector shapes are VATFLOW's ZJX sectors regrouped to the SOP Chapter 3 charts, so boundaries are approximate. ` +
-    `LOA rules are matched on destination, departure and route fixes; qualifiers such as "from ZTL20" or "west of DAWWN" are shown, not checked. Reference only; the SOP and LOAs govern.`;
+    `LOA rules are matched on destination, departure and route fixes; qualifiers such as "from ZTL20" or "west of DAWWN" are shown, not checked. ` +
+    `General procedures (releases, altitude for direction, routings) apply when the route passes the sectors involved at the altitude the aircraft is likely to be at (climb and descent at ~300 ft/NM near its airports); north/southbound is from its departure and arrival. Reference only; the SOP and LOAs govern.`;
 
   Promise.all([
     loadAirports().catch(() => null),
@@ -633,6 +636,64 @@ function routeCrossesSector(ri) {
   };
 }
 
+/** Close enough to ZJX to be worth expanding the route: within ~2° of its bounds, or a ZJX field. */
+function nearZjx(f) {
+  const b = getArtccBounds("ZJX");
+  if (!b) return false;
+  const [[s, w], [n, e]] = Array.isArray(b[0]) ? b : [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]];
+  const near = p => !!p && p[0] > s - 2 && p[0] < n + 2 && p[1] > w - 2 && p[1] < e + 2;
+  return near(f.lat != null ? [f.lat, f.lon] : null) || near(ll(f.dep)) || near(ll(f.arr));
+}
+
+/* SOP General Procedures for one flight (shared/zjx-sop-match.js matchGeneral):
+   which ZJX sectors its route passes at the altitude it is likely to be at,
+   its direction (north/southbound by its airports), and its route tokens.
+   Cached per route; the sector walk is the expensive part. */
+const gpCache = new Map();
+function generalFor(f, ri, ctx) {
+  if (!ri || !zjxSectors || !zjxSectors.all.length) return [];
+  const key = `${f.callsign}|${f.dep}|${f.arr}|${f.route}|${f.altitude}`;
+  let base = gpCache.get(key);
+  if (!base) {
+    const pts = ri.all.filter(a => a.ll).map(a => a.ll);
+    const track = pts.length > 1 ? densify(gcPath(pts)) : [];
+    const cruise = (() => { const n = parseInt(String(f.altitude || "").replace(/^FL/i, ""), 10); return Number.isFinite(n) ? (n < 1000 ? n * 100 : n) : null; })();
+    const areas = [...zjxSectors.LOW, ...zjxSectors.HIGH, ...zjxSectors.UTA];
+    const hit = sectorsAtAltitude(track, areas, cruise, ll(f.dep), ll(f.arr));
+    const tokens = new Set([...ri.all.map(a => a.name), ...String(f.route || "").toUpperCase().split(/[\s.]+/)]);
+    const d = ll(f.dep), a = ll(f.arr);
+    const dir = d && a && Math.abs(a[0] - d[0]) > 0.2 ? (a[0] > d[0] ? "nb" : "sb") : null;
+    base = { hit, tokens, dir };
+    gpCache.set(key, base);
+  }
+  const zjxAt = ctx.firstIn("ZJX");
+  const artccDir = id => {
+    const at = ctx.firstIn(id);
+    if (at < 0 || zjxAt < 0) {
+      const d = ll(f.dep), a = ll(f.arr);
+      if (d && pointInArtcc(id, d[0], d[1]) === true) return "from";
+      if (a && pointInArtcc(id, a[0], a[1]) === true) return "to";
+      return null;
+    }
+    return at < zjxAt ? "from" : "to";
+  };
+  return matchGeneral(f, { ...base, viaArtcc: ctx.opts.viaArtcc || (() => null), artccDir, arrInZjx: zjxField(f.arr) });
+}
+
+/** General Procedures section of a card. */
+const altLabel = a => { const n = parseInt(String(a || "").replace(/^FL/i, ""), 10); if (!Number.isFinite(n)) return String(a || ""); const ft = n < 1000 ? n * 100 : n; return ft >= 18000 ? "FL" + Math.round(ft / 100) : ft.toLocaleString("en-US"); };
+function generalHtml(gp, f) {
+  if (!gp || !gp.length) return "";
+  const body = gp.map(({ item, need, why, filedOk }) => {
+    const par = need ? `<div class="note">${esc(why)} → <b>${need.toUpperCase()}</b>${filedOk === false ? ` <span class="bad">filed ${esc(altLabel(f.altitude))} is ${need === "odd" ? "EVEN" : "ODD"}: assign ${need.toUpperCase()}</span>` : filedOk ? ` · filed ${esc(altLabel(f.altitude))} OK` : ""}</div>` : "";
+    return `<tr><td class="hand">${item.sectors.map(x => esc(x)).join(" / ") || "ZJX"} <span class="secname">${esc(item.kind)}</span></td>` +
+      `<td>${esc(item.title)}${par}${item.kind === "altitude" ? "" : `<div class="note">${esc(item.text)}</div>`}</td>` +
+      `<td><span class="secname">SOP ${esc(item.ref)}</span></td></tr>`;
+  }).join("");
+  return `<div class="inbh gp">ZJX SOP general procedures · releases, altitude for direction, routings</div>` +
+    `<table class="gpt"><thead><tr><th>Sectors</th><th>Procedure</th><th>Ref</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
 function computeCards(qStr) {
   const picked = pickedSectors();
   const onlyZjx = $("optZjx").checked, partialOk = $("optPartial").checked, showPassed = $("optPassed").checked;
@@ -643,7 +704,7 @@ function computeCards(qStr) {
   for (const f of flights) {
     // Cheap first pass on the filed route alone; expand the route only for candidates.
     const first = matchFlight(f, geoCtx);
-    if (!first.length && !(useLoa && matchReference(f, LOA_ITEMS).length)) continue;
+    if (!first.length && !(useLoa && matchReference(f, LOA_ITEMS).length) && !nearZjx(f)) continue;
     const ri = routeInfo(f);
     const matches = ri ? matchFlight(f, { ...geoCtx, extraFixes: ri.all.map(a => a.name) }) : first;
     const st = flightStatus(f, ri);
@@ -665,16 +726,18 @@ function computeCards(qStr) {
       return true;
     });
     let inbound = [], outbound = [];
+    const ctx = loaCtx(f, ri, st);
     if (useLoa && !picked) {
-      const ctx = loaCtx(f, ri, st);
       inbound = inboundRules(f, ri, st, ctx);
       outbound = outboundRules(f, ri, st, ctx);
     }
-    if (!rows.length && !inbound.length && !outbound.length) continue;
+    const gp = generalFor(f, ri, ctx).filter(m => !picked || m.item.sectors.some(x => picked.has(x)));
+    if (!rows.length && !inbound.length && !outbound.length && !gp.length) continue;
     const hay = [f.callsign, f.dep, f.arr, f.route, f.type, ...rows.map(m => m.row.join(" ")),
-      ...[...inbound, ...outbound].map(m => [m.item.from, m.item.to, m.item.restr, m.item.title].join(" "))].join(" ").toUpperCase();
+      ...[...inbound, ...outbound].map(m => [m.item.from, m.item.to, m.item.restr, m.item.title].join(" ")),
+      ...gp.map(m => `${m.item.title} ${m.item.sectors.join(" ")}`)].join(" ").toUpperCase();
     if (qStr && !qStr.split(/\s+/).every(w => hay.includes(w))) continue;
-    cards.push({ f, st, rows, ri, inbound, outbound });
+    cards.push({ f, st, rows, ri, inbound, outbound, gp });
   }
 
   const rank = { in: 0, inb: 1, gnd: 2, pre: 3, out: 4 };
@@ -700,7 +763,7 @@ function otherZjxTraffic(cards, qStr) {
       lat: p.latitude, lon: p.longitude, alt: p.altitude, gs: p.groundspeed, hdg: p.heading, prefile: false,
     };
     if (qStr && !qStr.split(/\s+/).every(w => [f.callsign, f.dep, f.arr, f.route, f.type].join(" ").toUpperCase().includes(w))) continue;
-    out.push({ f, st: { key: "in", label: "IN ZJX" }, rows: [], inbound: [], outbound: [], ri: null, plain: true });
+    out.push({ f, st: { key: "in", label: "IN ZJX" }, rows: [], inbound: [], outbound: [], gp: [], ri: null, plain: true });
   }
   return out.sort((a, b) => a.f.callsign.localeCompare(b.f.callsign));
 }
@@ -767,7 +830,7 @@ function loaHtml(list, dir) {
   return head + `<table class="${dir === "in" ? "inb" : "outb"}"><thead><tr><th>From → to</th><th>${dir === "in" ? "Expect" : "Give"}</th><th>Rule</th><th>Source</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
-function renderCard({ f, st, rows, inbound, outbound }) {
+function renderCard({ f, st, rows, inbound, outbound, gp }) {
   const cls = engineClass(f.type);
   const cruise = f.altitude ? String(f.altitude) : "";
   const now = f.alt != null ? `${Math.round(f.alt / 100).toString().padStart(3, "0")} · ${f.gs}kt` : "";
@@ -805,8 +868,8 @@ function renderCard({ f, st, rows, inbound, outbound }) {
     `<span class="tag ${st.key}">${esc(st.label)}</span></div>` +
     `<div class="route">${routeHtml}</div>` +
     (rows.length ? `<table><thead><tr><th>Sector → to</th><th>Restriction</th><th>For / routing</th><th>Match</th></tr></thead><tbody>${body}</tbody></table>` : "") +
-    loaHtml(inbound, "in") + loaHtml(outbound, "out") +
-    (!rows.length && !(inbound || []).length && !(outbound || []).length ? `<p class="hint" style="padding:8px 14px;margin:0">No ZJX SOP or LOA restriction on this route${$("optPassed").checked ? "" : " (or only ones already passed)"}.</p>` : "") +
+    loaHtml(inbound, "in") + loaHtml(outbound, "out") + generalHtml(gp, f) +
+    (!rows.length && !(inbound || []).length && !(outbound || []).length && !(gp || []).length ? `<p class="hint" style="padding:8px 14px;margin:0">No ZJX SOP or LOA restriction on this route${$("optPassed").checked ? "" : " (or only ones already passed)"}.</p>` : "") +
     `</div>`;
 }
 
@@ -825,7 +888,19 @@ function renderRef(qStr) {
       `<td>${esc(forLabel(r))}${r[2] ? ` <span class="note">${esc(r[2])}</span>` : ""}</td><td>${esc(r[3])}</td>` +
       `<td class="note">${esc([r[6], r[7]].filter(Boolean).join(" · "))}</td>` +
       `<td class="secname">${esc(SECTOR_REF[r[0]] || "")}</td></tr>`).join("") +
-    `</tbody></table></div>`;
+    `</tbody></table></div>` + generalRefHtml(qStr, picked);
+}
+
+/** SOP tables view: the General Procedures, filtered like the descent tables. */
+function generalRefHtml(qStr, picked) {
+  const list = GENERAL.filter(g => !picked || !g.sectors.length || g.sectors.some(x => picked.has(x)))
+    .filter(g => !qStr || qStr.split(/\s+/).every(w => [g.ref, g.title, g.text, g.kind, ...g.sectors].join(" ").toUpperCase().includes(w)));
+  if (!list.length) return "";
+  return `<h2 class="sidh">General procedures (${list.length})</h2><div class="ref"><table><thead><tr><th>Sectors</th><th>Kind</th><th>Procedure</th><th>Ref</th></tr></thead><tbody>` +
+    list.map(g => `<tr><td class="hand">${g.sectors.map(x => `${esc(x)} <span class="secname">${esc(SECTORS[x] || "")}</span>`).join("<br>") || "All"}</td>` +
+      `<td class="secname">${esc(g.kind)}${g.live === false ? "<br>reference" : ""}</td>` +
+      `<td><b>${esc(g.title)}</b><div class="note">${esc(g.text)}</div>${g.rte ? `<div class="note">Routing: ${g.rte.map(esc).join(" / ")}${g.rteMode === "may" ? " (permitted)" : " (required)"}</div>` : ""}</td>` +
+      `<td class="secname">SOP ${esc(g.ref)}</td></tr>`).join("") + `</tbody></table></div>`;
 }
 
 function renderLoa(qStr) {
@@ -947,7 +1022,12 @@ function prdItem(f, now) {
   const have = new Set(routeTokens(f.route, f.dep, f.arr));
   if (ri) for (const a of ri.all) { have.add(a.name); have.add(procBase(a.name)); }
   const loa = [...inboundRules(f, ri, st, ctx, RTE_IN), ...outboundRules(f, ri, st, ctx, RTE_OUT)];
-  const groups = routeGroups(loa, have);
+  // SOP General Procedures routings (RDU DMSTR#/BUZZY#, CLT PITRW STOCR#, SAV CHS..LGRHD..SOOOP …).
+  // "may" routings (9.1.1) only ever clear a flight, never flag it.
+  const sopRte = generalFor(f, ri, ctx).filter(m => m.item.rte).map(m => ({ item: {
+    doc: "ZJX SOP", ref: m.item.ref, title: m.item.title, rte: m.item.rte, may: m.item.rteMode === "may",
+    from: `Sector ${m.item.sectors.join("/")}`, to: m.item.rteMode === "may" ? "(permitted)" : "" } }));
+  const groups = routeGroups([...loa, ...sopRte], have).filter(g => !(g.items.every(i => i.may) && g.level !== "ok"));
   const sop = (ri ? matchFlight(f, { ...geoCtx, extraFixes: ri.all.map(a => a.name) }) : matchFlight(f, geoCtx))
     .filter(m => m.quality === "full" && m.row[3] && !/^\(/.test(m.row[3]));
   const rows = prdFor(f.arr);
@@ -1123,6 +1203,7 @@ function loadSectors() {
         if (st === "ALL") zjxSectors.all.push(sec);
         else if (zjxSectors[st]) zjxSectors[st].push(sec);
       }
+      gpCache.clear();
       render();
     });
 }
