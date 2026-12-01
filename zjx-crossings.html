@@ -455,7 +455,23 @@ function flightsFromFeed() {
   return out;
 }
 
-function inZjx(llPair) { return llPair && pointInArtcc("ZJX", llPair[0], llPair[1]) === true; }
+/* ZJX lateral limits: the high boundary (artcc-scope) leaves out areas the low
+   boundary covers, such as Orlando and Melbourne under the ZMA high shelf, so
+   a point in either one is in ZJX. */
+let zjxLowRings = [];
+fetch("data/artcc-boundaries-low.geojson").then(r => (r.ok ? r.json() : null)).catch(() => null).then(g => {
+  for (const ft of (g && g.features) || []) {
+    if (String((ft.properties || {}).id || "").toUpperCase() !== "ZJX" || !ft.geometry) continue;
+    const polys = ft.geometry.type === "MultiPolygon" ? ft.geometry.coordinates : [ft.geometry.coordinates];
+    zjxLowRings.push(...polys.map(poly => poly[0].map(([lon, lat]) => [lat, lon])));
+  }
+  if (started) { routeCache.clear(); render(); }
+});
+function inZjx(llPair) {
+  if (!llPair) return false;
+  if (pointInArtcc("ZJX", llPair[0], llPair[1]) === true) return true;
+  return zjxLowRings.some(r => inRingLL(llPair, r));
+}
 
 function flightStatus(f, ri) {
   if (f.prefile) return { key: "pre", label: "PREFILE" };
@@ -666,21 +682,54 @@ function computeCards(qStr) {
   return cards;
 }
 
-function setFeedStatus(cards) {
+/**
+ * Airborne aircraft inside ZJX that have no card (no SOP or LOA restriction on
+ * their route, or all of them passed), so the page shows every aircraft in the
+ * airspace like the scope does, not only the ones with a restriction.
+ */
+function otherZjxTraffic(cards, qStr) {
+  if (!feed) return [];
+  const have = new Set(cards.map(c => c.f.callsign));
+  const out = [];
+  for (const p of feed.pilots || []) {
+    if (have.has(p.callsign) || (p.groundspeed || 0) < 50 || !inZjx([p.latitude, p.longitude])) continue;
+    const fp = p.flight_plan || {};
+    const f = {
+      callsign: p.callsign, dep: (fp.departure || "").toUpperCase(), arr: (fp.arrival || "").toUpperCase(),
+      route: fp.route || "", type: fp.aircraft_short || fp.aircraft_faa || fp.aircraft || "", altitude: fp.altitude, rules: fp.flight_rules,
+      lat: p.latitude, lon: p.longitude, alt: p.altitude, gs: p.groundspeed, hdg: p.heading, prefile: false,
+    };
+    if (qStr && !qStr.split(/\s+/).every(w => [f.callsign, f.dep, f.arr, f.route, f.type].join(" ").toUpperCase().includes(w))) continue;
+    out.push({ f, st: { key: "in", label: "IN ZJX" }, rows: [], inbound: [], outbound: [], ri: null, plain: true });
+  }
+  return out.sort((a, b) => a.f.callsign.localeCompare(b.f.callsign));
+}
+
+function setFeedStatus(cards, others = []) {
   const age = feedAt ? Math.round((Date.now() - feedAt) / 1000) : null;
-  $("status").textContent = feedErr || (feed ? `${cards.length} aircraft · feed ${age}s ago` : "Loading VATSIM feed…");
+  $("status").textContent = feedErr || (feed ? `${cards.length} with restrictions${others.length ? ` · ${others.length} more in ZJX` : ""} · feed ${age}s ago` : "Loading VATSIM feed…");
   $("status").classList.toggle("err", !!feedErr);
 }
 
 function renderLive(qStr) {
   const cards = computeCards(qStr);
-  setFeedStatus(cards);
+  const others = $("secSel").value ? [] : otherZjxTraffic(cards, qStr);
+  setFeedStatus(cards, others);
   if (!feed) { $("out").innerHTML = `<p class="empty">Loading the VATSIM feed…</p>`; return; }
-  if (!cards.length) {
-    $("out").innerHTML = `<p class="empty">No aircraft on routes with ZJX SOP or LOA restrictions${qStr || $("secSel").value ? " match these filters" : " right now"}.</p>`;
-    return;
-  }
-  $("out").innerHTML = cards.map(renderCard).join("");
+  const main = cards.length ? cards.map(renderCard).join("")
+    : `<p class="empty">No aircraft on routes with ZJX SOP or LOA restrictions${qStr || $("secSel").value ? " match these filters" : " right now"}.</p>`;
+  $("out").innerHTML = main + othersHtml(others);
+}
+
+/** Compact list of the other aircraft in ZJX (no SOP or LOA restriction on their route). */
+function othersHtml(others) {
+  if (!others.length) return "";
+  const alt = f => (f.alt != null ? Math.round(f.alt / 100).toString().padStart(3, "0") : "");
+  return `<h2 class="sidh">Also in ZJX · no SOP or LOA restriction (${others.length})</h2><div class="ref"><table>` +
+    `<thead><tr><th>Callsign</th><th>Route</th><th>Type</th><th>Now</th><th>Filed</th><th>Filed route</th></tr></thead><tbody>` +
+    others.map(({ f }) => `<tr><td><b>${esc(f.callsign)}</b></td><td>${esc(f.dep || "?")} → ${esc(f.arr || "?")}</td><td>${esc(f.type)}</td>` +
+      `<td>${alt(f)} · ${esc(f.gs)}kt</td><td>${esc(String(f.altitude || ""))}</td><td class="note">${esc(f.route)}</td></tr>`).join("") +
+    `</tbody></table></div>`;
 }
 
 function sectorCell(id) {
@@ -756,7 +805,9 @@ function renderCard({ f, st, rows, inbound, outbound }) {
     `<span class="tag ${st.key}">${esc(st.label)}</span></div>` +
     `<div class="route">${routeHtml}</div>` +
     (rows.length ? `<table><thead><tr><th>Sector → to</th><th>Restriction</th><th>For / routing</th><th>Match</th></tr></thead><tbody>${body}</tbody></table>` : "") +
-    loaHtml(inbound, "in") + loaHtml(outbound, "out") + `</div>`;
+    loaHtml(inbound, "in") + loaHtml(outbound, "out") +
+    (!rows.length && !(inbound || []).length && !(outbound || []).length ? `<p class="hint" style="padding:8px 14px;margin:0">No ZJX SOP or LOA restriction on this route${$("optPassed").checked ? "" : " (or only ones already passed)"}.</p>` : "") +
+    `</div>`;
 }
 
 /* ---------------- reference views ---------------- */
@@ -1383,14 +1434,26 @@ function drawSelected(card) {
 function renderMap(qStr) {
   ensureMap();
   const cards = computeCards(qStr);
-  setFeedStatus(cards);
+  const others = $("secSel").value ? [] : otherZjxTraffic(cards, qStr);
+  setFeedStatus(cards, others);
   const panel = $("mapPanel");
   if (!map) { panel.innerHTML = `<p class="hint">The map library did not load. Try reloading the page.</p>`; return; }
   mapLayers.traffic.clearLayers();
   mapLayers.route.clearLayers();
   mapLayers.fixes.clearLayers();
-  const sel = cards.find(c => c.f.callsign === selected) || null;
+  let sel = cards.find(c => c.f.callsign === selected) || others.find(c => c.f.callsign === selected) || null;
+  if (sel && sel.plain && !sel.ri) sel.ri = routeInfo(sel.f);
   if (!sel) fittedSel = "";
+
+  // Aircraft in ZJX with nothing to show: grey, smaller, still clickable.
+  for (const c of others) {
+    const isSel = c === sel;
+    L.marker([c.f.lat, c.f.lon], { icon: planeIcon(isSel ? "#e8a838" : "#6f7c88", c.f.hdg, isSel), zIndexOffset: isSel ? 1000 : -100, keyboard: false })
+      .bindTooltip(`<b>${esc(c.f.callsign)}</b> ${esc(c.f.dep || "?")}→${esc(c.f.arr || "?")} · ${c.f.alt != null ? Math.round(c.f.alt / 100).toString().padStart(3, "0") : ""} · no SOP/LOA restriction`,
+        { className: "cstip", direction: "top", offset: [0, -8] })
+      .on("click", e => { L.DomEvent.stopPropagation(e); selected = c.f.callsign; render(); })
+      .addTo(mapLayers.traffic);
+  }
 
   for (const c of cards) {
     if (c.f.lat == null || c.f.prefile) continue;
@@ -1408,7 +1471,7 @@ function renderMap(qStr) {
   const legend = drawSectors(sel);
   panel.innerHTML = !feed ? `<p class="hint">Loading the VATSIM feed…</p>`
     : sel ? `<button type="button" class="pick" data-back="1">× Close</button>` + renderCard(sel) + legend
-    : cards.length ? "" : `<p class="hint">No aircraft on routes with ZJX SOP or LOA restrictions match these filters.</p>`;
+    : cards.length || others.length ? "" : `<p class="hint">No aircraft in ZJX or on routes with ZJX SOP or LOA restrictions match these filters.</p>`;
   // After the panel is filled, so the fit can leave room for it.
   if (sel) drawSelected(sel);
 }
