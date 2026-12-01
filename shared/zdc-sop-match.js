@@ -205,7 +205,7 @@ export function parseRouting(routing) {
 
 const CTR_PREFIX = {
   ZNY: ["NY", "NYC", "ZNY"], ZBW: ["BOS", "ZBW"], ZDC: ["DC", "WAS", "ZDC"], ZID: ["IND", "ZID"],
-  ZTL: ["ATL", "ZTL"], ZJX: ["JAX", "ZJX"], ZOB: ["CLE", "ZOB"],
+  ZTL: ["ATL", "ZTL"], ZJX: ["JAX", "ZJX"], ZOB: ["CLE", "ZOB"], ZMA: ["MIA", "ZMA"], ZHU: ["HOU", "ZHU"],
 };
 const APP_PREFIX = { N90: ["N90", "NY", "NYC", "JFK", "LGA", "EWR"] };
 

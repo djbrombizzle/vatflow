@@ -10,6 +10,7 @@ import { parseFor, parseRouting, restrictionFix } from "../shared/zdc-sop-match.
 import {
   matchFlight, zjxPrimaries, zjxSatPrimaries, zjxSectorShapes, sectorsOnPath, entryPoint, pointInRings,
 } from "../shared/zjx-sop-match.js";
+import { REF_DOCS, REF_ITEMS } from "../shared/zjx-reference-data.js";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok  " + name); };
@@ -125,6 +126,22 @@ t("repo sector GeoJSON covers every SOP sector (directly or by fallback)", () =>
   const on = sectorsOnPath([[28.43, -81.31], [30.5, -82.5], [33.64, -84.43]], s.bySector);
   assert.ok(on.has("50"), "Alma");
   assert.ok(!on.has("88"), "Darbs");
+});
+
+t("vZJX map sectors: every SOP sector has a shape; each chart has its sectors", () => {
+  const g = JSON.parse(readFileSync(new URL("../data/vzjx-sectors.geojson", import.meta.url), "utf8"));
+  const by = st => g.features.filter(f => f.properties.stratum === st).map(f => f.properties.sector);
+  assert.deepEqual(by("ALL").sort(), Object.keys(SECTOR_INFO).sort());
+  const chart = { Low: "LOW", High: "HIGH", "Ultra-high": "UTA" };
+  for (const [sec, [, , stratum]] of Object.entries(SECTOR_INFO)) assert.ok(by(chart[stratum]).includes(sec), `${sec} on the ${stratum} chart`);
+  for (const f of g.features) if (f.properties.stratum !== "ALL") assert.ok(f.properties.floor < f.properties.ceiling, f.properties.sector);
+});
+
+t("ZJX LOA items: live rules name ZJX and a neighbouring ARTCC", () => {
+  assert.deepEqual(REF_DOCS.map(d => d.id).sort(), ["ZJX-ZDC-LOA", "ZMA-ZJX-LOA", "ZTL-ZJX-LOA"]);
+  const dir = REF_ITEMS.filter(i => i.live && i.from && i.to);
+  assert.ok(dir.length > 100);
+  for (const i of dir) assert.ok([i.from, i.to].includes("ZJX") && [i.from, i.to].some(f => /^Z(TL|MA|DC)/.test(f)), i.title);
 });
 
 console.log(`\n${passed} passed`);
