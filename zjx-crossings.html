@@ -153,7 +153,7 @@
 <div id="vatflowAppNav"></div>
 <main>
   <h1>ZJX CROSSINGS</h1>
-  <p class="sub" id="sub">ZJX SOP descent-table restrictions and ZTL / ZMA / ZDC LOA rules for each aircraft's filed route, from the live VATSIM feed.</p>
+  <p class="sub" id="sub">ZJX SOP descent-table restrictions and LOA rules (ZTL, ZMA, ZDC, ZHU, ZWY, Tampa, F11) for each aircraft's filed route, from the live VATSIM feed.</p>
 
   <div id="app">
     <div class="bar">
@@ -205,7 +205,7 @@
 import { mountVatflowNav } from "./shared/vatflow-nav.js";
 import { initVatflowAuth } from "./shared/vatflow-auth.js";
 import { getAirport, hasAirport, loadAirports, gcLine } from "./shared/fca-metering.js";
-import { fetchArtccBoundaries, pointInArtcc, getArtccRings, getArtccBounds } from "./shared/artcc-scope.js";
+import { fetchArtccBoundaries, pointInArtcc, artccForPoint, getArtccRings, getArtccBounds } from "./shared/artcc-scope.js";
 import { bindAirports, loadNavData, isNavReady, buildRouteAnchors, buildRouteAnchorsForAircraft, resolveToken } from "./shared/route-engine.js";
 import { isUserTyping, VATSIM_FEED_MS } from "./shared/vatflow-refresh.js";
 import { REF_DOCS, REF_ITEMS } from "./shared/zjx-reference-data.js";
@@ -399,12 +399,18 @@ function sectorFilterPass(row, picked) {
   return !picked || picked.has(row[0]) || recvSectors(row[5]).some(s => picked.has(s));
 }
 
-/* LOA rules (ZTL-ZJX, ZMA-ZJX, ZJX-ZDC). Inbound: what a neighbour hands ZJX,
-   or what to issue yourself when that neighbour is offline. Outbound: what ZJX
-   has to hand the neighbour. */
-const isNeighbor = fac => { const a = artccId(fac); return !!a && a !== "ZJX"; };
-const INBOUND_ITEMS = REF_ITEMS.filter(it => it.live && artccId(it.to) === "ZJX" && isNeighbor(it.from));
-const OUTBOUND_ITEMS = REF_ITEMS.filter(it => it.live && artccId(it.from) === "ZJX" && isNeighbor(it.to));
+/* LOA rules (ZTL, ZMA, ZDC, ZHU, ZWY, Tampa Approach, and ZMA-F11). Inbound:
+   what a neighbour hands ZJX (or F11, a ZJX TRACON), or what to issue yourself
+   when that neighbour is offline. Outbound: what ZJX / F11 has to hand them.
+   TPA (Tampa Approach) is a ZMA facility; it has no boundary of its own here,
+   so its rules skip the ARTCC direction checks. */
+const ZJX_SIDE = new Set(["ZJX", "F11"]);
+const NEIGHBOR_TRACONS = { TPA: "ZMA" };
+const facId = fac => String(fac || "").toUpperCase();
+const isZjxSide = fac => ZJX_SIDE.has(facId(fac));
+const isNeighbor = fac => { const a = artccId(fac); return (!!a && a !== "ZJX") || facId(fac) in NEIGHBOR_TRACONS; };
+const INBOUND_ITEMS = REF_ITEMS.filter(it => it.live && isZjxSide(it.to) && isNeighbor(it.from));
+const OUTBOUND_ITEMS = REF_ITEMS.filter(it => it.live && isZjxSide(it.from) && isNeighbor(it.to));
 const LOA_ITEMS = [...INBOUND_ITEMS, ...OUTBOUND_ITEMS];
 const REF_DOC = Object.fromEntries(REF_DOCS.map(d => [d.id, d]));
 
@@ -433,15 +439,28 @@ function loaCtx(f, ri, st) {
       return memo.get(id);
     };
   }
-  return { opts, firstIn };
+  // Route order of a rule's matched fixes (first one on the expanded route), -1 when unknown.
+  const fixAt = hits => ri && hits && hits.length ? ri.all.findIndex(a => hits.includes(a.name)) : -1;
+  return { opts, firstIn, fixAt };
+}
+
+/** Within `nm` of the departure airport (or still on the ground / prefiled). */
+function nearDeparture(f, nm) {
+  if (f.prefile || f.lat == null || f.gs < 50) return true;
+  const d = ll(f.dep);
+  return !!d && nmBetween(d, [f.lat, f.lon]) <= nm;
 }
 
 /** LOA rules into ZJX for a flight not yet in ZJX whose route comes from the giving ARTCC. */
 function inboundRules(f, ri, st, ctx) {
-  if (st.key === "in") return [];
   const zjxAt = ctx.firstIn("ZJX");
-  return matchReference(f, INBOUND_ITEMS, ctx.opts).filter(({ item }) => {
+  return matchReference(f, INBOUND_ITEMS, ctx.opts).filter(({ item, hits }) => {
     const from = artccId(item.from);
+    if (!oceanicDirOk(item.from, hits, ctx, "in", f)) return false;
+    // A TRACON's departures (Tampa Approach → ZJX) are inside ZJX's outer
+    // boundary already: keep them while the aircraft is close to its field.
+    if (!from) return nearDeparture(f, 60) || st.key !== "in";
+    if (st.key === "in") return false;
     if (zjxAt >= 0) {
       const at = ctx.firstIn(from);
       if (at > zjxAt) return false;   // reaches ZJX first: outbound, not inbound; unknown (-1) stays
@@ -450,18 +469,41 @@ function inboundRules(f, ri, st, ctx) {
   });
 }
 
-/** LOA rules out of ZJX for a flight in, entering or departing ZJX whose route goes on to the receiving ARTCC. */
+/** LOA rules out of ZJX for a flight in, entering or departing ZJX whose route goes on to the receiving facility. */
 function outboundRules(f, ri, st, ctx) {
   if (st.key === "out") return [];
-  if (f.lat != null && !f.prefile) {
+  return matchReference(f, OUTBOUND_ITEMS, ctx.opts).filter(({ item, hits }) => {
+    const to = artccId(item.to);
+    if (!oceanicDirOk(item.to, hits, ctx, "out", f)) return false;
+    if (!to) return true;   // Tampa Approach: no boundary to test
     // Already handed off: the aircraft is in the receiving ARTCC.
-    return matchReference(f, OUTBOUND_ITEMS, ctx.opts).filter(({ item }) => pointInArtcc(artccId(item.to), f.lat, f.lon) !== true && dirOk(item, ctx));
-  }
-  return matchReference(f, OUTBOUND_ITEMS, ctx.opts).filter(({ item }) => dirOk(item, ctx));
+    if (f.lat != null && !f.prefile && pointInArtcc(to, f.lat, f.lon) === true) return false;
+    const zjxAt = ctx.firstIn("ZJX"), at = ctx.firstIn(to);
+    return !(zjxAt >= 0 && at >= 0 && at < zjxAt);
+  });
 }
-function dirOk(item, ctx) {
-  const zjxAt = ctx.firstIn("ZJX"), to = ctx.firstIn(artccId(item.to));
-  return !(zjxAt >= 0 && to >= 0 && to < zjxAt);
+
+/**
+ * ZWY (New York Oceanic) has no boundary here, so its direction comes from
+ * the flight: inbound from ZWY when the departure field is outside the
+ * continental US centers (Caribbean, Europe, …), outbound when the destination is.
+ * Falls back to route order (oceanic fix before / after ZJX). Others pass.
+ */
+const CONUS_ARTCCS = new Set(["ZAB", "ZAU", "ZBW", "ZDC", "ZDV", "ZFW", "ZHU", "ZID", "ZJX", "ZKC", "ZLA", "ZLC", "ZMA", "ZME", "ZMP", "ZNY", "ZOA", "ZOB", "ZSE", "ZTL"]);
+function oceanicDirOk(fac, hits, ctx, dir, f) {
+  if (facId(fac) !== "ZWY") return true;
+  const outside = id => { const p = ll(id); return p ? !CONUS_ARTCCS.has(artccForPoint(p[0], p[1])) : null; };
+  const end = outside(dir === "in" ? f.dep : f.arr);
+  if (end != null) return end;
+  const at = ctx.fixAt(hits), zjxAt = ctx.firstIn("ZJX");
+  if (at < 0 || zjxAt < 0) return true;
+  return dir === "in" ? at <= zjxAt : at > zjxAt;
+}
+
+function nmBetween(a, b) {
+  const r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) ** 2;
+  return 3440 * 2 * Math.asin(Math.sqrt(h));
 }
 
 /**
@@ -568,8 +610,8 @@ const forLabel = r => r[8] || r[1];
 
 /** Staffing chip for a neighbouring ARTCC whose status we can read from the feed, else "". */
 function facilityChip(fac) {
-  const id = artccId(fac);
-  if (!id || id === "ZJX") return "";
+  const id = artccId(fac) || (facId(fac) in NEIGHBOR_TRACONS ? facId(fac) : null);
+  if (!id || id === "ZJX" || id === "ZWY") return "";
   return onlineSet.has(id) ? `<span class="tag in">${esc(id)} ONLINE</span>`
     : `<span class="tag off">${esc(id)} OFFLINE · issue it yourself</span>`;
 }

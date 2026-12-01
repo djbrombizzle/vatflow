@@ -138,10 +138,11 @@ t("vZJX map sectors: every SOP sector has a shape; each chart has its sectors", 
 });
 
 t("ZJX LOA items: live rules name ZJX and a neighbouring ARTCC", () => {
-  assert.deepEqual(REF_DOCS.map(d => d.id).sort(), ["ZJX-ZDC-LOA", "ZMA-ZJX-LOA", "ZTL-ZJX-LOA"]);
+  assert.deepEqual(REF_DOCS.map(d => d.id).sort(), ["ZHU-ZJX-LOA", "ZJX-TPA-LOA", "ZJX-ZDC-LOA", "ZJX-ZWY-LOA", "ZMA-F11-LOA", "ZMA-ZJX-LOA", "ZTL-ZJX-LOA"]);
   const dir = REF_ITEMS.filter(i => i.live && i.from && i.to);
   assert.ok(dir.length > 100);
-  for (const i of dir) assert.ok([i.from, i.to].includes("ZJX") && [i.from, i.to].some(f => /^Z(TL|MA|DC)/.test(f)), i.title);
+  const zjxSide = f => ["ZJX", "F11"].includes(f), neighbour = f => /^Z(TL|MA|DC|HU|WY)$/.test(f) || f === "TPA";
+  for (const i of dir) assert.ok((zjxSide(i.from) && neighbour(i.to)) || (neighbour(i.from) && zjxSide(i.to)), i.title);
 });
 
 console.log(`\n${passed} passed`);
