@@ -126,6 +126,25 @@ Everything a TMU for those ARTCC(s) can do, **plus**:
 - Session claims and `/auth/session` carry `dispatchOps`. vUSAlink-hub (`/hub/aoc/*`) checks
   `/auth/session` live (60 s cache), so a grant or revoke applies without signing in again.
 
+### Access bans
+
+- Global admins only: Admin Access → **Access bans** (CID + optional reason; **Lift** removes it).
+- A banned CID:
+  - cannot sign in to VATFLOW (the sign-in page says access is suspended), and every sign-in it
+    already has stops working at once: the hub refuses its token on every route and on Live sync;
+  - cannot use vUSAlink as a controller: vUSAlink-hub refuses every signed-in call from it;
+  - cannot log on to KUSA CPDLC as a pilot: `REQUEST LOGON` gets `LOGON REJECTED. CPDLC SERVICE NOT
+    AVAILABLE`, nothing else it sends reaches controllers, and a session it already has is ended.
+- The ban overrides the whitelist and dispatcher lists without deleting from them, so lifting it
+  restores what the CID had. A CID in `VATFLOW_ADMIN_CIDS` cannot be banned.
+- vUSAlink-hub reads the list from the auth hub once a minute (`GET /auth/bans/cids`, signed with the
+  JWT key the two hubs share) and keeps the last copy on disk, so KUSA follows a change within about a
+  minute and keeps enforcing if the auth hub is down. It matches a pilot by the CID the VATSIM feed
+  shows for the callsign.
+- Limits: VATFLOW pages are public, so a banned person can still browse read-only like any visitor
+  who has not signed in, and can open the view-only CPDLC monitor. The ban is per CID; it does not
+  follow a person to another VATSIM account.
+
 ---
 
 ## Product map (one job per tool)
@@ -208,6 +227,16 @@ Dispatchers sit beside the whitelist in the same file:
 }
 ```
 
+Bans too:
+
+```json
+{
+  "bans": {
+    "5000005": { "reason": "Abusive telex", "addedAt": "...", "addedBy": "1234567" }
+  }
+}
+```
+
 File: Railway volume `/data/vatflow-access.json` (`ACCESS_FILE`).
 
 ---
@@ -244,6 +273,8 @@ FCA Supabase writes remain primarily **client-gated** by `canEditFca` (Supabase 
 | `admin-access.html` | Staff / admin whitelist UI |
 | `shared/vatflow-help.js` | Quick-reference overlays |
 | `vatflow-hub/auth.js` | OAuth, JWT, whitelist API |
+| `vatflow-hub/ban-access.js` | Access bans (list + admin mutation) |
+| `vUSAlink-hub/ban_list.py` | KUSA CPDLC side of the bans |
 | `vatflow-hub/artcc-access.js` | Server ACL helpers |
 | `vatflow-hub/server.js` | Live sync WS + scoped merge |
 

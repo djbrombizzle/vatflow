@@ -10,6 +10,13 @@ const LS_RETURN = "vatflow.authReturnPath.v1";
 
 let _session = null;
 let _ready = false;
+// The hub refused this browser's sign-in because the CID is banned (Admin Access → Access bans).
+let _banned = false;
+
+/** True when the hub ended this browser's sign-in because its CID is banned. */
+export function isAccessSuspended() {
+  return _banned;
+}
 
 function decodeJwtPayload(token) {
   try {
@@ -203,12 +210,15 @@ export async function refreshSession() {
     // Only a 401 means the sign-in is gone (expired, revoked). A 5xx or a
     // redeploy is temporary: keep the token and the locally decoded session.
     if (res.status === 401) {
+      const why = await res.json().catch(() => null);
+      _banned = !!(why && why.banned);
       setStoredToken("");
       _session = null;
       emitAuthChange();
       return null;
     }
     if (!res.ok) return _session;
+    _banned = false;
     const data = await res.json();
     if (data.ok && data.token) setStoredToken(data.token);  // sliding renewal
     if (!data.ok) {
@@ -344,7 +354,9 @@ export function mountAuthNav(container) {
     if (adminLink) adminLink.style.display = isArtccStaff() ? "" : "none";
 
     if (!isSignedIn()) {
-      el.innerHTML = `<button type="button" class="vf-auth-btn" id="vfSignInBtn">Sign in with VATSIM</button>`;
+      el.innerHTML = (_banned
+        ? `<span class="vf-auth-tier" title="This VATSIM account's access to VATFLOW and KUSA CPDLC has been suspended.">Access suspended</span>`
+        : "") + `<button type="button" class="vf-auth-btn" id="vfSignInBtn">Sign in with VATSIM</button>`;
       el.querySelector("#vfSignInBtn")?.addEventListener("click", () => login());
       return;
     }
@@ -372,6 +384,6 @@ if (typeof window !== "undefined") {
     getSession, isSignedIn, canFullControl, canUseRunwayBalancer, canUseFcaRdy,
     canUseTowerFull, isAdmin, isArtccStaff, getArtccs, hasGlobalArtccAccess,
     canEditArtcc, canEditFca, canEditAirport, authStatusLabel, login, logout,
-    refreshSession, initVatflowAuth, requestGdprDelete, getStoredToken,
+    refreshSession, initVatflowAuth, requestGdprDelete, getStoredToken, isAccessSuspended,
   };
 }
