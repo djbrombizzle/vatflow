@@ -104,6 +104,25 @@
         <tbody id="dspBody"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
       </table>
     </div>
+    <div class="card" id="banCard" style="display:none">
+      <h2>Access bans</h2>
+      <p class="muted">
+        A banned CID cannot sign in to VATFLOW (it stays a read-only visitor and is signed out everywhere),
+        cannot use vUSAlink as a controller, and its aircraft's KUSA CPDLC logon is refused; a session it
+        already has is ended. KUSA picks up a change within about a minute. A ban overrides any access
+        granted above without deleting it, so <b>Lift</b> restores what the CID had. Global admins cannot be banned.
+      </p>
+      <div class="row">
+        <input id="banCid" inputmode="numeric" maxlength="10" placeholder="VATSIM CID">
+        <input id="banReason" maxlength="200" placeholder="Reason (admins only see this)" style="flex:1;min-width:200px">
+        <button id="banAdd">Ban / Update</button>
+      </div>
+      <div id="banStatus" class="status"></div>
+      <table>
+        <thead><tr><th>CID</th><th>Reason</th><th>Banned</th><th>By</th><th></th></tr></thead>
+        <tbody id="banBody"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
   </main>
   <script type="module">
     import { mountVatflowNav } from "./shared/vatflow-nav.js";
@@ -267,6 +286,60 @@
       }
     });
 
+    const banCard = document.getElementById("banCard");
+    const banStatus = document.getElementById("banStatus");
+    const BAN_ERRORS = {
+      bad_cid: "enter a valid CID",
+      cannot_ban_admin: "a global admin cannot be banned",
+    };
+
+    function renderBans(list) {
+      const body = document.getElementById("banBody");
+      if (!list.length) { body.innerHTML = '<tr><td colspan="5" class="muted">No bans.</td></tr>'; return; }
+      body.innerHTML = list.map(row => `
+        <tr>
+          <td>${esc(row.cid)}</td>
+          <td>${esc(row.reason || "—")}</td>
+          <td>${esc((row.addedAt || "").slice(0, 10))}</td>
+          <td>${esc(row.addedBy || "—")}</td>
+          <td><button type="button" data-ban-rm="${esc(row.cid)}">Lift</button></td>
+        </tr>`).join("");
+    }
+
+    async function loadBans() {
+      const data = await api("/auth/admin/bans");
+      if (!data || !data.ok) {
+        document.getElementById("banBody").innerHTML =
+          '<tr><td colspan="5" class="muted">Could not load bans (the auth hub may need its access-ban update).</td></tr>';
+        return;
+      }
+      renderBans(data.bans || []);
+    }
+
+    document.getElementById("banBody").addEventListener("click", async e => {
+      const cid = e.target.getAttribute && e.target.getAttribute("data-ban-rm");
+      if (!cid) return;
+      if (!confirm(`Lift the ban on CID ${cid}?`)) return;
+      const res = await api("/auth/admin/bans", { method: "POST", body: JSON.stringify({ cid, remove: true }) });
+      banStatus.textContent = res && res.ok ? `Ban on ${cid} lifted.` : `Failed: ${(res && res.error) || "unknown"}`;
+      if (res && res.ok) renderBans(res.bans || []);
+    });
+
+    document.getElementById("banAdd").addEventListener("click", async () => {
+      const cid = document.getElementById("banCid").value.replace(/\D/g, "");
+      const reason = document.getElementById("banReason").value.trim();
+      if (!cid) { banStatus.textContent = "Enter a valid CID."; return; }
+      if (!confirm(`Ban CID ${cid} from VATFLOW sign-in and KUSA CPDLC?`)) return;
+      const res = await api("/auth/admin/bans", { method: "POST", body: JSON.stringify({ cid, reason }) });
+      banStatus.textContent = res && res.ok
+        ? `CID ${cid} banned. VATFLOW applies it now; KUSA CPDLC within about a minute.`
+        : `Failed: ${(res && BAN_ERRORS[res.error]) || (res && res.error) || "unknown"}`;
+      if (res && res.ok) {
+        ["banCid", "banReason"].forEach(id => { document.getElementById(id).value = ""; });
+        renderBans(res.bans || []);
+      }
+    });
+
     const cuCard = document.getElementById("cpdlcStatsCard");
     const cuRange = document.getElementById("cuRange");
     const cuBody = document.getElementById("cuBody");
@@ -313,12 +386,12 @@
       if (!isSignedIn()) {
         authStatus.innerHTML = 'Sign in with VATSIM to manage access. <button type="button" id="adminSignIn">Sign in</button>';
         document.getElementById("adminSignIn")?.addEventListener("click", () => login());
-        whitelistCard.style.display = "none";
+        whitelistCard.style.display = dispatchCard.style.display = banCard.style.display = "none";
         return;
       }
       if (!isArtccStaff()) {
         authStatus.textContent = "Signed in, but this account is not admin or ARTCC staff.";
-        whitelistCard.style.display = "none";
+        whitelistCard.style.display = dispatchCard.style.display = banCard.style.display = "none";
         return;
       }
       const s = getSession();
@@ -334,6 +407,8 @@
       loadWhitelist();
       dispatchCard.style.display = isAdmin() ? "" : "none";
       if (isAdmin()) loadDispatchers();
+      banCard.style.display = isAdmin() ? "" : "none";
+      if (isAdmin()) loadBans();
     }
 
     globalCheck.addEventListener("change", syncGlobalUi);
