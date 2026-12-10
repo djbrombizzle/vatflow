@@ -206,6 +206,7 @@ export const IDST_HELP = {
     { step: "2", text: "Select a flight in Unscheduled" },
     { step: "3", text: "Sign in on position and press RDY (optional ART HHMMz)" },
     { step: "→", text: 'Guide: <a href="tower-rdy-guide.html">Tower RDY / Ready Time</a>' },
+    { step: "▶", text: 'Video (1 min): <a href="videos/idst-sequencing-departures.mp4" target="_blank" rel="noopener">Sequencing departures with taxi and release times</a>' },
   ],
   nav: [
     { id: "idst-start", label: "Getting started" },
