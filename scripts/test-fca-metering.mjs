@@ -18,6 +18,9 @@ import {
   markReady,
   clearReady,
   getRelease,
+  mergeRemoteFca,
+  mergeReleaseClears,
+  RELEASE_CLEAR_KEEP_MS,
   READY_BUFFER_SEC,
   COMPLIANCE_LATE_MS,
 } from "../shared/fca-metering.js";
@@ -777,5 +780,34 @@ assert(fcaTouchesPctDepartures({ origins:["KDCA","KIAD"] }), "4-letter PCT origi
 assert(!fcaTouchesPctDepartures({ origins:["KBOS"] }), "non-PCT origin filter excludes");
 assert(fcaTouchesPctDepartures({ origins:[], dests:["KJFK"] }), "dest-only FCA still meters PCT departures");
 assert(!fcaTouchesPctDepartures({ origins:["KBOS"], dests:["KJFK"] }), "non-PCT origin with dests excluded");
+
+// A cancelled release must not come back from another client's stale copy.
+{
+  const T = Date.now();
+  const base = () => ({ id: "syncA", points: [[0, 0], [1, 1]], releases: {
+    DAL1: { ctaMs: T + 9e5, edctMs: T + 3e5, assignedMs: T },
+    DAL2: { ctaMs: T + 12e5, edctMs: T + 6e5, assignedMs: T },
+  } });
+  const a = base(), b = base();                       // two pages holding the same FCA
+  assert(clearReady(a, "DAL1", T + 1000), "cancel on page A");
+  assert(a.releaseClears && a.releaseClears.DAL1 === T + 1000, "cancel leaves a tombstone");
+  const bAfter = mergeRemoteFca(b, JSON.parse(JSON.stringify(a)));
+  assert(!bAfter.releases.DAL1 && bAfter.releases.DAL2, "page B drops the cancelled release, keeps the other");
+  // Page B was stale and pushed its copy before it saw the cancel: A must not take the release back.
+  const aAfter = mergeRemoteFca(a, JSON.parse(JSON.stringify(b)));
+  assert(!aAfter.releases.DAL1, "stale push does not bring the release back");
+  assert(aAfter.releaseClears.DAL1 === T + 1000, "tombstone survives a push that lacks it");
+  // A fresh load of a row that carries both the stale release and the tombstone.
+  const fresh = mergeRemoteFca(null, { ...base(), releaseClears: { DAL1: T + 1000 } });
+  assert(!fresh.releases.DAL1 && fresh.releases.DAL2, "fresh load honours the tombstone");
+  // Re-issue after the cancel wins, even with a clock that runs behind.
+  const re = { ...aAfter, releases: { ...aAfter.releases, DAL1: { ctaMs: T + 2e6, edctMs: T + 1e6, assignedMs: T + 5000 } } };
+  assert(mergeRemoteFca(b, JSON.parse(JSON.stringify(re))).releases.DAL1.edctMs === T + 1e6, "re-issued release syncs");
+  const slow = base(); slow.releases.DAL1.assignedMs = T + 60000;      // issuer's clock ahead of ours
+  clearReady(slow, "DAL1", T);
+  assert(slow.releaseClears.DAL1 > T + 60000, "tombstone outranks the release despite clock skew");
+  const pruned = mergeReleaseClears({ OLD1: T - RELEASE_CLEAR_KEEP_MS - 1, NEW1: T - 1000 }, null, T);
+  assert(!("OLD1" in pruned) && pruned.NEW1 === T - 1000, "old tombstones are pruned");
+}
 
 console.log(`test-fca-metering: all ${passed} assertions passed`);
