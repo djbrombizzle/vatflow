@@ -814,11 +814,13 @@ export function markReady(fca, callsign, pilots, nowMs, opts) {
     if (item) slot = Math.max(slot, item.sched);
   }
 
+  // A re-issue after a cancel must outrank the cancel's tombstone, whatever the clocks say.
+  const clearedMs = (fca.releaseClears && fca.releaseClears[callsign]) || 0;
   const rel = {
     ctaMs: Math.round(nowMs + slot * 1000),
     edctMs: Math.round(nowMs + (slot - c.transitSec) * 1000),
     transitSec: Math.round(c.transitSec),
-    assignedMs: nowMs,
+    assignedMs: Math.max(nowMs, clearedMs + 1),
   };
   if (readyMs != null && isFinite(readyMs)) {
     rel.readyMs = readyMs;
@@ -840,12 +842,54 @@ export function markReady(fca, callsign, pilots, nowMs, opts) {
   return rel;
 }
 
-export function clearReady(fca, callsign) {
+/** How long a cancelled release's tombstone is kept (longer than any client keeps a stale copy in use). */
+export const RELEASE_CLEAR_KEEP_MS = 24 * 3600000;
+
+/**
+ * Remove a release and leave a tombstone (fca.releaseClears[callsign] = cleared time).
+ * Without it, another client that still holds the release merges it back in
+ * (mergeReleaseMaps unions) and its next push brings the release time back.
+ */
+function dropRelease(fca, callsign, nowMs) {
+  const rel = fca.releases[callsign];
+  delete fca.releases[callsign];
+  if (!fca.releaseClears || typeof fca.releaseClears !== "object" || Array.isArray(fca.releaseClears)) fca.releaseClears = {};
+  const now = nowMs != null ? nowMs : Date.now();
+  // Later than the release it cancels, even if this clock runs behind the issuer's.
+  fca.releaseClears[callsign] = Math.max(now, ((rel && rel.assignedMs) || 0) + 1, fca.releaseClears[callsign] || 0);
+}
+
+export function clearReady(fca, callsign, nowMs) {
   if (fca && fca.releases && fca.releases[callsign]) {
-    delete fca.releases[callsign];
+    dropRelease(fca, callsign, nowMs);
     return true;
   }
   return false;
+}
+
+/** Union of two tombstone maps, latest clear per callsign, old ones pruned. */
+export function mergeReleaseClears(a, b, nowMs) {
+  const now = nowMs != null ? nowMs : Date.now();
+  const out = {};
+  for (const m of [a, b]) {
+    if (!m || typeof m !== "object" || Array.isArray(m)) continue;
+    for (const [cs, t] of Object.entries(m)) {
+      if (typeof t !== "number" || !isFinite(t) || now - t > RELEASE_CLEAR_KEEP_MS) continue;
+      if (!(out[cs] >= t)) out[cs] = t;
+    }
+  }
+  return out;
+}
+
+/** Drop releases that were cancelled after they were issued. */
+function applyReleaseClears(f) {
+  const clears = f.releaseClears;
+  if (!clears || typeof clears !== "object" || Array.isArray(clears)) { delete f.releaseClears; return f; }
+  for (const cs of Object.keys(f.releases)) {
+    const rel = f.releases[cs];
+    if (clears[cs] != null && ((rel && rel.assignedMs) || 0) <= clears[cs]) delete f.releases[cs];
+  }
+  return f;
 }
 
 /**
@@ -878,13 +922,14 @@ export function mergeRemoteFca(local, remote) {
   if (!local || local.id !== remote.id) return normalizeReleaseShape(remote);
   const merged = { ...remote };
   merged.releases = mergeReleaseMaps(local.releases, remote.releases);
+  merged.releaseClears = mergeReleaseClears(local.releaseClears, remote.releaseClears);
   return normalizeReleaseShape(merged);
 }
 
 function normalizeReleaseShape(f) {
   if (!f) return f;
   if (!f.releases || typeof f.releases !== "object" || Array.isArray(f.releases)) f.releases = {};
-  return f;
+  return applyReleaseClears(f);
 }
 
 /**
@@ -1201,10 +1246,10 @@ export function computeSequence(fca, pilots, prefiles, opts = {}) {
       const rel = fca.releases[cs];
       const pl = byCs.get(cs);
       const airborneNow = pl && pl.phase === "air";
-      if (airborneNow && airCs.has(cs)) { delete fca.releases[cs]; out.releasesChanged = true; continue; }
+      if (airborneNow && airCs.has(cs)) { dropRelease(fca, cs, nowMs); out.releasesChanged = true; continue; }
       if (airborneNow || !pl) {
         if (rel && rel.ctaMs != null && nowMs > rel.ctaMs + 10 * 60000) {
-          delete fca.releases[cs]; out.releasesChanged = true;      // long past crossing
+          dropRelease(fca, cs, nowMs); out.releasesChanged = true;  // long past crossing
         } else if (rel && rel.ctaMs != null) {
           carryoverTimes.push((rel.ctaMs - nowMs) / 1000);          // slot stays protected
         }
