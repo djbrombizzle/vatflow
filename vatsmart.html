@@ -258,6 +258,35 @@
   .trail span.gnd { opacity: 0.6; }
   .trail i { font-style: normal; color: var(--muted); }
 
+  /* FINALS tab */
+  .finbar { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .finbar b { color: var(--text); }
+  .fincards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .fincard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+  .fincard.busy { border-color: #6a4f1c; background: linear-gradient(180deg, #221b0e 0, var(--panel) 70%); }
+  .fincard.sat { border-color: #6a2424; background: linear-gradient(180deg, #2a1212 0, var(--panel) 70%); }
+  .fincard .nm { font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; color: var(--dim); }
+  .fincard .big { font-family: var(--mono); font-size: 46px; font-weight: 700; line-height: 1.05; margin: 4px 0; }
+  .fincard.busy .big { color: var(--amber); } .fincard.sat .big { color: var(--red); } .fincard.ok .big { color: var(--green); }
+  .fincard .big small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .fincard .sub { font-size: 12px; color: var(--muted); }
+  .fincard .rw { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .fincard .rw span { font-family: var(--mono); font-size: 13px; border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
+  .fincard .rw b { font-size: 16px; margin-left: 4px; }
+  .fincard .alert { margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--red); }
+  .fincard .alert.amb { color: var(--amber); }
+  .finrow { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .finscope { background: #05080b; border-radius: 0 0 8px 8px; }
+  .finscope svg { display: block; width: 100%; height: auto; }
+  .finscope text { font-family: var(--mono); }
+  .finrwy { padding: 8px 14px 10px; border-bottom: 1px solid var(--line); }
+  .finrwy:last-child { border-bottom: none; }
+  .finrwy h3 { margin: 0 0 4px; font-family: var(--mono); font-size: 13px; letter-spacing: 0.06em; display: flex; gap: 10px; align-items: baseline; }
+  .finrwy h3 b { font-size: 20px; color: var(--green); }
+  .finrwy table td, .finrwy table th { padding: 3px 6px; }
+  tr.tight td { color: var(--red); } tr.comp td { color: var(--amber); } tr.join td { color: var(--muted); }
+  @media (max-width: 900px) { .finrow { grid-template-columns: 1fr; } }
+
   /* PLAN tab: event simulation */
   .planview .side { overflow: hidden; }
   .plscroll { overflow-y: auto; flex: 1; min-height: 0; }
@@ -373,6 +402,7 @@
     <button type="button" class="tab" data-tab="map" aria-selected="false">MAP</button>
     <button type="button" class="tab" data-tab="plan" aria-selected="false" title="Plan an event: set an AAR, the demand and the routes, and watch it fly">PLAN</button>
     <button type="button" class="tab" data-tab="desk" aria-selected="false" title="Sit on one ARTCC that feeds the field: its traffic, border crossings and the MIT it should give">WATCH DESK</button>
+    <button type="button" class="tab" data-tab="finals" aria-selected="false" title="How many aircraft each final approach controller has, counted per runway">FINALS</button>
     <span class="sp"></span>
     <button type="button" id="cfgBtn" title="Runway configuration and gate closures for this field (this page only)">FIELD CONFIG</button>
   </div>
@@ -446,6 +476,27 @@
     </div>
   </div>
 
+
+  <div id="finalsView" hidden>
+    <div class="finbar" id="finBar"></div>
+    <div class="fincards" id="finCards"></div>
+    <div class="row finrow">
+      <section class="card">
+        <h2>FINALS SCOPE <span class="r legend" id="finLegend"></span></h2>
+        <div class="finscope" id="finScope"></div>
+      </section>
+      <section class="card">
+        <h2>BY RUNWAY <span class="r muted">from the threshold out · gap to the one ahead</span></h2>
+        <div class="scroll" id="finRwys"></div>
+      </section>
+    </div>
+    <div class="row">
+      <section class="card">
+        <h2>ON FINAL + JOINING, LAST 60 MINUTES <span class="r muted" id="finHistNote">counted while this page is open</span></h2>
+        <div class="body chart" id="finHist"></div>
+      </section>
+    </div>
+  </div>
 
   <div id="deskView" hidden>
     <div class="deskbar">
@@ -579,7 +630,7 @@
     ETAs over each gate fix come from the FCA Builder's engine (filed route through the STAR, climb profile, filed TAS
     corrected for winds aloft; ground flights leave in about 3 minutes or at a filed departure time within 6 hours),
     and landing is the rest of the route at 190 kt plus 1.5 minutes (calibrated on StatSim KMCO arrivals: downwind, base and final add track miles). Landings and holding are counted from the live feed while this page is open. Merge points expand each filed route back from its gate fix and compare the merged flow with the gate's share of the rate. Weather from api.weather.gov (US only).
-    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. MIT typed in as given by the center is checked over its fix: gaps are each flight's time over the fix apart at 420 kt, and only airborne pairs are flagged. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
+    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. MIT typed in as given by the center is checked over its fix: gaps are each flight's time over the fix apart at 420 kt, and only airborne pairs are flagged. The FINALS tab counts airborne arrivals on each runway's final: inside the extended centerline (1.2 nm either side, widening 0.04 nm per nm out), tracking within 35° of it, below 6,000 ft, out to 20 nm; joining means inside the final controller's box (6 nm either side, out to 25 nm, below 9,000 ft) and not outbound. Runways landing the same way are split into controllers at the widest gap between them (KMCO G west, M east). Spacing on a final is 3 nm, 4–6 behind a heavy or super. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
   </p>
 </main>
 
@@ -610,6 +661,7 @@ import { buildRouteAnchors, buildRoutePathLLs } from "./shared/route-engine.js";
 import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady, pointInArtcc, getArtccBounds, getArtccRings } from "./shared/artcc-scope.js";
 import { buildWatchDesk, deskMitText, normCenter, tiersAround, DESK_BIN_MIN, parseGivenMit, checkGivenMit } from "./shared/watch-desk.js";
 import { artccLocator } from "./shared/atc-now.js";
+import { finalsLayout, classifyFinals, busiestFlow, pushFinalsHistory, toXY, FINAL_NM, JOIN_HALF_NM, JOIN_EXTRA_NM, BUSY_AT, SATURATED_AT } from "./shared/finals-monitor.js";
 import { createArrivalState, updateArrivals, holdingNow, landingRate } from "./shared/arrival-track.js";
 
 const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
@@ -1055,15 +1107,15 @@ function renderPills() {
 function render() {
   renderPills(); renderPfBtn();
   $("osBanner").hidden = true;
-  if (!st.airport) { $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("deskView").hidden = true; $("tabs").hidden = true; return; }
+  if (!st.airport) { $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("deskView").hidden = true; $("finalsView").hidden = true; $("tabs").hidden = true; return; }
   if (!st.aptLL) st.aptLL = getAirport(st.airport);
   if (!st.aptLL) {
-    $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("deskView").hidden = true;
+    $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("deskView").hidden = true; $("finalsView").hidden = true;
     $("empty").innerHTML = st.airportsReady ? `Unknown airport <b>${esc(st.airport)}</b>.` : `Loading the airport database…`;
     return;
   }
   $("empty").hidden = true; $("tabs").hidden = false;
-  $("app").hidden = tab !== "overview"; $("mapView").hidden = tab !== "map"; $("planView").hidden = tab !== "plan"; $("deskView").hidden = tab !== "desk";
+  $("app").hidden = tab !== "overview"; $("mapView").hidden = tab !== "map"; $("planView").hidden = tab !== "plan"; $("deskView").hidden = tab !== "desk"; $("finalsView").hidden = tab !== "finals";
   document.body.classList.toggle("maptab", tab === "map" || tab === "plan");
   if (tab !== "plan") planPause();
   const now = Date.now();
@@ -1083,10 +1135,12 @@ function render() {
   } catch (e) { console.error(e); return; }
   st.sit = sit;
   renderTabs(); renderCfgSummary(sit);
+  updateFinals(sit, rwc);
   if (st.cfgOpen) renderCfg(sit);
   if (tab === "map") { renderBigMap(sit); renderAttn(sit); renderAcInfo(sit); return; }
   if (tab === "plan") { renderPlan(sit); return; }
   if (tab === "desk") { renderDesk(sit); return; }
+  if (tab === "finals") { renderFinals(sit); return; }
   $("aar").placeholder = prog ? String(prog.aar) : "/hr";
   $("aar").title = prog
     ? "Program AAR " + prog.aar + ". Type a rate to plan against it on this page only (the program doesn't change); clear it to go back."
@@ -1488,7 +1542,7 @@ function renderEvent(s) {
 
 /* ---------------- tabs ---------------- */
 
-const TABS = ["overview", "map", "plan", "desk"];
+const TABS = ["overview", "map", "plan", "desk", "finals"];
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : TABS.includes(prefs.tab) ? prefs.tab : "overview";
 function setTab(t) {
   tab = TABS.includes(t) ? t : "overview";
@@ -1799,6 +1853,167 @@ function renderDeskList(s, d) {
       <td style="white-space:normal;min-width:180px">${esc(adv)}</td></tr>`;
   }
   $("deskList").innerHTML = h + `</table>` + (d.later ? `<div class="body muted">${d.later} more leave ${esc(c)} after ${fmtZ(s.now + 3 * 3600000)}.</div>` : "");
+}
+
+/* ---------------- FINALS tab: how many aircraft each final controller has ---------------- */
+/* runs on every render so the history keeps counting while another tab is open */
+const fin = { hist: [], histFor: "", cur: null };
+function updateFinals(s, rwc) {
+  if (!st.ends.length) { fin.cur = null; return; }
+  if (fin.histFor !== st.airport) { fin.hist = []; fin.histFor = st.airport; }
+  const arr = (rwc && rwc.arr) || [];
+  let flowHdg = null, how;
+  if (arr.length) how = `${rwc.source === "manual" ? "FIELD CONFIG" : rwc.source === "datis" ? "FAA D-ATIS" : "VATSIM ATIS"}`;
+  else { flowHdg = busiestFlow(st.ends, s.flights, st.aptLL); how = "no arrival runways set: flow taken from the traffic lined up"; }
+  const layout = finalsLayout(st.ends, arr, flowHdg, st.airport);
+  const c = classifyFinals(layout, s.flights, st.aptLL);
+  pushFinalsHistory(fin.hist, c.sectors, s.now);
+  fin.cur = { layout, c, how, arr };
+}
+
+function renderFinals(s) {
+  const f = fin.cur;
+  if (!f || !f.layout.finals.length) {
+    $("finBar").textContent = st.ends.length ? "No arrival runways to show." : "Loading the runways…";
+    for (const id of ["finCards", "finScope", "finRwys", "finHist"]) $(id).innerHTML = "";
+    return;
+  }
+  const { layout, c } = f;
+  const inUse = layout.finals.filter(x => x.inUse).map(x => x.id);
+  $("finBar").innerHTML = `Arrival runways <b>${esc(inUse.join(" "))}</b> · ${esc(f.how)} · set them under FIELD CONFIG.${inUse.length < layout.finals.length ? ` The other ${esc(layout.finals.filter(x => !x.inUse).map(x => x.id).join(" "))} final${layout.finals.length - inUse.length === 1 ? " is" : "s are"} watched too, so an aircraft lined up there is counted where it is.` : ""}
+    On final: inside the final course, tracking it, below 6,000 ft, out to ${FINAL_NM} nm. Joining: in the final controller's box heading for the runway. Feeding: other arrivals within 45 nm.`;
+  const total = x => x.on.length;
+  $("finCards").innerHTML = c.sectors.map(sec => {
+    const fs = c.finals.filter(x => x.sector === sec.key && (x.inUse || x.on.length || x.joining.length));
+    const alerts = [];
+    if (sec.tight) alerts.push(`<div class="alert">${sec.tight} inside spacing on final</div>`);
+    if (sec.compress) alerts.push(`<div class="alert amb">${sec.compress} closing on the one ahead</div>`);
+    return `<div class="fincard ${sec.level}"><div class="nm">${esc(sec.name.toUpperCase())} · ${esc(sec.rwys.join("/"))}</div>
+      <div class="big">${sec.total}<small> on final + joining</small></div>
+      <div class="sub">${sec.on} on final · ${sec.joining} joining · ${sec.feeding} feeding${sec.level === "sat" ? " · <b style='color:var(--red)'>SATURATED</b>" : sec.level === "busy" ? " · <b style='color:var(--amber)'>BUSY</b>" : ""}</div>
+      <div class="rw">${fs.map(x => `<span>${esc(x.id)}<b>${total(x)}</b>${x.joining.length ? ` <i class="muted">+${x.joining.length}</i>` : ""}</span>`).join("")}</div>
+      ${alerts.join("")}</div>`;
+  }).join("");
+  renderFinScope(s, f);
+  renderFinRwys(s, f);
+  renderFinHist(s, f);
+}
+
+/* north-up scope in nm from the field: range rings, controller boxes, finals, aircraft with data blocks */
+function renderFinScope(s, f) {
+  const { layout, c } = f, apt = st.aptLL, R = Math.PI / 180;
+  const xy = (lat, lon) => toXY(apt, lat, lon);
+  const out = (fn, d, cr = 0) => {            // point d nm out on final fn, cr nm right of the inbound course
+    const h = fn.hdg * R, t = xy(fn.thr[0], fn.thr[1]);
+    return [t[0] - Math.sin(h) * d + Math.cos(h) * cr, t[1] - Math.cos(h) * d - Math.sin(h) * cr];
+  };
+  /* sector boxes in each final's frame: split halfway between neighbouring sectors */
+  const boxes = [];
+  for (const sec of c.sectors) {
+    const fs = layout.finals.filter(x => x.sector === sec.key), ref = fs[0];
+    const others = layout.finals.filter(x => x.sector !== sec.key && Math.abs(((x.hdg - ref.hdg + 540) % 360) - 180) <= 30);
+    const lo = Math.min(...fs.map(x => x.lat)), hi = Math.max(...fs.map(x => x.lat));
+    let left = lo - JOIN_HALF_NM, right = hi + JOIN_HALF_NM;
+    for (const o of others) {
+      if (o.lat > hi) right = Math.min(right, (hi + o.lat) / 2);
+      if (o.lat < lo) left = Math.max(left, (lo + o.lat) / 2);
+    }
+    const len = FINAL_NM + JOIN_EXTRA_NM;
+    const c0 = (d, l) => out(ref, d, l - ref.lat);
+    boxes.push({ sec, pts: [c0(0, left), c0(0, right), c0(len, right), c0(len, left)] });
+  }
+  /* framed on the controllers' boxes (feeding traffic further out runs off the edge) */
+  const pts = [[0, 0], ...boxes.flatMap(b => b.pts)];
+  let x0 = Math.min(...pts.map(p => p[0])) - 4, x1 = Math.max(...pts.map(p => p[0])) + 4;
+  let y0 = Math.min(...pts.map(p => p[1])) - 3, y1 = Math.max(...pts.map(p => p[1])) + 3;
+  const W = 900, H = Math.round(Math.max(520, Math.min(980, W * (y1 - y0) / (x1 - x0)))), k = Math.min(W / (x1 - x0), H / (y1 - y0));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const P = p => [W / 2 + (p[0] - cx) * k, H / 2 - (p[1] - cy) * k];
+  const pt = p => P(p).map(v => v.toFixed(1)).join(",");
+  const lvl = { ok: ["#57d98a", 0.04], busy: ["#e8a838", 0.10], sat: ["#e07070", 0.14] };
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Finals scope">`;
+  const o = P([0, 0]);
+  for (let r = 5; r <= 60; r += 5) {
+    if (r * k > Math.hypot(W, H)) break;
+    svg += `<circle cx="${o[0].toFixed(1)}" cy="${o[1].toFixed(1)}" r="${(r * k).toFixed(1)}" fill="none" stroke="#18212b" stroke-width="1"/>`;
+    svg += `<text x="${(o[0] + r * k * 0.71 + 3).toFixed(1)}" y="${(o[1] + r * k * 0.71).toFixed(1)}" font-size="10" fill="#36424f">${r}</text>`;
+  }
+  for (const b of boxes) {
+    const [col, op] = lvl[b.sec.level];
+    svg += `<polygon points="${b.pts.map(pt).join(" ")}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-opacity="0.55" stroke-width="1.5"/>`;
+    const m = P([(b.pts[2][0] + b.pts[3][0]) / 2, (b.pts[2][1] + b.pts[3][1]) / 2]);
+    const lbl = (FINAL_SECTOR_LABEL(b.sec)).replace(/[<>&]/g, "");
+    svg += `<text x="${m[0].toFixed(1)}" y="${Math.min(H - 8, Math.max(24, m[1] + (m[1] > H / 2 ? 28 : -10))).toFixed(1)}" text-anchor="middle" font-size="22" font-weight="700" fill="${col}">${lbl} ${b.sec.total}</text>`;
+  }
+  layout.finals.forEach((fn, fi) => {
+    const e = st.ends.find(x => x[0] === fn.id), lenNm = e && e[4] ? e[4] / 6076 : 1.5;
+    const cl = fn.inUse ? "#56636f" : "#262f38";
+    svg += `<line x1="${P(out(fn, 0))[0].toFixed(1)}" y1="${P(out(fn, 0))[1].toFixed(1)}" x2="${P(out(fn, -lenNm))[0].toFixed(1)}" y2="${P(out(fn, -lenNm))[1].toFixed(1)}" stroke="#c9d3dd" stroke-width="3"/>`;
+    svg += `<line x1="${P(out(fn, 0))[0].toFixed(1)}" y1="${P(out(fn, 0))[1].toFixed(1)}" x2="${P(out(fn, FINAL_NM))[0].toFixed(1)}" y2="${P(out(fn, FINAL_NM))[1].toFixed(1)}" stroke="${cl}" stroke-width="1" stroke-dasharray="8 6"/>`;
+    for (let d = 5; d <= FINAL_NM; d += 5) {
+      const a = P(out(fn, d, -0.35)), b2 = P(out(fn, d, 0.35));
+      svg += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b2[0].toFixed(1)}" y2="${b2[1].toFixed(1)}" stroke="${cl}"/>`;
+    }
+    const lab = P(out(fn, -lenNm - 0.6 - (fi % 2) * 0.9));         // staggered so close parallels don't overprint
+    svg += `<text x="${lab[0].toFixed(1)}" y="${lab[1].toFixed(1)}" text-anchor="middle" font-size="11" fill="${fn.inUse ? "#8a97a3" : "#3c4751"}">${esc(fn.id)}</text>`;
+  });
+  const colOf = a => a.tight ? "#e07070" : a.compress ? "#e8a838" : a.state === "on" ? "#57d98a" : a.state === "joining" ? "#e8c468" : "#5c6b78";
+  const all = [...c.feeding, ...c.finals.flatMap(x => [...x.joining, ...x.on])];
+  for (const a of all) {
+    const p = P(xy(a.lat, a.lon)), col = colOf(a), h = a.hdg * R, v = 14;
+    svg += `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${(p[0] + Math.sin(h) * v).toFixed(1)}" y2="${(p[1] - Math.cos(h) * v).toFixed(1)}" stroke="${col}" stroke-width="1.2"/>`;
+    svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${a.state === "feeding" ? 3 : 4.5}" fill="${col}"/>`;
+    if (a.tight || a.compress) svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="9" fill="none" stroke="${col}" stroke-width="1.5"/>`;
+    if (a.state !== "feeding") {
+      /* data blocks point away from the field's middle so close parallels don't stack */
+      const sec = c.sectors.find(x => x.key === a.sector), left = sec && (sec.side === "W" || sec.side === "N");
+      const tx = p[0] + (left ? -9 : 9), ty = p[1] - 6, anc = left ? "end" : "start";
+      svg += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="11" fill="${col}" text-anchor="${anc}">${esc(a.callsign)}<tspan x="${tx.toFixed(1)}" dy="12">${String(Math.round(a.alt / 100)).padStart(3, "0")} ${Math.round(a.gs / 10)}${a.gap != null ? ` ${a.gap.toFixed(1)}` : ""}</tspan></text>`;
+    }
+  }
+  $("finScope").innerHTML = svg + `</svg>`;
+  $("finLegend").innerHTML = `<span style="color:#57d98a">● on final</span><span style="color:#e8c468">● joining</span><span style="color:#5c6b78">● feeding</span><span style="color:#e07070">◯ inside spacing</span><span style="color:#e8a838">◯ closing</span><span>· block: alt/100 gs/10 gap nm</span>`;
+}
+function FINAL_SECTOR_LABEL(sec) { return sec.name.split(" (")[0].replace(/ final$/, "").toUpperCase(); }
+
+function renderFinRwys(s, f) {
+  const { c } = f;
+  $("finRwys").innerHTML = c.finals.filter(fn => fn.inUse || fn.on.length || fn.joining.length).map(fn => {
+    const rows = [...fn.on, ...fn.joining];
+    const sec = c.sectors.find(x => x.key === fn.sector);
+    let h = `<div class="finrwy"><h3>${esc(fn.id)} <b>${fn.on.length}</b><span class="muted">on final${fn.joining.length ? ` · ${fn.joining.length} joining` : ""} · ${esc(sec ? sec.name : "")}${fn.inUse ? "" : ` · <span style="color:var(--amber)">not an arrival runway on the ATIS</span>`}</span></h3>`;
+    if (!rows.length) return h + `<div class="muted" style="font-size:12px">Nobody on this final.</div></div>`;
+    h += `<table><tr><th>#</th><th>Flight</th><th>Type</th><th class="num">nm</th><th class="num">Gap</th><th class="num">Alt</th><th class="num">GS</th><th class="num">Lands</th></tr>`;
+    rows.forEach((a, i) => {
+      const cls = a.state === "joining" ? "join" : a.tight ? "tight" : a.compress ? "comp" : "";
+      const gap = a.gap != null ? `${a.gap.toFixed(1)}<span class="muted">/${a.need}</span>${a.tight ? " ⚠" : a.compress ? " ↘" : ""}` : a.state === "joining" ? `<span class="muted">${Math.abs(a.cross).toFixed(1)} off</span>` : "";
+      h += `<tr class="${cls}"><td>${a.state === "on" ? i + 1 : "J"}</td><td><b>${esc(a.callsign)}</b></td><td>${esc(a.type)}${a.wake !== "M" ? ` <span class="muted">${a.wake}</span>` : ""}</td>
+        <td class="num">${a.along.toFixed(1)}</td><td class="num">${gap}</td><td class="num">${Math.round(a.alt / 100) * 100}</td><td class="num">${a.gs}</td>
+        <td class="num">${a.etaMin != null ? (a.etaMin < 1 ? "<1" : Math.round(a.etaMin)) + " min" : ""}</td></tr>`;
+    });
+    return h + `</table></div>`;
+  }).join("");
+}
+
+function renderFinHist(s, f) {
+  const hist = fin.hist, secs = f.c.sectors;
+  const W = 1400, H = 170, padL = 30, padR = 10, padT = 12, padB = 26, t1 = s.now, t0 = t1 - 3600000;
+  const max = Math.max(SATURATED_AT + 1, ...hist.flatMap(h => Object.values(h.by)));
+  const X = t => padL + (t - t0) / (t1 - t0) * (W - padL - padR), Y = v => padT + (H - padT - padB) * (1 - v / max);
+  const cols = ["#54b8e8", "#c792ea", "#57d98a", "#f5a83d"];
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aircraft on final and joining per controller, last 60 minutes">`;
+  for (const [v, c] of [[BUSY_AT, "#6a4f1c"], [SATURATED_AT, "#6a2424"]]) svg += `<line x1="${padL}" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c}" stroke-dasharray="4 4"/><text x="${padL - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`;
+  for (let m = 0; m <= 60; m += 15) { const t = t0 + m * 60000; svg += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle">${fmtZ(t)}</text>`; }
+  secs.forEach((sec, i) => {
+    const pts = hist.filter(h => h.t >= t0).map(h => [X(h.t), Y(h.by[sec.key] || 0)]);
+    if (!pts.length) return;
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let j = 1; j < pts.length; j++) d += `H${pts[j][0].toFixed(1)}V${pts[j][1].toFixed(1)}`;
+    svg += `<path d="${d}" fill="none" stroke="${cols[i % cols.length]}" stroke-width="2"/>`;
+    svg += `<text x="${W - padR}" y="${padT + 12 + i * 13}" text-anchor="end" style="fill:${cols[i % cols.length]}">${esc(sec.name)} · peak ${Math.max(...hist.map(h => h.by[sec.key] || 0))}</text>`;
+  });
+  $("finHist").innerHTML = svg + `</svg>`;
+  $("finHistNote").textContent = hist.length > 1 ? `counted on each feed update while this page is open (since ${fmtZ(hist[0].t)})` : "counted on each feed update while this page is open";
 }
 
 /* ---------------- field config drawer ---------------- */
