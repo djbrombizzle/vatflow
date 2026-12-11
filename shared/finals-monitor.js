@@ -19,10 +19,10 @@
  * way are split at the widest lateral gap (KMCO north flow: 36L/36R west, 35L/35R
  * east). FINAL_SECTORS names them where the SOP does (KMCO G and M).
  *
- * Spacing: aircraft on the same final in order from the threshold; the gap to the
- * one ahead is compared with 3 nm (4 behind a heavy, 6 behind a super), and a
- * gap that is shrinking (more than COMPRESS_KT faster than the one ahead) is flagged
- * before it goes under.
+ * Workload: once an aircraft is established on the final course the controller's
+ * work on it is done, so a controller's load is the aircraft in their box NOT yet
+ * on final (joining). Aircraft on final are counted but only highlighted when
+ * closer than MIN_TRAIL_NM in trail of the one ahead (Matt, 2026-12-11).
  */
 
 export const FINAL_NM = 20;              // the final box runs this far out from the threshold
@@ -34,9 +34,9 @@ export const JOIN_HALF_NM = 6;           // the controller's box either side of 
 export const JOIN_EXTRA_NM = 5;
 export const JOIN_MAX_FT = 9000;
 export const FEED_NM = 45;               // arrivals inside this are coming to a final next
-export const COMPRESS_KT = 25;
-export const BUSY_AT = 4;                // a controller with this many on final + joining is busy
-export const SATURATED_AT = 7;           // and with this many, saturated
+export const MIN_TRAIL_NM = 2.5;         // on final, a gap under this to the one ahead is highlighted
+export const BUSY_AT = 3;                // a controller with this many joining (not yet on final) is busy
+export const SATURATED_AT = 5;           // and with this many, saturated
 
 /* SOP names for the final controllers, by field and side */
 export const FINAL_SECTORS = {
@@ -58,13 +58,6 @@ export function wakeOf(type) {
   if (/^A38/.test(t) || t === "A225") return "J";
   if (/^(A30|A31|A33|A34|A35|B74|B76|B77|B78|MD11|DC10|IL76|IL96|A124|B52|C5|C17|KC10|K35R|A400)/.test(t)) return "H";
   return "M";
-}
-/** Minimum gap behind `lead` for `trail` on the same final, nm. */
-export function requiredGap(lead, trail) {
-  const l = wakeOf(lead), t = wakeOf(trail);
-  if (l === "J") return t === "J" ? 4 : 6;
-  if (l === "H") return t === "H" || t === "J" ? 4 : 5;
-  return 3;
 }
 
 /**
@@ -134,7 +127,7 @@ export function relToFinal(f, lat, lon) {
  *   aptLL    the field
  * Returns { finals: [{ ...final, on: [ac], joining: [ac] }], sectors: [{ ...sector, on, joining, feeding, total, level }],
  *   feeding: [ac], counts: { on, joining, feeding } } with ac = { callsign, type, wake, alt, gs, hdg, along, cross, rwy,
- *   state, gap, need, tight, compress, etaMin, lat, lon }.
+ *   state, gap, tight, etaMin, lat, lon }; a sector's load is its joining count.
  */
 export function classifyFinals(layout, flights = [], aptLL) {
   const finals = layout.finals.map(f => ({ ...f, on: [], joining: [] }));
@@ -189,9 +182,7 @@ export function classifyFinals(layout, flights = [], aptLL) {
       if (!i) { ac.gap = null; return; }
       const lead = f.on[i - 1];
       ac.gap = ac.along - lead.along;
-      ac.need = requiredGap(lead.type, ac.type);
-      ac.tight = ac.gap < ac.need - 0.05;
-      ac.compress = !ac.tight && ac.gs - lead.gs > COMPRESS_KT && ac.gap < ac.need + 1.5;
+      ac.tight = ac.gap < MIN_TRAIL_NM - 0.05;
       ac.lead = lead.callsign;
     });
   }
@@ -199,9 +190,9 @@ export function classifyFinals(layout, flights = [], aptLL) {
     const fs = finals.filter(f => f.sector === s.key);
     const on = fs.reduce((n, f) => n + f.on.length, 0), joining = fs.reduce((n, f) => n + f.joining.length, 0);
     const feed = feeding.filter(a => a.sector === s.key).length;
-    const total = on + joining;
-    return { ...s, on, joining, feeding: feed, total, level: total >= SATURATED_AT ? "sat" : total >= BUSY_AT ? "busy" : "ok",
-      tight: fs.reduce((n, f) => n + f.on.filter(a => a.tight).length, 0), compress: fs.reduce((n, f) => n + f.on.filter(a => a.compress).length, 0) };
+    const load = joining;                // established aircraft are no longer the controller's work
+    return { ...s, on, joining, feeding: feed, load, level: load >= SATURATED_AT ? "sat" : load >= BUSY_AT ? "busy" : "ok",
+      tight: fs.reduce((n, f) => n + f.on.filter(a => a.tight).length, 0) };
   });
   const counts = { on: finals.reduce((n, f) => n + f.on.length, 0), joining: finals.reduce((n, f) => n + f.joining.length, 0), feeding: feeding.length };
   return { finals, sectors, feeding, counts };
@@ -224,10 +215,10 @@ export function busiestFlow(ends = [], flights = [], aptLL = null) {
   return best;
 }
 
-/** Keep a short history of counts per sector: hist = [{ t, by: { key: total } }], trimmed to keepMin. */
+/** Keep a short history of each sector's load (joining): hist = [{ t, by: { key: load } }], trimmed to keepMin. */
 export function pushFinalsHistory(hist, sectors, now, keepMin = 60) {
   const last = hist[hist.length - 1];
-  const by = Object.fromEntries(sectors.map(s => [s.key, s.total]));
+  const by = Object.fromEntries(sectors.map(s => [s.key, s.load]));
   if (last && now - last.t < 10000) last.by = by;
   else hist.push({ t: now, by });
   while (hist.length && now - hist[0].t > keepMin * 60000) hist.shift();
