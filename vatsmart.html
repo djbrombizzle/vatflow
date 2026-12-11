@@ -228,6 +228,21 @@
   .cfgsum b { color: var(--text); }
   .cfgsum .tight { font-weight: 700; }
 
+  /* WATCH DESK tab */
+  .deskbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
+  .deskbar label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; color: var(--dim); }
+  #deskCtr { width: 78px; font-family: var(--mono); font-size: 18px; font-weight: 700; text-transform: uppercase; color: var(--amber); padding: 4px 8px; }
+  .desktier { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .deskbar .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .deskbar .chips .lbl { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--dim); margin-left: 6px; }
+  .deskbar .chips button { font-family: var(--mono); font-size: 11px; padding: 3px 8px; }
+  .deskbar .chips button b { color: var(--amber); font-weight: 700; margin-left: 4px; }
+  .deskbar .chips button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+  .deskbar .chips button.none { opacity: 0.5; }
+  #deskMap { height: 480px; border-radius: 0 0 8px 8px; background: #0b1016; }
+  .where { font-size: 10px; letter-spacing: 0.06em; padding: 1px 5px; border-radius: 3px; border: 1px solid currentColor; }
+  .where.in { color: var(--green); } .where.dep { color: var(--cyan); } .where.up { color: var(--muted); }
+
   /* PLAN tab: event simulation */
   .planview .side { overflow: hidden; }
   .plscroll { overflow-y: auto; flex: 1; min-height: 0; }
@@ -342,6 +357,7 @@
     <button type="button" class="tab" data-tab="overview" aria-selected="true">OVERVIEW</button>
     <button type="button" class="tab" data-tab="map" aria-selected="false">MAP</button>
     <button type="button" class="tab" data-tab="plan" aria-selected="false" title="Plan an event: set an AAR, the demand and the routes, and watch it fly">PLAN</button>
+    <button type="button" class="tab" data-tab="desk" aria-selected="false" title="Sit on one ARTCC that feeds the field: its traffic, border crossings and the MIT it should give">WATCH DESK</button>
     <span class="sp"></span>
     <button type="button" id="cfgBtn" title="Runway configuration and gate closures for this field (this page only)">FIELD CONFIG</button>
   </div>
@@ -415,6 +431,41 @@
     </div>
   </div>
 
+
+  <div id="deskView" hidden>
+    <div class="deskbar">
+      <label for="deskCtr">WATCHING</label>
+      <input id="deskCtr" maxlength="4" placeholder="ZTL" spellcheck="false" autocomplete="off" title="Type the ARTCC you are working (ZTL, ZDC, ZHU …)">
+      <span class="desktier" id="deskTier"></span>
+      <span class="chips" id="deskChips"></span>
+    </div>
+    <div id="deskEmpty" class="empty" hidden></div>
+    <div id="deskBody" hidden>
+      <div class="kpis" id="deskKpis"></div>
+      <div class="row main">
+        <section class="card">
+          <h2>WHAT <span id="deskCtrH">THIS CENTER</span> SHOULD DO <span class="r" id="deskAskCount"></span></h2>
+          <ul class="recs" id="deskAsks"></ul>
+        </section>
+        <section class="card">
+          <h2>THE CENTER'S TRAFFIC <span class="r legend" id="deskLegend"></span></h2>
+          <div id="deskMap"></div>
+        </section>
+      </div>
+      <div class="row">
+        <section class="card">
+          <h2>BORDER CROSSINGS <span class="r muted" id="deskChartNote"></span></h2>
+          <div class="body chart" id="deskChart"></div>
+        </section>
+      </div>
+      <div class="row">
+        <section class="card">
+          <h2>TRAFFIC <span class="r muted" id="deskListNote">sorted by when each flight leaves the center</span></h2>
+          <div class="scroll" id="deskList"></div>
+        </section>
+      </div>
+    </div>
+  </div>
 
   <div id="mapView" hidden>
     <div class="mapview">
@@ -500,7 +551,7 @@
     ETAs over each gate fix come from the FCA Builder's engine (filed route through the STAR, climb profile, filed TAS
     corrected for winds aloft; ground flights leave in about 3 minutes or at a filed departure time within 6 hours),
     and landing is the rest of the route at 190 kt plus 1.5 minutes (calibrated on StatSim KMCO arrivals: downwind, base and final add track miles). Landings and holding are counted from the live feed while this page is open. Merge points expand each filed route back from its gate fix and compare the merged flow with the gate's share of the rate. Weather from api.weather.gov (US only).
-    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
+    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
   </p>
 </main>
 
@@ -528,7 +579,9 @@ import { loadNavData, isNavReady } from "./shared/route-engine.js";
 import { fetchWinds, getWindInfo, bindWindAirportLookup } from "./shared/winds-aloft.js";
 import { gateEtaFor, gateFixFor } from "./shared/gate-eta.js";
 import { buildRouteAnchors, buildRoutePathLLs } from "./shared/route-engine.js";
-import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady } from "./shared/artcc-scope.js";
+import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady, pointInArtcc, getArtccBounds, getArtccRings } from "./shared/artcc-scope.js";
+import { buildWatchDesk, deskMitText, normCenter, tiersAround, DESK_BIN_MIN } from "./shared/watch-desk.js";
+import { artccLocator } from "./shared/atc-now.js";
 import { createArrivalState, updateArrivals, holdingNow, landingRate } from "./shared/arrival-track.js";
 
 const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
@@ -974,16 +1027,16 @@ function renderPills() {
 function render() {
   renderPills(); renderPfBtn();
   $("osBanner").hidden = true;
-  if (!st.airport) { $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("tabs").hidden = true; return; }
+  if (!st.airport) { $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("deskView").hidden = true; $("tabs").hidden = true; return; }
   if (!st.aptLL) st.aptLL = getAirport(st.airport);
   if (!st.aptLL) {
-    $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true;
+    $("empty").hidden = false; $("app").hidden = true; $("mapView").hidden = true; $("planView").hidden = true; $("deskView").hidden = true;
     $("empty").innerHTML = st.airportsReady ? `Unknown airport <b>${esc(st.airport)}</b>.` : `Loading the airport database…`;
     return;
   }
   $("empty").hidden = true; $("tabs").hidden = false;
-  $("app").hidden = tab !== "overview"; $("mapView").hidden = tab !== "map"; $("planView").hidden = tab !== "plan";
-  document.body.classList.toggle("maptab", tab !== "overview");
+  $("app").hidden = tab !== "overview"; $("mapView").hidden = tab !== "map"; $("planView").hidden = tab !== "plan"; $("deskView").hidden = tab !== "desk";
+  document.body.classList.toggle("maptab", tab === "map" || tab === "plan");
   if (tab !== "plan") planPause();
   const now = Date.now();
   const prog = normPrograms(st.hub.rates)[st.airport] || null;
@@ -1005,6 +1058,7 @@ function render() {
   if (st.cfgOpen) renderCfg(sit);
   if (tab === "map") { renderBigMap(sit); renderAttn(sit); renderAcInfo(sit); return; }
   if (tab === "plan") { renderPlan(sit); return; }
+  if (tab === "desk") { renderDesk(sit); return; }
   $("aar").placeholder = prog ? String(prog.aar) : "/hr";
   $("aar").title = prog
     ? "Program AAR " + prog.aar + ". Type a rate to plan against it on this page only (the program doesn't change); clear it to go back."
@@ -1406,14 +1460,15 @@ function renderEvent(s) {
 
 /* ---------------- tabs ---------------- */
 
-const TABS = ["overview", "map", "plan"];
+const TABS = ["overview", "map", "plan", "desk"];
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : TABS.includes(prefs.tab) ? prefs.tab : "overview";
 function setTab(t) {
   tab = TABS.includes(t) ? t : "overview";
   prefs.tab = tab; savePrefs();
   history.replaceState(null, "", location.pathname + location.search + "#" + tab);
   render();
-  if (tab !== "overview") sizeMapView();
+  if (tab === "map" || tab === "plan") sizeMapView();
+  if (tab === "desk" && desk.map) setTimeout(() => desk.map.invalidateSize(), 0);
 }
 function renderTabs() {
   for (const b of document.querySelectorAll("#tabs .tab")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
@@ -1430,6 +1485,243 @@ function sizeMapView() {
 }
 addEventListener("resize", sizeMapView);
 addEventListener("hashchange", () => { const t = location.hash.slice(1); if (TABS.includes(t) && t !== tab) setTab(t); });
+
+
+/* ---------------- WATCH DESK tab: one ARTCC's view of the field ---------------- */
+/* Tier 1 = centers bordering the field's home center (data/artcc-neighbors.json). The home center comes from the
+   LOW boundaries (the high ones put KMCO under ZMA); border crossings use the HIGH boundaries, where arrivals fly. */
+const desk = { neighbors: null, lowGeo: null, lowLoc: null, loading: false, map: null, layer: null, fittedFor: "", tests: new Map(), sit: null, cache: new Map() };
+function loadDeskData() {
+  if (desk.loading || desk.neighbors) return;
+  desk.loading = true;
+  Promise.all([
+    fetch("data/artcc-neighbors.json").then(r => (r.ok ? r.json() : {})).catch(() => ({})),
+    fetch("data/artcc-boundaries-low.geojson").then(r => (r.ok ? r.json() : null)).catch(() => null),
+  ]).then(([nb, low]) => {
+    desk.neighbors = nb || {}; desk.lowGeo = low; desk.lowLoc = low ? artccLocator(low) : () => null;
+    desk.loading = false; render();
+  });
+}
+/* (lat, lon) -> inside center c, with a bounding-box check first so sampling long routes stays cheap. Another center's
+   high airspace over the home center's low airspace counts as the home center's (ZMA's high shelf over KMCO), so a
+   flight hands off where it really meets the field's center. */
+function centerTest(c, home) {
+  const key = c + "|" + home;
+  if (desk.tests.has(key)) return desk.tests.get(key);
+  let fn = null;
+  if (c !== home && home) {
+    const hi = centerTest(c, ""), lowHome = centerTest(home, home);
+    fn = hi && lowHome ? (la, lo) => hi(la, lo) && !lowHome(la, lo) : hi;
+    if (fn || isArtccScopeReady()) desk.tests.set(key, fn);
+    return fn;
+  }
+  if (c === home && desk.lowGeo) {
+    const feats = desk.lowGeo.features.filter(f => String((f.properties || {}).id || "").toUpperCase() === c);
+    const loc = artccLocator({ features: feats });
+    let b = [90, 180, -90, -180];
+    for (const f of feats) JSON.stringify(f.geometry.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g, (_, x, y) => {
+      b = [Math.min(b[0], +y), Math.min(b[1], +x), Math.max(b[2], +y), Math.max(b[3], +x)]; return "";
+    });
+    if (feats.length) fn = (la, lo) => la >= b[0] && la <= b[2] && lo >= b[1] && lo <= b[3] && loc(la, lo) === c;
+  } else {
+    const b = getArtccBounds(c);
+    if (b) fn = (la, lo) => la >= b[0][0] && la <= b[1][0] && lo >= b[0][1] && lo <= b[1][1] && pointInArtcc(c, la, lo) === true;
+  }
+  if (fn || isArtccScopeReady()) desk.tests.set(key, fn);
+  return fn;
+}
+function deskFor(s, c, home, hooks) {
+  if (desk.sit !== s) { desk.sit = s; desk.cache.clear(); }
+  if (desk.cache.has(c)) return desk.cache.get(c);
+  const inCenter = centerTest(c, home);
+  const lowHome = home ? centerTest(home, home) : null;
+  const artccFor = (la, lo) => (lowHome && lowHome(la, lo) ? home : artccForPoint(la, lo));
+  const d = inCenter ? buildWatchDesk({ sit: s, center: c, home, neighbors: desk.neighbors || {}, ...hooks, inCenter, artccFor, now: s.now }) : null;
+  desk.cache.set(c, d);
+  return d;
+}
+function deskCenter() { return normCenter((prefs.desk || {})[st.airport] || ""); }
+function setDeskCenter(c) {
+  prefs.desk = prefs.desk || {};
+  if (c) prefs.desk[st.airport] = c; else delete prefs.desk[st.airport];
+  savePrefs(); render();
+}
+$("deskCtr").addEventListener("input", e => {
+  const v = e.target.value.trim(), c = normCenter(v);
+  if (c || !v) setDeskCenter(c);
+});
+$("deskChips").addEventListener("click", e => {
+  const b = e.target.closest("button[data-c]");
+  if (b) { $("deskCtr").value = b.dataset.c; setDeskCenter(b.dataset.c); }
+});
+
+function renderDesk(s) {
+  loadDeskData();
+  const home = desk.lowLoc ? desk.lowLoc(st.aptLL[0], st.aptLL[1]) || "" : "";
+  const center = deskCenter();
+  if (document.activeElement !== $("deskCtr")) $("deskCtr").value = center;
+  const hooks = mergeHooks();
+  const ready = !!(hooks && isArtccScopeReady() && desk.neighbors);
+  const { t1 } = desk.neighbors && home ? tiersAround(home, desk.neighbors) : { t1: [] };
+
+  /* chips: the home center and its Tier 1 neighbours, with how many of the field's arrivals each one carries */
+  const chip = (c, label) => {
+    const d = ready ? deskFor(s, c, home, hooks) : null, n = d ? d.flights.length : null;
+    return `<button type="button" data-c="${esc(c)}" aria-pressed="${c === center}" class="${n === 0 ? "none" : ""}" title="${esc(label)}">${esc(c)}${n != null ? `<b>${n}</b>` : ""}</button>`;
+  };
+  $("deskChips").innerHTML = (t1.length ? `<span class="lbl">TIER 1</span>` + t1.map(c => chip(c, `Tier 1: borders ${home}`)).join("") : "") +
+    (home ? `<span class="lbl">HOME</span>` + chip(home, `${st.airport}'s own center`) : "");
+
+  const tierTxt = !center ? "" : !home ? "" : center === home ? `${st.airport}'s home center` :
+    t1.includes(center) ? `Tier 1 · borders ${home}, ${st.airport}'s home center` :
+    desk.neighbors && tiersAround(home, desk.neighbors).t2.includes(center) ? `Tier 2 · two centers out from ${home}` : `not next to ${home}`;
+  $("deskTier").textContent = tierTxt;
+
+  const empty = html => { $("deskEmpty").hidden = false; $("deskBody").hidden = true; $("deskEmpty").innerHTML = html; };
+  if (!center) return empty(`Type the ARTCC you are working above${t1.length ? `, or pick a Tier 1 center (the ones bordering <b>${esc(home)}</b>, ${esc(st.airport)}'s home center)` : ""}.<br><br>
+    The desk shows only that center's arrivals to ${esc(st.airport)}: aircraft inside it now, departures from its fields and flights that will cross it,
+    where and when each one hands off to the next center, and the miles in trail it should give for each arrival gate.`);
+  if (!ready) return empty(`Loading routes and ARTCC boundaries…`);
+  const d = deskFor(s, center, home, hooks);
+  if (!d) return empty(`No boundary for <b>${esc(center)}</b>. Try a US ARTCC id such as ZTL, ZDC or ZHU.`);
+  $("deskEmpty").hidden = true; $("deskBody").hidden = false;
+  $("deskCtrH").textContent = center;
+  renderDeskKpis(s, d); renderDeskAsks(s, d); renderDeskMap(s, d, home); renderDeskChart(s, d); renderDeskList(s, d);
+}
+
+function renderDeskKpis(s, d) {
+  const c = d.center, nextHr = d.flights.filter(f => f.crossT < s.now + 3600000).length;
+  const air = d.flights.filter(f => f.where === "in").length, dep = d.flights.filter(f => f.where === "dep").length, up = d.flights.filter(f => f.where === "up").length;
+  const top = d.mits[0];
+  const kpi = (k, v, sub, cls = "") => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  $("deskKpis").innerHTML =
+    kpi(`Via ${esc(c)}`, d.flights.length, `of ${s.live.length} arrivals to ${esc(s.airport)}`) +
+    kpi(`In ${esc(c)} now`, air, "airborne inside the center") +
+    kpi(`${esc(c)} departures`, dep, "on the ground or prefiled at its fields") +
+    kpi(`Still to come`, up, `will enter ${esc(c)} later`) +
+    (c === d.home ? kpi(`Land next hour`, nextHr, `inside ${esc(c)} to the field`) : kpi(`Leave ${esc(c)} next hour`, nextHr, "hand off toward the field")) +
+    kpi(`Peak landing hour`, d.peak ? d.peak.n : 0, d.peak && d.peak.n ? `${fmtZ(d.peak.start)}–${fmtZ(d.peak.end)} from ${esc(c)}` : "—") +
+    kpi(`${esc(c)} MIT`, top ? top.mit + "<small> nm</small>" : "—", top ? `${esc(top.gate)}${d.mits.length > 1 ? ` +${d.mits.length - 1} more` : ""}` : "every gate has room", top ? "red" : "green") +
+    kpi(`Rate`, s.cap.capacity ? s.cap.capacity + "<small>/hr</small>" : "—", s.prog ? "program AAR" + (s.cap.capacity !== s.prog.aar ? " with weather" : "") : "page AAR");
+}
+
+function renderDeskAsks(s, d) {
+  const c = d.center, items = [];
+  const add = (sev, t, w) => items.push({ sev, t, w });
+  for (const m of d.mits) {
+    const inForce = d.restrictions.find(r => new RegExp("\\b" + m.mit + "\\s*MIT", "i").test(r.restriction || ""));
+    add("action", deskMitText(m, c, fmtZ),
+      `${m.n} of the ${m.gateN} arrivals landing over ${m.gate} ${fmtZ(m.peakStart)}–${fmtZ(m.peakEnd)} come through ${c}. At ${s.cap.capacity}/hr the gate's share is ${m.gateSlice}/hr, so ${c}'s part is ${m.slice}/hr` +
+      `${m.gateMit ? `; the gate itself needs ${m.gateMit} MIT at the field` : ""}.` +
+      (m.heavy ? ` That is more than in-trail spacing can absorb: hold ${c}'s departures for ${m.gate} on the ground (FCA ground delay) and keep the airborne ones in trail.` : "") +
+      (inForce ? ` A restriction like this is already posted (${inForce.restriction}).` : ""));
+  }
+  for (const m of d.merges) {
+    if (!m.mine || !m.mine.mit) continue;
+    add(m.status === "over" ? "action" : "watch", `${c} streams into the ${m.fix} merge for ${m.gate}: ${m.mine.mit} MIT`,
+      `${m.mine.n} of ${m.peak.n} flights at the merge ${fmtZ(m.peak.start)}–${fmtZ(m.peak.end)} come from ${c} (${(m.mine.labels || []).join(", ")}). See MERGE POINTS on the overview.`);
+  }
+  for (const f of d.flights) {
+    if (f.slot) add("watch", `${f.callsign}: ${slotMoveHow(f.slot)}`, `Slot adjustment for STAR balancing over ${f.gate}; ${f.where === "in" ? `in ${c} now` : `leaves ${c} ${fmtZ(f.crossT)}`}.`);
+    if (f.reroute) add("watch", `${f.callsign}: reroute ${f.reroute.from} → ${f.reroute.to}`,
+      f.reroute.kind === "cdr" ? `CDR ${f.reroute.code}: ${f.reroute.route}` : `STAR swap to ${f.reroute.star || f.reroute.to}${f.reroute.fix ? " via " + f.reroute.fix : ""}.`);
+  }
+  for (const r of d.restrictions) add("info", `In force: ${r.restriction || ""}`, `${r.providing || "?"} → ${r.requesting || "?"} (Airport TMU restriction).`);
+  if (!d.mits.length && !d.merges.some(m => m.mine && m.mine.mit)) {
+    add("info", `No MIT needed from ${c}`, !s.cap.capacity ? "Set an AAR to check the gates." :
+      d.flights.length ? `Every gate ${c} feeds has room at ${s.cap.capacity}/hr over the next three hours.` : `${c} has no arrivals to ${s.airport} right now.`);
+  }
+  $("deskAskCount").textContent = items.filter(i => i.sev !== "info").length ? items.filter(i => i.sev !== "info").length + " to do" : "";
+  $("deskAsks").innerHTML = items.map(i => `<li class="rec"><span class="sev ${i.sev}">${i.sev.toUpperCase()}</span><span class="t">${esc(i.t)}</span><span></span><span class="w">${esc(i.w)}</span></li>`).join("");
+}
+
+function renderDeskMap(s, d, home) {
+  if (!window.L) return;
+  if (!desk.map) {
+    desk.map = L.map("deskMap", { zoomControl: true, minZoom: 3, maxZoom: 11, attributionControl: true });
+    if (window.addVatflowBasemap) window.addVatflowBasemap(desk.map);
+    desk.layer = L.layerGroup().addTo(desk.map);
+    desk.map.setView(st.aptLL, 5);
+  }
+  const L0 = desk.layer;
+  L0.clearLayers();
+  const rings = d.center === home && desk.lowGeo
+    ? desk.lowGeo.features.filter(f => String((f.properties || {}).id || "").toUpperCase() === d.center)
+        .flatMap(f => f.geometry.type === "Polygon" ? [f.geometry.coordinates[0]] : f.geometry.coordinates.map(p => p[0])).map(r => r.map(([x, y]) => [y, x]))
+    : getArtccRings(d.center) || [];
+  for (const r of rings) L.polygon(r, { color: "#e8a838", weight: 2, fillColor: "#e8a838", fillOpacity: 0.06, interactive: false }).addTo(L0);
+  if (home && home !== d.center) for (const r of getArtccRings(home) || []) L.polygon(r, { color: "#5c6b78", weight: 1, dashArray: "4 6", fill: false, interactive: false }).addTo(L0);
+  L.circleMarker(st.aptLL, { radius: 6, color: "#e8a838", weight: 2, fillColor: "#e8a838", fillOpacity: 0.4 }).bindTooltip(st.airport, { className: "ac", permanent: true, direction: "right" }).addTo(L0);
+  const colors = s.mon.colors, col = g => colors[g] || "#6b7a89";
+  const deps = {};
+  for (const f of d.flights) {
+    if (f.crossLL) {
+      L.circleMarker(f.crossLL, { radius: 3, color: col(f.gate), weight: 1, fillColor: col(f.gate), fillOpacity: 0.8 })
+        .bindTooltip(`${esc(f.callsign)} leaves ${esc(d.center)} ${fmtZ(f.crossT)}${f.crossFix ? " near " + esc(f.crossFix) : ""}${f.next ? " → " + esc(f.next) : ""}`, { className: "ac" }).addTo(L0);
+    }
+    if (f.lat != null) {
+      if (f.crossLL) L.polyline([[f.lat, f.lon], f.crossLL], { color: col(f.gate), weight: 1, opacity: 0.45, dashArray: "2 4", interactive: false }).addTo(L0);
+      L.marker([f.lat, f.lon], { icon: acIcon(col(f.gate), f.hdg || 0, f.status === "AIRBORNE", false, false), keyboard: false })
+        .bindTooltip(`${esc(f.callsign)} ${esc(f.type || "")}<br>${esc(f.dep || "")} → ${esc(f.gate)} · leaves ${esc(d.center)} ${fmtZ(f.crossT)} · lands ${fmtZ(f.eta)}`, { className: "ac" }).addTo(L0);
+    } else if (f.dep) (deps[f.dep] = deps[f.dep] || []).push(f);
+  }
+  for (const [icao, fl] of Object.entries(deps)) {
+    const ll = getAirport(icao);
+    if (!ll) continue;
+    L.circleMarker(ll, { radius: 4 + Math.min(8, fl.length), color: "#3fb7b0", weight: 1.5, fillColor: "#3fb7b0", fillOpacity: 0.25 })
+      .bindTooltip(`${esc(icao)}: ${fl.length} to ${esc(s.airport)} on the ground or prefiled<br>${fl.slice(0, 8).map(f => esc(f.callsign)).join(" ")}${fl.length > 8 ? " …" : ""}`, { className: "ac" }).addTo(L0);
+  }
+  if (desk.fittedFor !== s.airport + d.center && rings.length) {
+    const b = L.latLngBounds(rings.flat()).extend(st.aptLL);
+    desk.map.invalidateSize();
+    desk.map.fitBounds(b, { padding: [20, 20] });
+    desk.fittedFor = s.airport + d.center;
+  }
+  const gatesSeen = [...new Set(d.flights.map(f => f.gate))];
+  $("deskLegend").innerHTML = gatesSeen.slice(0, 8).map(g => `<span><i style="color:${col(g)}"></i>${esc(g)}</span>`).join("") +
+    `<span style="color:#3fb7b0">● departures</span><span>· dot = where it leaves ${esc(d.center)}</span>`;
+}
+
+function renderDeskChart(s, d) {
+  const W = 1400, H = 220, padL = 30, padR = 10, padT = 16, padB = 34;
+  const bins = d.bins, n = bins.length, max = Math.max(4, ...bins.map(b => b.n));
+  const bw = (W - padL - padR) / n, y = v => padT + (H - padT - padB) * (1 - v / max);
+  const col = g => !g || g === NO_GATE ? "#3a4654" : s.mon.colors[g] || "#6b7a89";
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Flights leaving ${esc(d.center)} per ${DESK_BIN_MIN} minutes, by arrival gate">`;
+  for (let v = 0; v <= max; v += Math.max(1, Math.ceil(max / 4))) svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="#1a232e"/><text x="${padL - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  bins.forEach((b, i) => {
+    const x = padL + i * bw + 3;
+    let acc = 0;
+    for (const [g, k] of Object.entries(b.byGate).sort((a, b2) => b2[1] - a[1])) {
+      svg += `<rect x="${x}" y="${y(acc + k)}" width="${bw - 6}" height="${y(acc) - y(acc + k)}" fill="${col(g)}"><title>${esc(g)}: ${k}</title></rect>`;
+      acc += k;
+    }
+    if (b.n) svg += `<text x="${x + (bw - 6) / 2}" y="${y(b.n) - 4}" text-anchor="middle" style="fill:var(--text);font-weight:700">${b.n}</text>`;
+    svg += `<text x="${x + (bw - 6) / 2}" y="${H - padB + 16}" text-anchor="middle">${fmtZ(b.start)}</text>`;
+  });
+  $("deskChart").innerHTML = svg + `</svg>`;
+  $("deskChartNote").textContent = `flights leaving ${d.center} toward ${s.airport} per ${DESK_BIN_MIN} minutes, colored by arrival gate`;
+}
+
+function renderDeskList(s, d) {
+  if (!d.flights.length) { $("deskList").innerHTML = `<div class="body muted">No arrivals to ${esc(s.airport)} cross ${esc(d.center)} in the next three hours${d.later ? ` (${d.later} later)` : ""}.</div>`; return; }
+  const col = g => s.mon.colors[g] || "#6b7a89", c = d.center;
+  const where = f => f.where === "in" ? `<span class="where in">IN ${esc(c)}</span>`
+    : f.where === "dep" ? `<span class="where dep">${f.prefiled ? "PREFILE" : "GROUND"}</span>`
+    : `<span class="where up">ENTERS ${f.entryT ? fmtZ(f.entryT) : ""}</span>`;
+  let h = `<table><tr><th>Flight</th><th>Type</th><th>From</th><th>Where</th><th class="num">Leaves ${esc(c)}</th><th>Near</th><th>To</th><th class="num">nm to border</th><th>Gate</th><th class="num">Over gate</th><th class="num">Lands</th><th>Advice</th></tr>`;
+  for (const f of d.flights) {
+    const adv = [f.slot ? slotMoveHow(f.slot) : "", f.reroute ? `reroute to ${f.reroute.to}${f.reroute.kind === "cdr" ? " (CDR " + f.reroute.code + ")" : ""}` : ""].filter(Boolean).join("; ");
+    h += `<tr><td><b>${esc(f.callsign)}</b></td><td>${esc(f.type || "")}</td><td>${esc(f.dep || "")}</td><td>${where(f)}</td>
+      <td class="num">${f.crossLL ? `<b>${fmtZ(f.crossT)}</b>` : '<span class="muted">lands inside</span>'}</td>
+      <td>${esc(f.crossFix || "")}${f.crossVia && f.crossVia !== f.crossFix ? ` <span class="muted">${esc(f.crossVia)}</span>` : ""}</td><td>${esc(f.next || "")}</td>
+      <td class="num">${f.nmToBorder != null ? f.nmToBorder : ""}</td>
+      <td><span class="sw" style="background:${col(f.gate)}"></span>${esc(f.gateFix || f.gate)}</td>
+      <td class="num">${f.gateEta ? fmtZ(f.gateEta) : '<span class="muted">—</span>'}</td><td class="num">${fmtZ(f.eta)}</td>
+      <td style="white-space:normal;min-width:180px">${esc(adv)}</td></tr>`;
+  }
+  $("deskList").innerHTML = h + `</table>` + (d.later ? `<div class="body muted">${d.later} more leave ${esc(c)} after ${fmtZ(s.now + 3 * 3600000)}.</div>` : "");
+}
 
 /* ---------------- field config drawer ---------------- */
 
@@ -2344,6 +2636,9 @@ fetchFeed();
 setInterval(fetchFeed, VATSIM_FEED_MS);
 setInterval(() => { refreshSlow(); render(); }, 60000);   // windows move with the clock even when nothing else changes
 const initial = new URL(location.href).searchParams.get("apt") || prefs.airport || "";
+/* ?watch=ZTL opens the WATCH DESK on that center (a link a TMU can bookmark for their desk) */
+const watchParam = normCenter(new URL(location.href).searchParams.get("watch"));
+if (watchParam && initial) { prefs.desk = prefs.desk || {}; prefs.desk[initial.toUpperCase()] = watchParam; tab = "desk"; prefs.tab = tab; savePrefs(); }
 if (initial) setAirport(initial);
 else render();
 </script>
