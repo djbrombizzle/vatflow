@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { finalsLayout, classifyFinals, busiestFlow, relToFinal, wakeOf, requiredGap, pushFinalsHistory } from "../shared/finals-monitor.js";
+import { finalsLayout, classifyFinals, busiestFlow, relToFinal, wakeOf, pushFinalsHistory } from "../shared/finals-monitor.js";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok  " + name); };
@@ -61,16 +61,17 @@ t("aircraft on final, joining and feeding", () => {
   assert.ok(c.feeding.some(a => a.callsign === "DNW"), "downwind is feeding");
   assert.ok(c.feeding.some(a => a.callsign === "FAR" && a.sector));
   assert.ok(!c.feeding.some(a => a.callsign === "GND"));
-  /* spacing */
+  /* spacing: only under 2.5 nm in trail is highlighted, whatever the wake */
   assert.equal(f36r.on[1].tight, false);                           // 3.5 nm behind ON1
   assert.equal(f36r.on[2].tight, true);                            // 2 nm behind ON2
-  assert.equal(f35l.on[1].need, 5, "a B738 behind a B77W needs 5");
-  assert.equal(f35l.on[1].tight, true);
+  assert.equal(f35l.on[1].tight, false, "3 nm behind a B77W is not highlighted");
   /* sectors */
   const g = c.sectors.find(s => s.side === "W"), m = c.sectors.find(s => s.side === "E");
-  assert.equal(g.on, 3); assert.equal(g.joining, 1); assert.equal(g.total, 4); assert.equal(g.level, "busy");
+  assert.equal(g.on, 3); assert.equal(g.joining, 1);
+  assert.equal(g.load, 1, "the load is the aircraft not yet on final");
+  assert.equal(g.level, "ok", "three established on final is no load");
   assert.equal(m.on, 2); assert.equal(m.level, "ok");
-  assert.equal(g.tight, 1); assert.equal(m.tight, 1);
+  assert.equal(g.tight, 1); assert.equal(m.tight, 0);
 });
 
 t("close parallels take the nearer centerline", () => {
@@ -80,12 +81,12 @@ t("close parallels take the nearer centerline", () => {
   assert.deepEqual(c.finals.find(f => f.id === "36R").on.map(a => a.callsign), ["B"]);
 });
 
-t("compression is flagged before the gap goes under", () => {
-  const lay = finalsLayout(ENDS, ["35R"], null, "KMCO");
-  const c = classifyFinals(lay, [ac("L", onFinal("35R", 5), { gs: 140 }), ac("T", onFinal("35R", 8.5), { gs: 190 })], MCO);
-  const tr = c.finals.find(f => f.id === "35R").on[1];
-  assert.equal(tr.tight, false);
-  assert.equal(tr.compress, true);
+t("the load turns busy and saturated with aircraft joining", () => {
+  const lay = finalsLayout(ENDS, ["36L", "36R", "35L", "35R"], null, "KMCO");
+  const base = n => Array.from({ length: n }, (_, i) => ac("J" + i, onFinal("36L", 8 + i * 2, -3 - (i % 2)), { hdg: 90, alt: 4000 }));
+  const lvl = n => classifyFinals(lay, base(n), MCO).sectors.find(s => s.side === "W");
+  assert.equal(lvl(2).level, "ok"); assert.equal(lvl(3).level, "busy"); assert.equal(lvl(5).level, "sat");
+  assert.equal(lvl(5).load, 5);
 });
 
 t("busiest flow picks the direction aircraft are lined up on", () => {
@@ -97,13 +98,12 @@ t("busiest flow picks the direction aircraft are lined up on", () => {
 
 t("wake classes and history", () => {
   assert.equal(wakeOf("A388"), "J"); assert.equal(wakeOf("B77W"), "H"); assert.equal(wakeOf("A20N"), "M");
-  assert.equal(requiredGap("A388", "B738"), 6); assert.equal(requiredGap("B738", "B738"), 3);
   const h = [];
-  pushFinalsHistory(h, [{ key: "W36", total: 2 }], 0);
-  pushFinalsHistory(h, [{ key: "W36", total: 3 }], 5000);
-  pushFinalsHistory(h, [{ key: "W36", total: 4 }], 20000);
+  pushFinalsHistory(h, [{ key: "W36", load: 2 }], 0);
+  pushFinalsHistory(h, [{ key: "W36", load: 3 }], 5000);
+  pushFinalsHistory(h, [{ key: "W36", load: 4 }], 20000);
   assert.equal(h.length, 2); assert.equal(h[0].by.W36, 3);
-  pushFinalsHistory(h, [{ key: "W36", total: 1 }], 61 * 60000 + 30000);
+  pushFinalsHistory(h, [{ key: "W36", load: 1 }], 61 * 60000 + 30000);
   assert.equal(h.length, 1);
 });
 

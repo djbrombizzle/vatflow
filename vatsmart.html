@@ -284,7 +284,7 @@
   .finrwy h3 { margin: 0 0 4px; font-family: var(--mono); font-size: 13px; letter-spacing: 0.06em; display: flex; gap: 10px; align-items: baseline; }
   .finrwy h3 b { font-size: 20px; color: var(--green); }
   .finrwy table td, .finrwy table th { padding: 3px 6px; }
-  tr.tight td { color: var(--red); } tr.comp td { color: var(--amber); } tr.join td { color: var(--muted); }
+  tr.tight td { color: var(--red); } tr.join td { color: var(--muted); }
   @media (max-width: 900px) { .finrow { grid-template-columns: 1fr; } }
 
   /* PLAN tab: event simulation */
@@ -492,7 +492,7 @@
     </div>
     <div class="row">
       <section class="card">
-        <h2>ON FINAL + JOINING, LAST 60 MINUTES <span class="r muted" id="finHistNote">counted while this page is open</span></h2>
+        <h2>JOINING (NOT YET ON FINAL), LAST 60 MINUTES <span class="r muted" id="finHistNote">counted while this page is open</span></h2>
         <div class="body chart" id="finHist"></div>
       </section>
     </div>
@@ -630,7 +630,7 @@
     ETAs over each gate fix come from the FCA Builder's engine (filed route through the STAR, climb profile, filed TAS
     corrected for winds aloft; ground flights leave in about 3 minutes or at a filed departure time within 6 hours),
     and landing is the rest of the route at 190 kt plus 1.5 minutes (calibrated on StatSim KMCO arrivals: downwind, base and final add track miles). Landings and holding are counted from the live feed while this page is open. Merge points expand each filed route back from its gate fix and compare the merged flow with the gate's share of the rate. Weather from api.weather.gov (US only).
-    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. MIT typed in as given by the center is checked over its fix: gaps are each flight's time over the fix apart at 420 kt, and only airborne pairs are flagged. The FINALS tab counts airborne arrivals on each runway's final: inside the extended centerline (1.2 nm either side, widening 0.04 nm per nm out), tracking within 35° of it, below 6,000 ft, out to 20 nm; joining means inside the final controller's box (6 nm either side, out to 25 nm, below 9,000 ft) and not outbound. Runways landing the same way are split into controllers at the widest gap between them (KMCO G west, M east). Spacing on a final is 3 nm, 4–6 behind a heavy or super. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
+    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. MIT typed in as given by the center is checked over its fix: gaps are each flight's time over the fix apart at 420 kt, and only airborne pairs are flagged. The FINALS tab counts airborne arrivals on each runway's final: inside the extended centerline (1.2 nm either side, widening 0.04 nm per nm out), tracking within 35° of it, below 6,000 ft, out to 20 nm; joining means inside the final controller's box (6 nm either side, out to 25 nm, below 9,000 ft) and not outbound. Runways landing the same way are split into controllers at the widest gap between them (KMCO G west, M east). A controller's load is the aircraft joining (in their box, not yet established): established aircraft are done, and are only highlighted under 2.5 nm in trail. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
   </p>
 </main>
 
@@ -661,7 +661,7 @@ import { buildRouteAnchors, buildRoutePathLLs } from "./shared/route-engine.js";
 import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady, pointInArtcc, getArtccBounds, getArtccRings } from "./shared/artcc-scope.js";
 import { buildWatchDesk, deskMitText, normCenter, tiersAround, DESK_BIN_MIN, parseGivenMit, checkGivenMit } from "./shared/watch-desk.js";
 import { artccLocator } from "./shared/atc-now.js";
-import { finalsLayout, classifyFinals, busiestFlow, pushFinalsHistory, toXY, FINAL_NM, JOIN_HALF_NM, JOIN_EXTRA_NM, BUSY_AT, SATURATED_AT } from "./shared/finals-monitor.js";
+import { finalsLayout, classifyFinals, busiestFlow, pushFinalsHistory, toXY, FINAL_NM, JOIN_HALF_NM, JOIN_EXTRA_NM, BUSY_AT, SATURATED_AT, MIN_TRAIL_NM } from "./shared/finals-monitor.js";
 import { createArrivalState, updateArrivals, holdingNow, landingRate } from "./shared/arrival-track.js";
 
 const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
@@ -1881,17 +1881,17 @@ function renderFinals(s) {
   const { layout, c } = f;
   const inUse = layout.finals.filter(x => x.inUse).map(x => x.id);
   $("finBar").innerHTML = `Arrival runways <b>${esc(inUse.join(" "))}</b> · ${esc(f.how)} · set them under FIELD CONFIG.${inUse.length < layout.finals.length ? ` The other ${esc(layout.finals.filter(x => !x.inUse).map(x => x.id).join(" "))} final${layout.finals.length - inUse.length === 1 ? " is" : "s are"} watched too, so an aircraft lined up there is counted where it is.` : ""}
-    On final: inside the final course, tracking it, below 6,000 ft, out to ${FINAL_NM} nm. Joining: in the final controller's box heading for the runway. Feeding: other arrivals within 45 nm.`;
+    The load is the aircraft <b>joining</b> (in the final controller's box heading for the runway, not yet established): BUSY at ${BUSY_AT}, SATURATED at ${SATURATED_AT}.
+    Established on final (on the centerline, below 6,000 ft, out to ${FINAL_NM} nm) is counted but only highlighted under ${MIN_TRAIL_NM} nm in trail. Feeding: other arrivals within 45 nm.`;
   const total = x => x.on.length;
   $("finCards").innerHTML = c.sectors.map(sec => {
     const fs = c.finals.filter(x => x.sector === sec.key && (x.inUse || x.on.length || x.joining.length));
     const alerts = [];
-    if (sec.tight) alerts.push(`<div class="alert">${sec.tight} inside spacing on final</div>`);
-    if (sec.compress) alerts.push(`<div class="alert amb">${sec.compress} closing on the one ahead</div>`);
+    if (sec.tight) alerts.push(`<div class="alert">${sec.tight} under ${MIN_TRAIL_NM} nm in trail on final</div>`);
     return `<div class="fincard ${sec.level}"><div class="nm">${esc(sec.name.toUpperCase())} · ${esc(sec.rwys.join("/"))}</div>
-      <div class="big">${sec.total}<small> on final + joining</small></div>
-      <div class="sub">${sec.on} on final · ${sec.joining} joining · ${sec.feeding} feeding${sec.level === "sat" ? " · <b style='color:var(--red)'>SATURATED</b>" : sec.level === "busy" ? " · <b style='color:var(--amber)'>BUSY</b>" : ""}</div>
-      <div class="rw">${fs.map(x => `<span>${esc(x.id)}<b>${total(x)}</b>${x.joining.length ? ` <i class="muted">+${x.joining.length}</i>` : ""}</span>`).join("")}</div>
+      <div class="big">${sec.load}<small> joining, not yet on final</small></div>
+      <div class="sub">${sec.on} established on final · ${sec.feeding} feeding${sec.level === "sat" ? " · <b style='color:var(--red)'>SATURATED</b>" : sec.level === "busy" ? " · <b style='color:var(--amber)'>BUSY</b>" : ""}</div>
+      <div class="rw">${fs.map(x => `<span>${esc(x.id)}<b>${x.joining.length}</b> <i class="muted">joining · ${total(x)} on final</i></span>`).join("")}</div>
       ${alerts.join("")}</div>`;
   }).join("");
   renderFinScope(s, f);
@@ -1943,7 +1943,7 @@ function renderFinScope(s, f) {
     svg += `<polygon points="${b.pts.map(pt).join(" ")}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-opacity="0.55" stroke-width="1.5"/>`;
     const m = P([(b.pts[2][0] + b.pts[3][0]) / 2, (b.pts[2][1] + b.pts[3][1]) / 2]);
     const lbl = (FINAL_SECTOR_LABEL(b.sec)).replace(/[<>&]/g, "");
-    svg += `<text x="${m[0].toFixed(1)}" y="${Math.min(H - 8, Math.max(24, m[1] + (m[1] > H / 2 ? 28 : -10))).toFixed(1)}" text-anchor="middle" font-size="22" font-weight="700" fill="${col}">${lbl} ${b.sec.total}</text>`;
+    svg += `<text x="${m[0].toFixed(1)}" y="${Math.min(H - 8, Math.max(24, m[1] + (m[1] > H / 2 ? 28 : -10))).toFixed(1)}" text-anchor="middle" font-size="22" font-weight="700" fill="${col}">${lbl} ${b.sec.load}</text>`;
   }
   layout.finals.forEach((fn, fi) => {
     const e = st.ends.find(x => x[0] === fn.id), lenNm = e && e[4] ? e[4] / 6076 : 1.5;
@@ -1957,13 +1957,13 @@ function renderFinScope(s, f) {
     const lab = P(out(fn, -lenNm - 0.6 - (fi % 2) * 0.9));         // staggered so close parallels don't overprint
     svg += `<text x="${lab[0].toFixed(1)}" y="${lab[1].toFixed(1)}" text-anchor="middle" font-size="11" fill="${fn.inUse ? "#8a97a3" : "#3c4751"}">${esc(fn.id)}</text>`;
   });
-  const colOf = a => a.tight ? "#e07070" : a.compress ? "#e8a838" : a.state === "on" ? "#57d98a" : a.state === "joining" ? "#e8c468" : "#5c6b78";
+  const colOf = a => a.tight ? "#e07070" : a.state === "on" ? "#57d98a" : a.state === "joining" ? "#e8c468" : "#5c6b78";
   const all = [...c.feeding, ...c.finals.flatMap(x => [...x.joining, ...x.on])];
   for (const a of all) {
     const p = P(xy(a.lat, a.lon)), col = colOf(a), h = a.hdg * R, v = 14;
     svg += `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${(p[0] + Math.sin(h) * v).toFixed(1)}" y2="${(p[1] - Math.cos(h) * v).toFixed(1)}" stroke="${col}" stroke-width="1.2"/>`;
     svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${a.state === "feeding" ? 3 : 4.5}" fill="${col}"/>`;
-    if (a.tight || a.compress) svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="9" fill="none" stroke="${col}" stroke-width="1.5"/>`;
+    if (a.tight) svg += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="9" fill="none" stroke="${col}" stroke-width="1.5"/>`;
     if (a.state !== "feeding") {
       /* data blocks point away from the field's middle so close parallels don't stack */
       const sec = c.sectors.find(x => x.key === a.sector), left = sec && (sec.side === "W" || sec.side === "N");
@@ -1972,7 +1972,7 @@ function renderFinScope(s, f) {
     }
   }
   $("finScope").innerHTML = svg + `</svg>`;
-  $("finLegend").innerHTML = `<span style="color:#57d98a">● on final</span><span style="color:#e8c468">● joining</span><span style="color:#5c6b78">● feeding</span><span style="color:#e07070">◯ inside spacing</span><span style="color:#e8a838">◯ closing</span><span>· block: alt/100 gs/10 gap nm</span>`;
+  $("finLegend").innerHTML = `<span style="color:#57d98a">● on final</span><span style="color:#e8c468">● joining</span><span style="color:#5c6b78">● feeding</span><span style="color:#e07070">◯ under ${MIN_TRAIL_NM} nm in trail</span><span>· block: alt/100 gs/10 gap nm</span>`;
 }
 function FINAL_SECTOR_LABEL(sec) { return sec.name.split(" (")[0].replace(/ final$/, "").toUpperCase(); }
 
@@ -1985,8 +1985,8 @@ function renderFinRwys(s, f) {
     if (!rows.length) return h + `<div class="muted" style="font-size:12px">Nobody on this final.</div></div>`;
     h += `<table><tr><th>#</th><th>Flight</th><th>Type</th><th class="num">nm</th><th class="num">Gap</th><th class="num">Alt</th><th class="num">GS</th><th class="num">Lands</th></tr>`;
     rows.forEach((a, i) => {
-      const cls = a.state === "joining" ? "join" : a.tight ? "tight" : a.compress ? "comp" : "";
-      const gap = a.gap != null ? `${a.gap.toFixed(1)}<span class="muted">/${a.need}</span>${a.tight ? " ⚠" : a.compress ? " ↘" : ""}` : a.state === "joining" ? `<span class="muted">${Math.abs(a.cross).toFixed(1)} off</span>` : "";
+      const cls = a.state === "joining" ? "join" : a.tight ? "tight" : "";
+      const gap = a.gap != null ? `${a.gap.toFixed(1)}${a.tight ? " ⚠" : ""}` : a.state === "joining" ? `<span class="muted">${Math.abs(a.cross).toFixed(1)} off</span>` : "";
       h += `<tr class="${cls}"><td>${a.state === "on" ? i + 1 : "J"}</td><td><b>${esc(a.callsign)}</b></td><td>${esc(a.type)}${a.wake !== "M" ? ` <span class="muted">${a.wake}</span>` : ""}</td>
         <td class="num">${a.along.toFixed(1)}</td><td class="num">${gap}</td><td class="num">${Math.round(a.alt / 100) * 100}</td><td class="num">${a.gs}</td>
         <td class="num">${a.etaMin != null ? (a.etaMin < 1 ? "<1" : Math.round(a.etaMin)) + " min" : ""}</td></tr>`;
@@ -2001,7 +2001,7 @@ function renderFinHist(s, f) {
   const max = Math.max(SATURATED_AT + 1, ...hist.flatMap(h => Object.values(h.by)));
   const X = t => padL + (t - t0) / (t1 - t0) * (W - padL - padR), Y = v => padT + (H - padT - padB) * (1 - v / max);
   const cols = ["#54b8e8", "#c792ea", "#57d98a", "#f5a83d"];
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aircraft on final and joining per controller, last 60 minutes">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aircraft joining each final controller, last 60 minutes">`;
   for (const [v, c] of [[BUSY_AT, "#6a4f1c"], [SATURATED_AT, "#6a2424"]]) svg += `<line x1="${padL}" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c}" stroke-dasharray="4 4"/><text x="${padL - 6}" y="${Y(v) + 3}" text-anchor="end">${v}</text>`;
   for (let m = 0; m <= 60; m += 15) { const t = t0 + m * 60000; svg += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle">${fmtZ(t)}</text>`; }
   secs.forEach((sec, i) => {
