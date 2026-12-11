@@ -1,13 +1,50 @@
 /**
- * US winds aloft (Aviation Weather Center FB tables) for enroute ETA adjustment.
- * Fails safe to still air when data unavailable.
+ * US winds aloft for enroute ETA adjustment. Fails safe to still air when data unavailable.
+ *
+ * Source: Open-Meteo pressure-level forecast winds (GFS/HRRR blend) on a grid over the US. It sends
+ * CORS headers, so no proxy is needed. The AWC FB wind/temp tables this used to read were
+ * discontinued in 2026 with the NAM retirement (the API now answers 400), and the public CORS
+ * proxies they needed were down too. parseWindtemp is kept for old FB text (tests, replays).
  */
 
-const WIND_REGIONS = ["bos", "mia", "chi", "dfw", "slc", "sfo"];
-const WIND_PROXIES = [
-  u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
-  u => "https://corsproxy.io/?url=" + encodeURIComponent(u),
-];
+const OPEN_METEO = "https://api.open-meteo.com/v1/forecast";
+/** Pressure level (hPa) -> standard-atmosphere altitude (ft), like the FB table columns. */
+export const WIND_LEVELS = [[925, 2500], [850, 5000], [700, 10000], [600, 14000], [500, 18000],
+  [400, 24000], [300, 30000], [250, 34000], [200, 39000]];
+/** Grid points every 3° lat x 4° lon over the lower 48 (~180 nm apart; lookups reach 600 nm). */
+export function windGrid() {
+  const pts = [];
+  for (let lat = 24; lat <= 48; lat += 3) for (let lon = -124; lon <= -68; lon += 4) pts.push([lat, lon]);
+  return pts;
+}
+
+export function openMeteoWindsUrl(points) {
+  const vars = [];
+  for (const [p] of WIND_LEVELS) vars.push(`wind_speed_${p}hPa`, `wind_direction_${p}hPa`);
+  return OPEN_METEO + "?latitude=" + points.map(p => p[0]).join(",") +
+    "&longitude=" + points.map(p => p[1]).join(",") +
+    "&hourly=" + vars.join(",") + "&wind_speed_unit=kn&forecast_hours=1&timezone=GMT";
+}
+
+/** Open-Meteo answer (one object, or an array for several points) -> { id: { lat, lon, levels } }. */
+export function parseOpenMeteoWinds(json, points) {
+  const arr = Array.isArray(json) ? json : [json];
+  const out = {};
+  arr.forEach((loc, i) => {
+    const h = loc && loc.hourly;
+    if (!h) return;
+    const levels = {};
+    for (const [p, ft] of WIND_LEVELS) {
+      const spd = h[`wind_speed_${p}hPa`]?.[0], dir = h[`wind_direction_${p}hPa`]?.[0];
+      if (spd == null || !isFinite(spd)) continue;
+      levels[ft] = spd < 5 ? { dir: null, spd: 0 } : { dir: Math.round(dir) % 360, spd: Math.round(spd) };
+    }
+    if (!Object.keys(levels).length) return;
+    const lat = points?.[i]?.[0] ?? loc.latitude, lon = points?.[i]?.[1] ?? loc.longitude;
+    out[`G${lat}${lon}`] = { lat, lon, levels };
+  });
+  return out;
+}
 
 let windStations = {};
 let windInfo = { status: "off", count: 0, time: null };
@@ -172,31 +209,14 @@ export function pointHeadwind(lat, lon, courseDeg, altFt) {
 
 export async function fetchWinds() {
   windInfo.status = "loading";
-  const merged = {};
-  let ok = 0;
-  for (const reg of WIND_REGIONS) {
-    const url = "https://aviationweather.gov/api/data/windtemp?region=" + reg + "&level=low";
-    let text = null;
-    for (const prox of WIND_PROXIES) {
-      try {
-        const r = await fetch(prox(url));
-        if (r.ok) {
-          text = await r.text();
-          if (text && /\bFT\b/.test(text)) break;
-          text = null;
-        }
-      } catch (e) { /* try next proxy */ }
-    }
-    if (text) { Object.assign(merged, parseWindtemp(text)); ok++; }
-  }
-  const out = {};
-  let count = 0;
-  for (const id in merged) {
-    const pt = lookupAirport("K" + id) || lookupAirport("P" + id) || lookupAirport(id);
-    if (pt) { out[id] = { lat: pt[0], lon: pt[1], levels: merged[id].levels }; count++; }
-  }
-  windStations = out;
-  windHwCache = {};
+  const pts = windGrid();
+  let out = {};
+  try {
+    const r = await fetch(openMeteoWindsUrl(pts));
+    if (r.ok) out = parseOpenMeteoWinds(await r.json(), pts);
+  } catch (e) { /* still air */ }
+  const count = Object.keys(out).length;
+  if (count) { windStations = out; windHwCache = {}; }
   windInfo = { status: count > 0 ? "ok" : "error", count, time: Date.now() };
   return windInfo;
 }

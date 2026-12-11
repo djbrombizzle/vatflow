@@ -1099,7 +1099,7 @@ function renderPills() {
   pill("pEta", isNavReady() ? (wi.status === "ok" ? "ok" : wi.status === "loading" ? "wait" : "") : "wait",
     isNavReady() ? (wi.status === "ok" ? "FCA ETAs + WINDS" : wi.status === "loading" ? "FCA ETAs · WINDS …" : "FCA ETAs · NO WINDS") : "ETAs …",
     "Gate and landing ETAs from the FCA Builder engine: filed route through the STAR, climb profile, filed TAS corrected for winds aloft" +
-    (wi.status === "ok" ? " (" + wi.count + " FB stations)" : ", still air until winds load") + ".");
+    (wi.status === "ok" ? " (" + wi.count + " wind grid points)" : ", still air until winds load") + ".");
   pill("pMetar", st.metarState, st.metarState === "ok" ? "METAR" : st.metarState === "bad" ? "METAR N/A" : "METAR …");
   pill("pUpd", st.feedAt ? "ok" : "", st.feedAt ? "UPDATED " + fmtZ(st.feedAt).toUpperCase() : "—");
 }
