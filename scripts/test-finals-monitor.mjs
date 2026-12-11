@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { finalsLayout, classifyFinals, busiestFlow, relToFinal, wakeOf, pushFinalsHistory } from "../shared/finals-monitor.js";
+import { finalsLayout, classifyFinals, trueCourse, busiestFlow, relToFinal, wakeOf, pushFinalsHistory } from "../shared/finals-monitor.js";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok  " + name); };
@@ -14,7 +14,7 @@ const ENDS = JSON.parse(fs.readFileSync(new URL("../data/nav/runways.json", impo
 const MCO = [28.4294, -81.3089];
 /* a point d nm out on the final of runway end e, c nm right of the inbound course */
 const onFinal = (id, d, c = 0) => {
-  const e = ENDS.find(x => x[0] === id), h = e[3] * Math.PI / 180;
+  const e = ENDS.find(x => x[0] === id), h = trueCourse(e, ENDS) * Math.PI / 180;
   const dx = -Math.sin(h) * d + Math.cos(h) * c, dy = -Math.cos(h) * d - Math.sin(h) * c;
   return [e[1] + dy / 60, e[2] + dx / 60 / Math.cos(e[1] * Math.PI / 180)];
 };
@@ -34,6 +34,14 @@ t("KMCO north flow splits into G (west) and M (east)", () => {
   assert.deepEqual(other.sectors.map(s => s.name).sort(), ["East final", "West final"]);
   assert.equal(other.finals.length, 4, "the ATIS runways pick the flow; every end landing it is laid out");
   assert.deepEqual(other.finals.filter(f => f.inUse).map(f => f.id).sort(), ["35R", "36L"]);
+});
+
+t("finals run along the real runway course, not the rounded heading", () => {
+  const c = id => trueCourse(ENDS.find(e => e[0] === id), ENDS);
+  for (const id of ["35R", "35L", "36R", "36L"]) assert.ok(Math.abs(c(id) - 359.4) < 0.3, id + " " + c(id));
+  assert.ok(Math.abs(c("35R") - c("36L")) < 0.2, "parallel runways stay parallel");
+  assert.ok(Math.abs(c("17L") - 179.4) < 0.3);
+  assert.equal(trueCourse(["09", 28.4, -81.3, 90], [["09", 28.4, -81.3, 90]]), 90, "no far end: the listed heading");
 });
 
 t("relToFinal: out on the approach side is positive", () => {

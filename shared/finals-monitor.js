@@ -61,6 +61,25 @@ export function wakeOf(type) {
 }
 
 /**
+ * The landing course of a runway end, from its threshold to the far end's threshold. The runway data rounds
+ * headings to whole degrees (KMCO 35R 360, 35L 359), which drew parallel finals visibly out of line; the
+ * thresholds give the real course (all four KMCO finals 359.4). Falls back to the listed heading.
+ */
+export function trueCourse(end, ends = []) {
+  const [id, lat, lon, hdg] = end;
+  let best = null;
+  for (const o of ends) {
+    if (!o || o[0] === id || angDiff(o[3], (hdg + 180) % 360) > 10) continue;
+    const p = toXY([lat, lon], o[1], o[2]);
+    const along = p[0] * Math.sin(hdg * R) + p[1] * Math.cos(hdg * R);
+    const off = Math.abs(p[0] * Math.cos(hdg * R) - p[1] * Math.sin(hdg * R));
+    if (along > 0.3 && along < 4 && off < 0.15 && (!best || off < best.off)) best = { off, p };
+  }
+  if (!best) return hdg;
+  return ((Math.atan2(best.p[0], best.p[1]) / R) + 360) % 360;
+}
+
+/**
  * Runway ends -> final geometry: [{ id, thr: [lat, lon], hdg, ll }] plus each one's
  * position across the flow, grouped into final controllers.
  *   ends  [[id, lat, lon, hdg, lenFt]] (VATSMART st.ends) — thresholds with true headings
@@ -70,7 +89,7 @@ export function wakeOf(type) {
  * Returns { finals: [{ id, thr, hdg, side, sector }], sectors: [{ key, name, side, rwys }] }.
  */
 export function finalsLayout(ends = [], arr = [], flowHdg = null, airport = "") {
-  const all = ends.filter(e => e && e[0] && e[1] != null).map(e => ({ id: e[0], thr: [e[1], e[2]], hdg: e[3] }));
+  const all = ends.filter(e => e && e[0] && e[1] != null).map(e => ({ id: e[0], thr: [e[1], e[2]], hdg: trueCourse(e, ends) }));
   /* every end landing the flow is drawn and counted (an aircraft lined up on 36R is on 36R even when the ATIS
      only lists 36L), so the arrival runways only pick the flow; inUse marks the ones listed */
   const flows = arr.length ? all.filter(e => arr.includes(e.id)).map(e => e.hdg) : flowHdg != null ? [flowHdg] : [];
