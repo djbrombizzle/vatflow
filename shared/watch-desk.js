@@ -220,6 +220,8 @@ export function buildWatchDesk({ sit, center, home = "", neighbors = {}, routeOf
       crossT, crossLL: exit ? exit.ll : null, crossFix: fix ? fix.name : "", crossVia: fix ? fix.via : "", crossFixNm: fix ? fix.nm : null,
       nmToBorder: exit ? Math.round(exit.d) : null, next,
       slot: slotBy.get(f.callsign) || null, reroute: rerouteBy.get(f.callsign) || null,
+      /* when it passes each fix still ahead (for MIT the center says it is giving) */
+      fixTimes: Object.fromEntries(path.filter(x => x.ai != null && x.name).map(x => [x.name, timeAt(x.d)])),
     });
   }
   out.flights.sort((a, b) => a.crossT - b.crossT || a.callsign.localeCompare(b.callsign));
@@ -293,4 +295,52 @@ export function deskMitText(m, center, fmtZ) {
   const at = m.fixes.length ? " over " + m.fixes.join("/") : "";
   const to = m.to ? ` to ${m.to}` : "";
   return `${center}${to}: ${m.mit} MIT${at} for ${m.gate}, ${fmtZ(m.from)}–${fmtZ(m.until)}`;
+}
+
+/* ---------------- MIT the center says it is giving ---------------- */
+
+/**
+ * "ZJAYX 20", "ZJAYX 20MIT", "20 MIT ZJAYX", "zjayx/20" -> { fix: "ZJAYX", nm: 20 }, else null.
+ */
+export function parseGivenMit(text) {
+  const t = String(text || "").toUpperCase().replace(/\bMIT\b|MIT\b/g, " ").replace(/[\/,]/g, " ").trim();
+  const parts = t.split(/\s+/).filter(Boolean);
+  if (parts.length !== 2) return null;
+  const num = parts.find(x => /^\d{1,3}$/.test(x)), fix = parts.find(x => /^[A-Z][A-Z0-9]{1,5}$/.test(x));
+  if (!num || !fix) return null;
+  const nm = +num;
+  return nm >= 3 && nm <= 300 ? { fix, nm } : null;
+}
+
+/**
+ * Check a MIT the center is giving over a fix against the desk's traffic.
+ *   given  { fix, nm }  (the fix can also be a gate/STAR name: then the flights on that gate count)
+ * Returns { fix, nm, rate, flights: [{ callsign, gate, t, gap, tight, where }], tight, gates, rec, enough, ask }
+ *   flights: the desk's flights over the fix, in the order they pass it, with the projected gap to the one ahead
+ *   (minutes apart at STREAM_KT); tight = closer than the MIT, airborne pairs only. rate = what the MIT lets through per hour.
+ *   rec = the desk's MIT for the gate those flights land on (null if the gate has room); enough = given >= rec.
+ */
+export function checkGivenMit(desk, given) {
+  const out = { ...given, rate: Math.round(MIT_NOMINAL_KT / given.nm * 10) / 10, flights: [], tight: 0, gates: [], rec: null, enough: true, ask: 0 };
+  const over = desk.flights
+    .map(f => ({ f, t: f.fixTimes && f.fixTimes[given.fix] != null ? f.fixTimes[given.fix] : f.gate === given.fix ? f.crossT : null }))
+    .filter(x => x.t != null)
+    .sort((a, b) => a.t - b.t);
+  const nmPerMs = STREAM_KT / HOUR;
+  over.forEach((x, i) => {
+    const gap = i ? Math.round((x.t - over[i - 1].t) * nmPerMs) : null;
+    /* only airborne pairs: a ground departure's time over the fix is a guess, and the FCA meters it */
+    const tight = gap != null && gap < given.nm - 0.5 && x.f.where !== "dep" && over[i - 1].f.where !== "dep";
+    if (tight) out.tight++;
+    out.flights.push({ callsign: x.f.callsign, gate: x.f.gate, t: x.t, gap, tight, where: x.f.where, airborne: x.f.where !== "dep" });
+  });
+  out.gates = [...new Set(out.flights.map(x => x.gate))];
+  const recs = desk.mits.filter(m => out.gates.includes(m.gate) || m.fixes.includes(given.fix));
+  if (recs.length) {
+    const top = recs.reduce((a, b) => (b.mit > a.mit ? b : a));
+    out.rec = top;
+    out.enough = given.nm >= top.mit;
+    out.ask = out.enough ? 0 : top.mit;
+  }
+  return out;
 }

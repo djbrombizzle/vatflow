@@ -243,6 +243,21 @@
   .where { font-size: 10px; letter-spacing: 0.06em; padding: 1px 5px; border-radius: 3px; border: 1px solid currentColor; }
   .where.in { color: var(--green); } .where.dep { color: var(--cyan); } .where.up { color: var(--muted); }
 
+  .givform { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  #givIn { width: 150px; font-family: var(--mono); text-transform: uppercase; }
+  .giv { border-top: 1px solid var(--line); padding: 10px 0; }
+  .giv .hd { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+  .giv .gt { font-family: var(--mono); font-size: 18px; font-weight: 700; }
+  .giv.short .gt { color: var(--red); } .giv.ok .gt { color: var(--green); }
+  .giv .verdict { font-size: 13px; font-weight: 600; }
+  .giv.short .verdict { color: var(--red); } .giv.ok .verdict { color: var(--green); }
+  .giv .x { margin-left: auto; font-size: 11px; padding: 2px 8px; }
+  .trail { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; font-family: var(--mono); font-size: 11px; }
+  .trail span { border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+  .trail span.tight { border-color: var(--red); color: var(--red); }
+  .trail span.gnd { opacity: 0.6; }
+  .trail i { font-style: normal; color: var(--muted); }
+
   /* PLAN tab: event simulation */
   .planview .side { overflow: hidden; }
   .plscroll { overflow-y: auto; flex: 1; min-height: 0; }
@@ -442,6 +457,19 @@
     <div id="deskEmpty" class="empty" hidden></div>
     <div id="deskBody" hidden>
       <div class="kpis" id="deskKpis"></div>
+      <div class="row">
+        <section class="card">
+          <h2>MIT <span id="deskGivH">THE CENTER</span> IS GIVING <span class="r muted">type what it is providing now, e.g. ZJAYX 20 · checked against its traffic and the MIT this desk wants</span></h2>
+          <div class="body">
+            <form class="givform" id="givForm" autocomplete="off">
+              <input id="givIn" placeholder="ZJAYX 20" spellcheck="false" maxlength="20" title="A fix (or STAR) and the miles in trail, e.g. ZJAYX 20 or 20 MIT ZJAYX">
+              <button type="submit">ADD</button>
+              <span class="muted" id="givMsg"></span>
+            </form>
+            <div id="givList"></div>
+          </div>
+        </section>
+      </div>
       <div class="row main">
         <section class="card">
           <h2>WHAT <span id="deskCtrH">THIS CENTER</span> SHOULD DO <span class="r" id="deskAskCount"></span></h2>
@@ -551,7 +579,7 @@
     ETAs over each gate fix come from the FCA Builder's engine (filed route through the STAR, climb profile, filed TAS
     corrected for winds aloft; ground flights leave in about 3 minutes or at a filed departure time within 6 hours),
     and landing is the rest of the route at 190 kt plus 1.5 minutes (calibrated on StatSim KMCO arrivals: downwind, base and final add track miles). Landings and holding are counted from the live feed while this page is open. Merge points expand each filed route back from its gate fix and compare the merged flow with the gate's share of the rate. Weather from api.weather.gov (US only).
-    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
+    The PLAN tab is a what-if: it flies a planned bank of arrivals down the routes you set (ground speed 440 kt beyond 100 nm, 300 to 40 nm, 220 to 12 nm, 150 on final), lands them first come first served at the AAR and holds the rest at the gate fix after up to 3 minutes of speed control. The MAP tab draws suggested reroutes dashed (a CDR from the origin, or direct to the new STAR's entry fix). The WATCH DESK tab follows one ARTCC (type it, or pick a Tier 1 center that borders the field's home center; <code>?watch=ZTL</code> in the link opens it): each filed route is cut at the aircraft, sampled every 8 nm against the high ARTCC boundaries (the home center's low airspace wins where they overlap) to find where it leaves that center, and timed back from the gate ETA at 420 kt. When a gate is over its share, the center keeps its proportion of the share and its MIT is what that allows; past 60 nm the rest is ground delay. MIT typed in as given by the center is checked over its fix: gaps are each flight's time over the fix apart at 420 kt, and only airborne pairs are flagged. Runways and closed gates set under FIELD CONFIG stay in this browser and only change VATSMART's advice; the ATIS option reads the field's ATIS from the VATSIM feed, or the FAA D-ATIS (as on the D-ATIS page) when no VATSIM ATIS is online.
   </p>
 </main>
 
@@ -580,7 +608,7 @@ import { fetchWinds, getWindInfo, bindWindAirportLookup } from "./shared/winds-a
 import { gateEtaFor, gateFixFor } from "./shared/gate-eta.js";
 import { buildRouteAnchors, buildRoutePathLLs } from "./shared/route-engine.js";
 import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady, pointInArtcc, getArtccBounds, getArtccRings } from "./shared/artcc-scope.js";
-import { buildWatchDesk, deskMitText, normCenter, tiersAround, DESK_BIN_MIN } from "./shared/watch-desk.js";
+import { buildWatchDesk, deskMitText, normCenter, tiersAround, DESK_BIN_MIN, parseGivenMit, checkGivenMit } from "./shared/watch-desk.js";
 import { artccLocator } from "./shared/atc-now.js";
 import { createArrivalState, updateArrivals, holdingNow, landingRate } from "./shared/arrival-track.js";
 
@@ -1546,6 +1574,26 @@ function setDeskCenter(c) {
   if (c) prefs.desk[st.airport] = c; else delete prefs.desk[st.airport];
   savePrefs(); render();
 }
+/* MIT the watched center says it is giving, per field and center: [{ fix, nm }] */
+function givenFor(c) { return (((prefs.deskMit || {})[st.airport] || {})[c] || []).filter(g => g && g.fix && g.nm > 0); }
+function setGiven(c, list) {
+  prefs.deskMit = prefs.deskMit || {};
+  const f = prefs.deskMit[st.airport] = prefs.deskMit[st.airport] || {};
+  if (list.length) f[c] = list; else delete f[c];
+  savePrefs(); render();
+}
+$("givForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const c = deskCenter(), g = parseGivenMit($("givIn").value);
+  if (!c) return;
+  if (!g) { $("givMsg").textContent = "Type a fix and the miles, e.g. ZJAYX 20."; return; }
+  $("givMsg").textContent = ""; $("givIn").value = "";
+  setGiven(c, [...givenFor(c).filter(x => x.fix !== g.fix), g]);
+});
+$("givList").addEventListener("click", e => {
+  const b = e.target.closest("button[data-fix]");
+  if (b) setGiven(deskCenter(), givenFor(deskCenter()).filter(x => x.fix !== b.dataset.fix));
+});
 $("deskCtr").addEventListener("input", e => {
   const v = e.target.value.trim(), c = normCenter(v);
   if (c || !v) setDeskCenter(c);
@@ -1585,8 +1633,9 @@ function renderDesk(s) {
   const d = deskFor(s, center, home, hooks);
   if (!d) return empty(`No boundary for <b>${esc(center)}</b>. Try a US ARTCC id such as ZTL, ZDC or ZHU.`);
   $("deskEmpty").hidden = true; $("deskBody").hidden = false;
-  $("deskCtrH").textContent = center;
-  renderDeskKpis(s, d); renderDeskAsks(s, d); renderDeskMap(s, d, home); renderDeskChart(s, d); renderDeskList(s, d);
+  $("deskCtrH").textContent = center; $("deskGivH").textContent = center;
+  d.given = givenFor(center).map(g => checkGivenMit(d, g));
+  renderDeskKpis(s, d); renderDeskGiven(s, d); renderDeskAsks(s, d); renderDeskMap(s, d, home); renderDeskChart(s, d); renderDeskList(s, d);
 }
 
 function renderDeskKpis(s, d) {
@@ -1605,12 +1654,36 @@ function renderDeskKpis(s, d) {
     kpi(`Rate`, s.cap.capacity ? s.cap.capacity + "<small>/hr</small>" : "—", s.prog ? "program AAR" + (s.cap.capacity !== s.prog.aar ? " with weather" : "") : "page AAR");
 }
 
+
+function renderDeskGiven(s, d) {
+  const c = d.center, col = g => s.mon.colors[g] || "#6b7a89";
+  if (!d.given.length) { $("givList").innerHTML = `<div class="muted">Nothing entered for ${esc(c)}. Add the MIT it is providing to watch the spacing over that fix.</div>`; return; }
+  $("givList").innerHTML = d.given.map(g => {
+    const verdict = !g.flights.length ? `<span class="muted">No ${esc(c)} traffic to ${esc(s.airport)} over ${esc(g.fix)} in the next three hours.</span>`
+      : g.rec ? (g.enough ? `<span class="verdict">Enough: this desk wants ${g.rec.mit} MIT for ${esc(g.rec.gate)}</span>`
+        : `<span class="verdict">Not enough: ask ${esc(c)} for ${g.ask} MIT (${esc(g.rec.gate)}, ${fmtZ(g.rec.from)}–${fmtZ(g.rec.until)})</span>`)
+      : `<span class="verdict">Enough: ${esc(g.gates.join(", "))} ${g.gates.length === 1 ? "has" : "have"} room</span>`;
+    const cls = !g.flights.length ? "" : g.enough ? "ok" : "short";
+    const trail = g.flights.map(x => `<span class="${x.tight ? "tight" : ""} ${x.airborne ? "" : "gnd"}" title="${esc(x.callsign)} over ${esc(g.fix)} ${fmtZ(x.t)}${x.airborne ? "" : " (on the ground)"}">` +
+      `${x.gap != null ? `<i>${x.gap} nm ›</i> ` : ""}<span class="sw" style="background:${col(x.gate)}"></span>${esc(x.callsign)} <i>${fmtZ(x.t)}</i></span>`).join("");
+    return `<div class="giv ${cls}"><div class="hd"><span class="gt">${esc(g.fix)} ${g.nm} MIT</span>
+      <span class="muted">lets ${g.rate}/hr through · ${g.flights.length} flight${g.flights.length === 1 ? "" : "s"} over it${g.tight ? ` · <b style="color:var(--red)">${g.tight} inside the MIT</b>` : ""}</span>
+      ${verdict}<button type="button" class="x" data-fix="${esc(g.fix)}" title="Remove">REMOVE</button></div>
+      ${g.flights.length ? `<div class="trail">${trail}</div>` : ""}</div>`;
+  }).join("");
+}
+
 function renderDeskAsks(s, d) {
   const c = d.center, items = [];
   const add = (sev, t, w) => items.push({ sev, t, w });
   for (const m of d.mits) {
     const inForce = d.restrictions.find(r => new RegExp("\\b" + m.mit + "\\s*MIT", "i").test(r.restriction || ""));
-    add("action", deskMitText(m, c, fmtZ),
+    const giv = (d.given || []).find(g => g.rec && g.rec.gate === m.gate);
+    if (giv && giv.enough) {
+      add("info", `${c} gives ${giv.nm} MIT over ${giv.fix}: enough for ${m.gate}`, `This desk wants ${m.mit} MIT for ${m.gate}; ${giv.nm} covers it.${giv.tight ? ` ${giv.tight} pair${giv.tight === 1 ? " is" : "s are"} projected inside it over ${giv.fix}.` : ""}`);
+      continue;
+    }
+    add("action", (giv ? `${c} gives ${giv.nm} MIT over ${giv.fix}; ` : "") + deskMitText(m, c, fmtZ),
       `${m.n} of the ${m.gateN} arrivals landing over ${m.gate} ${fmtZ(m.peakStart)}–${fmtZ(m.peakEnd)} come through ${c}. At ${s.cap.capacity}/hr the gate's share is ${m.gateSlice}/hr, so ${c}'s part is ${m.slice}/hr` +
       `${m.gateMit ? `; the gate itself needs ${m.gateMit} MIT at the field` : ""}.` +
       (m.heavy ? ` That is more than in-trail spacing can absorb: hold ${c}'s departures for ${m.gate} on the ground (FCA ground delay) and keep the airborne ones in trail.` : "") +
@@ -1625,6 +1698,10 @@ function renderDeskAsks(s, d) {
     if (f.slot) add("watch", `${f.callsign}: ${slotMoveHow(f.slot)}`, `Slot adjustment for STAR balancing over ${f.gate}; ${f.where === "in" ? `in ${c} now` : `leaves ${c} ${fmtZ(f.crossT)}`}.`);
     if (f.reroute) add("watch", `${f.callsign}: reroute ${f.reroute.from} → ${f.reroute.to}`,
       f.reroute.kind === "cdr" ? `CDR ${f.reroute.code}: ${f.reroute.route}` : `STAR swap to ${f.reroute.star || f.reroute.to}${f.reroute.fix ? " via " + f.reroute.fix : ""}.`);
+  }
+  for (const g of d.given || []) {
+    if (g.tight) add("watch", `${g.tight} inside ${g.nm} MIT over ${g.fix}`,
+      g.flights.filter(x => x.tight).map(x => `${x.callsign} ${x.gap} nm behind`).join(", ") + ` (projected at ${g.fix} from each flight's ETA).`);
   }
   for (const r of d.restrictions) add("info", `In force: ${r.restriction || ""}`, `${r.providing || "?"} → ${r.requesting || "?"} (Airport TMU restriction).`);
   if (!d.mits.length && !d.merges.some(m => m.mine && m.mine.mit)) {
@@ -1711,7 +1788,8 @@ function renderDeskList(s, d) {
     : `<span class="where up">ENTERS ${f.entryT ? fmtZ(f.entryT) : ""}</span>`;
   let h = `<table><tr><th>Flight</th><th>Type</th><th>From</th><th>Where</th><th class="num">Leaves ${esc(c)}</th><th>Near</th><th>To</th><th class="num">nm to border</th><th>Gate</th><th class="num">Over gate</th><th class="num">Lands</th><th>Advice</th></tr>`;
   for (const f of d.flights) {
-    const adv = [f.slot ? slotMoveHow(f.slot) : "", f.reroute ? `reroute to ${f.reroute.to}${f.reroute.kind === "cdr" ? " (CDR " + f.reroute.code + ")" : ""}` : ""].filter(Boolean).join("; ");
+    const tight = (d.given || []).map(g => { const x = g.flights.find(y => y.callsign === f.callsign && y.tight); return x ? `inside ${g.nm} MIT over ${g.fix} (${x.gap} nm)` : ""; }).filter(Boolean);
+    const adv = [...tight, f.slot ? slotMoveHow(f.slot) : "", f.reroute ? `reroute to ${f.reroute.to}${f.reroute.kind === "cdr" ? " (CDR " + f.reroute.code + ")" : ""}` : ""].filter(Boolean).join("; ");
     h += `<tr><td><b>${esc(f.callsign)}</b></td><td>${esc(f.type || "")}</td><td>${esc(f.dep || "")}</td><td>${where(f)}</td>
       <td class="num">${f.crossLL ? `<b>${fmtZ(f.crossT)}</b>` : '<span class="muted">lands inside</span>'}</td>
       <td>${esc(f.crossFix || "")}${f.crossVia && f.crossVia !== f.crossFix ? ` <span class="muted">${esc(f.crossVia)}</span>` : ""}</td><td>${esc(f.next || "")}</td>

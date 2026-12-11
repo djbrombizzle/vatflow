@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import {
-  normCenter, tierOf, tiersAround, remainingPath, centerSpan, buildWatchDesk, deskMitText,
+  normCenter, tierOf, tiersAround, remainingPath, centerSpan, buildWatchDesk, deskMitText, parseGivenMit, checkGivenMit,
 } from "../shared/watch-desk.js";
 import { rollingGateDemand } from "../shared/mit-monitor.js";
 import { fmtZ } from "../shared/vatsmart.js";
@@ -143,6 +143,44 @@ t("no MIT when the gate has room", () => {
   });
   assert.equal(d.flights.length, 9);
   assert.equal(d.mits.length, 0);
+});
+
+t("parse the MIT a center is giving", () => {
+  assert.deepEqual(parseGivenMit("ZJAYX 20MIT"), { fix: "ZJAYX", nm: 20 });
+  assert.deepEqual(parseGivenMit("zjayx 20 mit"), { fix: "ZJAYX", nm: 20 });
+  assert.deepEqual(parseGivenMit("20 MIT BORDR"), { fix: "BORDR", nm: 20 });
+  assert.deepEqual(parseGivenMit("GRNCH/35"), { fix: "GRNCH", nm: 35 });
+  assert.equal(parseGivenMit("ZJAYX"), null);
+  assert.equal(parseGivenMit("ZJAYX 0"), null);
+  assert.equal(parseGivenMit("ZJAYX 20 30"), null);
+});
+
+t("a given MIT is checked over its fix against the desk's MIT", () => {
+  const now = Date.UTC(2026, 11, 11, 22, 0);
+  const { sit, pilots } = situation(now);
+  const d = buildWatchDesk({
+    sit, center: "ZTL", home: "ZJX", neighbors: NEIGHBORS, now,
+    routeOf: cs => pilots.get(cs), anchorsFor: p => p.a, gateIndex: (a, g) => a.findIndex(x => x.name === g),
+    inCenter: la => inZtl(la), artccFor: la => artccFor(la),
+  });
+  const c = checkGivenMit(d, { fix: "BORDR", nm: 20 });
+  assert.equal(c.flights.length, 9, "every ZTL flight still has BORDR ahead");
+  for (let i = 1; i < c.flights.length; i++) assert.ok(c.flights[i].t >= c.flights[i - 1].t);
+  assert.equal(c.flights[0].gap, null);
+  assert.equal(c.tight, c.flights.filter((x, i) => x.gap != null && x.gap < 19.5 && x.airborne && c.flights[i - 1].airborne).length);
+  const c40 = checkGivenMit(d, { fix: "BORDR", nm: 40 });         // the KATL departures are 28 nm apart
+  assert.ok(c40.flights.some((x, i) => i && !x.tight && x.gap < 39.5 && !x.airborne), "ground pairs aren't flagged");
+  assert.ok(c40.flights.every((x, i) => !x.tight || (x.airborne && c40.flights[i - 1].airborne)));
+  assert.equal(c.rate, 18);
+  assert.equal(c.rec.gate, "GRNCH");
+  assert.equal(c.enough, false, "20 MIT is less than the 65 the desk wants");
+  assert.equal(c.ask, 65);
+  assert.equal(checkGivenMit(d, { fix: "BORDR", nm: 70 }).enough, true);
+  const none = checkGivenMit(d, { fix: "NOPE", nm: 20 });
+  assert.equal(none.flights.length, 0);
+  assert.equal(none.rec, null);
+  /* a gate name counts the flights on that gate */
+  assert.equal(checkGivenMit(d, { fix: "GRNCH", nm: 20 }).flights.length, 9);
 });
 
 console.log(`\n${passed} passed`);
