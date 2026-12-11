@@ -194,6 +194,7 @@
   .maplegend .ln { display: inline-block; width: 22px; vertical-align: middle; margin-right: 6px; border-top: 2px solid; }
   .leaflet-tooltip.blk { background: transparent; border: none; box-shadow: none; color: var(--text); font-family: var(--mono); font-size: 10.5px; line-height: 1.25; padding: 0 0 0 4px; text-shadow: 0 0 3px #000, 0 0 2px #000; }
   .leaflet-tooltip.blk:before { display: none; }
+  #bigMap.farzoom .fixlbl { display: none; }
   .leaflet-tooltip.gfix { background: transparent; border: none; box-shadow: none; font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 0 4px; text-shadow: 0 0 3px #000; }
   .leaflet-tooltip.gfix:before { display: none; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #0e1319; color: var(--text); border: 1px solid #2a3644; }
@@ -657,8 +658,8 @@ import { createCdrStore } from "./shared/vusalink-clearance.js";
 import { loadNavData, isNavReady } from "./shared/route-engine.js";
 import { fetchWinds, getWindInfo, bindWindAirportLookup } from "./shared/winds-aloft.js";
 import { gateEtaFor, gateFixFor } from "./shared/gate-eta.js";
-import { buildRouteAnchors, buildRoutePathLLs } from "./shared/route-engine.js";
-import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady, pointInArtcc, getArtccBounds, getArtccRings } from "./shared/artcc-scope.js";
+import { buildRouteAnchors, buildRouteAnchorsForAircraft, buildRoutePathLLs } from "./shared/route-engine.js";
+import { fetchArtccBoundaries, artccForPoint, isArtccScopeReady, pointInArtcc, getArtccBounds, getArtccRings, knownArtccs } from "./shared/artcc-scope.js";
 import { buildWatchDesk, deskMitText, normCenter, tiersAround, DESK_BIN_MIN, parseGivenMit, checkGivenMit } from "./shared/watch-desk.js";
 import { artccLocator } from "./shared/atc-now.js";
 import { finalsLayout, classifyFinals, busiestFlow, pushFinalsHistory, toXY, FINAL_NM, JOIN_HALF_NM, JOIN_EXTRA_NM, BUSY_AT, SATURATED_AT, MIN_TRAIL_NM } from "./shared/finals-monitor.js";
@@ -2119,6 +2120,7 @@ const LAYERS = [
   ["proposed", "Proposed reroutes", true], ["filed", "Filed routes (flagged)", false], ["labels", "Data blocks (flagged)", true],
   ["allLabels", "Data blocks (all)", false], ["ground", "Ground traffic", true], ["onlyFlagged", "Only flagged aircraft", false],
   ["gates", "Gates", true], ["runways", "Runways", true], ["merges", "Merge points", true], ["rings", "Range rings", true],
+  ["artcc", "ARTCC borders", true],
 ];
 const lay = k => { const v = (prefs.mapLayers || {})[k]; return v == null ? LAYERS.find(x => x[0] === k)[2] : !!v; };
 $("layers").innerHTML = LAYERS.map(([k, label]) => `<label><input type="checkbox" data-layer="${k}"${lay(k) ? " checked" : ""}> ${label}</label>`).join("");
@@ -2219,7 +2221,45 @@ function blockText(f, iss) {
     (tags.length ? `<br><span style="color:${SEV_COL[iss[0].sev]}">${esc([...new Set(tags)].join(" "))}</span>` : "");
 }
 
-let bigMap = null, bigLayers = null, bigFitted = false;
+let bigMap = null, bigLayers = null, bigFitted = false, bigArtcc = null, bigArtccN = 0;
+/* ARTCC borders (high stratum, the enroute split): built once, shown or hidden with the layer box */
+function drawArtccLayer() {
+  const ids = knownArtccs();
+  if (!bigArtcc) bigArtcc = L.layerGroup();
+  if (ids.length !== bigArtccN) {
+    bigArtcc.clearLayers(); bigArtccN = ids.length;
+    for (const id of ids) {
+      const rings = getArtccRings(id) || [];
+      for (const r of rings) L.polygon(r, { color: "#6f8fb0", weight: 1.5, opacity: 0.75, dashArray: "6 4", fill: false, interactive: false }).addTo(bigArtcc);
+      const b = getArtccBounds(id), big = rings.reduce((a, r) => r.length > a.length ? r : a, []);
+      if (!b || !big.length) continue;
+      /* label at the ring's average point, nudged inside when that falls outside */
+      let c = big.reduce((a, q) => [a[0] + q[0] / big.length, a[1] + q[1] / big.length], [0, 0]);
+      if (!pointInArtcc(id, c[0], c[1])) c = big[Math.floor(big.length / 3)];
+      L.marker(c, { interactive: false, icon: L.divIcon({ className: "", iconSize: [40, 14], iconAnchor: [20, 7],
+        html: `<span style="font:700 11px var(--mono);color:#7f9ab5;letter-spacing:1px;text-shadow:0 0 3px #000">${esc(id.replace(/-N$/, ""))}</span>` }) }).addTo(bigArtcc);
+    }
+  }
+  if (lay("artcc")) { if (!bigMap.hasLayer(bigArtcc)) bigArtcc.addTo(bigMap); bigArtcc.eachLayer(l => l.bringToBack && l.bringToBack()); }
+  else if (bigMap.hasLayer(bigArtcc)) bigMap.removeLayer(bigArtcc);
+}
+/* the selected flight's route fixes ahead of it, named */
+function routeFixes(f) {
+  const p = pilotOf(f.callsign);
+  if (!p || !isNavReady()) return [];
+  const air = f.status === "AIRBORNE";
+  return cached(["X", f.callsign, p.dep, p.route, air ? posKey(f) : ""].join("|"), () => {
+    const { anchors } = buildRouteAnchorsForAircraft({ ...p, phase: air ? "air" : "gnd" }, { includeNow: air });
+    const out = [];
+    for (const a of anchors) {
+      if (!a.ll || a.kind === "now" || !a.name) continue;
+      const prev = out[out.length - 1];
+      if (prev && prev.name === a.name) continue;
+      out.push({ name: a.name, ll: a.ll, apt: a.kind === "apt" });
+    }
+    return out;
+  });
+}
 function renderBigMap(s) {
   if (!window.L) return;
   if (!bigMap) {
@@ -2227,10 +2267,14 @@ function renderBigMap(s) {
     if (window.addVatflowBasemap) window.addVatflowBasemap(bigMap);
     bigLayers = L.layerGroup().addTo(bigMap);
     bigMap.on("click", () => { if (st.sel) { st.sel = ""; render(); } });
+    /* route fix names crowd each other when zoomed out: show them from zoom 7 in */
+    const zcls = () => bigMap.getContainer().classList.toggle("farzoom", bigMap.getZoom() < 7);
+    bigMap.on("zoomend", zcls); zcls();
     sizeMapView();
   }
   if (!bigFitted) { bigMap.setView(st.aptLL, 7); bigFitted = true; setTimeout(sizeMapView, 0); }
   bigLayers.clearLayers();
+  drawArtccLayer();
   const ll = st.aptLL, colors = s.mon.colors, cfg = cfgFor(), shut = new Set(cfg.closed);
   const iss = st.issues = flightIssues(s);
   for (const k in iss) iss[k].sort((a, b) => SEV_N[a.sev] - SEV_N[b.sev]);
@@ -2320,7 +2364,15 @@ function renderBigMap(s) {
     if (!i) continue;
     drawRoutes(f, lay("filed"), lay("proposed"), false);
   }
-  if (sel) drawRoutes(sel, true, true, true);
+  if (sel) {
+    drawRoutes(sel, true, true, true);
+    const fc = sel.gate === NO_GATE ? "#8a97a3" : colors[sel.gate] || "#8a97a3";
+    for (const x of routeFixes(sel)) {
+      if (x.apt) continue;
+      L.marker(x.ll, { interactive: false, zIndexOffset: 800, icon: L.divIcon({ className: "", iconSize: [80, 14], iconAnchor: [5, 7],
+        html: `<svg width="10" height="10" viewBox="0 0 10 10" style="vertical-align:-1px"><path d="M5 1L9 9H1Z" fill="#0e1319" stroke="${fc}" stroke-width="1.5"/></svg><span class="fixlbl" style="font:700 10px var(--mono);color:#dfe6ee;text-shadow:0 0 3px #000,0 0 2px #000;white-space:nowrap;margin-left:3px">${esc(x.name)}</span>` }) }).addTo(bigLayers);
+    }
+  }
 
   /* traffic */
   const holdSet = new Map(((s.actual && s.actual.holding) || []).map(h => [h.cs, h]));
@@ -2377,6 +2429,7 @@ function renderAcInfo(s) {
     <div>${f.status === "AIRBORNE" ? `FL${String(Math.round(f.alt / 100)).padStart(3, "0")} · ${Math.round(f.gs)} kt · ${f.dist != null ? Math.round(f.dist) + " nm out" : ""}` : esc(f.status.toLowerCase())}
       · gate <b>${esc(f.gate)}</b>${f.gateEta ? ` over ${esc(f.gateFix || f.gate)} ${fmtZ(f.gateEta)}` : ""} · lands <b>${f.eta ? fmtZ(f.eta) : "—"}</b></div>
     ${p && p.route ? `<div class="rte">FILED ${esc(p.route)}</div>` : ""}
+    ${(() => { const fx = routeFixes(f).filter(x => !x.apt).map(x => x.name); return fx.length ? `<div class="rte">${f.status === "AIRBORNE" ? "FIXES AHEAD" : "FIXES"} ${esc(fx.join(" "))}</div>` : ""; })()}
     ${prop.map(x => `<div class="rte new">PROPOSED ${x.move.kind === "cdr" ? `CDR ${esc(x.move.code)}${x.move.coordReq ? " (coord req)" : ""}: ${esc(x.move.route)}` : `DCT ${esc(x.move.fix)} ${esc(x.move.star)}`} → ${esc(x.move.to)}${x.move.extraNm ? ` · +${x.move.extraNm} nm` : ""}${x.path.length < 2 ? " (route not drawn: nav data still loading or a fix isn't in navdata)" : ""}</div>`).join("")}
     ${list.length ? `<ul>${list.map(x => `<li><span style="color:${SEV_COL[x.sev]}">${esc(SHORT[x.kind])}</span> ${esc(x.text)}</li>`).join("")}</ul>` : `<div class="muted" style="margin-top:4px">Nothing to fix on this one.</div>`}`;
 }
