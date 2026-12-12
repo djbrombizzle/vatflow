@@ -91,6 +91,36 @@ function nearestCandidate(cands, refLL) {
   return best;
 }
 
+/**
+ * Approximate magnetic variation over the lower 48, degrees, east positive
+ * (2025 epoch, within about 3 degrees). Only used to turn a filed radial into
+ * a true bearing, where 3 degrees is 1 nm per 20 nm of distance.
+ */
+function approxMagVar(lat, lon) {
+  const d = -91 - lon;
+  return d >= 0 ? 0.45 * d : 0.62 * d * Math.max(0.6, lat / 38);
+}
+
+function destPoint(lat, lon, brgDeg, distNm) {
+  const R = 3440.065, toRad = x => x * Math.PI / 180, toDeg = x => x * 180 / Math.PI;
+  const d = distNm / R, b = toRad(brgDeg), la1 = toRad(lat);
+  const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
+  const lo2 = toRad(lon) + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2));
+  return [+toDeg(la2).toFixed(5), +toDeg(lo2).toFixed(5)];
+}
+
+/** Fix-radial-distance (MERDN109034: 34 nm out on the MERDN 109 radial). */
+function resolveFrd(id, ctx) {
+  const m = /^([A-Z]{2,5})(\d{3})(\d{3})$/.exec(id);
+  if (!m) return null;
+  const rad = +m[2], dist = +m[3];
+  if (rad > 360) return null;
+  const base = resolveToken(m[1], ctx);
+  if (!base || base.kind === "star" || base.kind === "sid") return null;
+  const ll = dist ? destPoint(base.ll[0], base.ll[1], rad + approxMagVar(base.ll[0], base.ll[1]), dist) : base.ll.slice();
+  return { name: id, ll, kind: "fix" };
+}
+
 export function resolveToken(name, ctx = {}) {
   const id = cleanToken(name);
   if (!id || id.length < 2) return null;
@@ -99,6 +129,9 @@ export function resolveToken(name, ctx = {}) {
   const arr = (ctx.arr || "").toUpperCase();
 
   if (id === dep || id === arr) return null;
+
+  const frd = resolveFrd(id, ctx);
+  if (frd) return frd;
 
   if (hasAirportFn(id) && id !== dep && id !== arr) {
     const apt = getAirportFn(id);
@@ -429,6 +462,9 @@ function inboundTailStart(tokens, destination, dep, arr) {
   let ref = destination, start = tokens.length, first = null;
   for (let i = tokens.length - 1; i >= 0; i--) {
     const tok = cleanToken(tokens[i]);
+    // The destination (or departure) filed as a route token is not a point on
+    // the way: skip it, or a route ending "... GRNCH5 KMCO" loses its whole tail.
+    if (tok === dep || tok === arr) { if (start === i + 1) start = i; continue; }
     if (isAirwayToken(tok)) {
       const w = airways[tok] && airways[tok].w;
       if (!w || !w.length) break;
