@@ -36,6 +36,8 @@ const AIRPORTS = {
   KPHL: [39.8719, -75.2411],
   KDCA: [38.8521, -77.0377],
   KBWI: [39.1754, -76.6683],
+  PHNL: [21.3187, -157.9225],
+  KMCO: [28.4294, -81.309],
 };
 
 bindAirports(
@@ -182,6 +184,19 @@ assert(!basNames.includes("CON") && !basNames.includes("HURTS"), "no US look-ali
 assert(basNames.join(" ").includes("RIFLE SARDI") && basNames.includes("BRIGS") && basNames.slice(-1)[0] === "KPHL", "US tail kept");
 assert(bas.unresolved.length === 0 && bas.oceanicSkipped.includes("NICSO"), "foreign part is skipped, not unresolved");
 console.log("inbound EDDF→KPHL:", basNames.join(" → "));
+
+// Inbound from Hawaii on an amended route (DCM9910 PHNL→KMCO): the destination filed as the last
+// token must not drop the US tail, and a fix-radial-distance is a point on the route.
+const dcm = buildRouteAnchors({ dep: "PHNL", arr: "KMCO", route: "MERDN109034 ZJAYX GRNCH5 KMCO" });
+const dcmNames = dcm.anchors.map(a => a.name);
+assert(dcmNames.join(" ").startsWith("PHNL MERDN109034 ZJAYX ISSZZ") && dcmNames.includes("GRNCH") && dcmNames.slice(-1)[0] === "KMCO",
+  "PHNL→KMCO keeps the FRD and the GRNCH5 ZJAYX transition: " + dcmNames.join(" "));
+assert(dcm.unresolved.length === 0 && dcm.oceanicSkipped.length === 0, "nothing skipped on the PHNL→KMCO route");
+const frd = resolveToken("MERDN109034"), merdn = resolveToken("MERDN");
+assert(frd && frd.ll[1] > merdn.ll[1] + 0.5 && frd.ll[0] < merdn.ll[0] && frd.ll[0] > merdn.ll[0] - 0.4,
+  "MERDN109034 is about 34 nm east-southeast of MERDN: " + JSON.stringify(frd));
+assert(resolveToken("MERDN400034") === null, "a radial over 360 is not an FRD");
+console.log("inbound PHNL→KMCO:", dcmNames.join(" → "));
 
 // Runway-dependent procedures follow the runway in use when the caller knows it.
 const doctr = r => buildRouteAnchors({ dep: "KDCA", arr: "KBOS", route: "DOCTR5 AGARD J209 SBY" }, { depRunways: r }).anchors.map(a => a.name);
