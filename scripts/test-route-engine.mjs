@@ -37,6 +37,7 @@ const AIRPORTS = {
   KDCA: [38.8521, -77.0377],
   KBWI: [39.1754, -76.6683],
   PHNL: [21.3187, -157.9225],
+  KPDX: [45.5887, -122.5975],
   KMCO: [28.4294, -81.309],
 };
 
@@ -197,6 +198,14 @@ assert(frd && frd.ll[1] > merdn.ll[1] + 0.5 && frd.ll[0] < merdn.ll[0] && frd.ll
   "MERDN109034 is about 34 nm east-southeast of MERDN: " + JSON.stringify(frd));
 assert(resolveToken("MERDN400034") === null, "a radial over 360 is not an FRD");
 console.log("inbound PHNL→KMCO:", dcmNames.join(" → "));
+
+// A first leg over 900 nm (UPS744 KPDX→KMCO, direct to an FRD in Arkansas) is on the way to the
+// destination, so it and the points after it are kept.
+const ups = buildRouteAnchors({ dep: "KPDX", arr: "KMCO", route: "HRO182015 UJM THRSR ZJAYX GRNCH5 KMCO" });
+const upsNames = ups.anchors.map(a => a.name);
+assert(upsNames.join(" ").startsWith("KPDX HRO182015 UJM THRSR ZJAYX ISSZZ") && ups.unresolved.length === 0,
+  "KPDX→KMCO keeps the long first leg and THRSR: " + upsNames.join(" ") + " / " + ups.unresolved.join(" "));
+console.log("long first leg KPDX→KMCO:", upsNames.join(" → "));
 
 // Runway-dependent procedures follow the runway in use when the caller knows it.
 const doctr = r => buildRouteAnchors({ dep: "KDCA", arr: "KBOS", route: "DOCTR5 AGARD J209 SBY" }, { depRunways: r }).anchors.map(a => a.name);
