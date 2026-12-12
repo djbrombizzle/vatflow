@@ -599,7 +599,13 @@ export function buildRouteAnchors(p, opts = {}) {
       for (let j = i + 1; j < tokens.length; j++) oceanicSkipped.push(cleanToken(tokens[j]));
       break;
     }
-    if (refLL && haversineNm(refLL[0], refLL[1], resolved.ll[0], resolved.ll[1]) > 900) {
+    // A point over 900 nm from the last one is usually a look-alike name somewhere else. A long
+    // first leg is real, though (KPDX direct HRO182015 on a transcon): keep the point when it
+    // lies on the way to the destination.
+    const legNm = refLL ? haversineNm(refLL[0], refLL[1], resolved.ll[0], resolved.ll[1]) : 0;
+    const onTheWay = destination && refLL && legNm + haversineNm(resolved.ll[0], resolved.ll[1], destination[0], destination[1])
+      <= 1.15 * haversineNm(refLL[0], refLL[1], destination[0], destination[1]) + 100;
+    if (legNm > 900 && !onTheWay) {
       if (intl) {
         intlTruncated = true;
         oceanicSkipped.push(tok);
