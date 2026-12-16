@@ -17,17 +17,13 @@ export const PAY_GROUPS = [
   G("b757", "757 / 767 / A300", "757, 767-200/300, A300, A310", 405, "Narrowbody", 20000, "B752 B753 B762 B763 A306 A310"),
   G("a320", "A320 family", "A318, A319, A320, A321 and neo", 390, "Narrowbody", 12500, "A318 A319 A19N A320 A20N A321 A21N"),
   G("b737", "737 family", "737-300 to -900 and MAX", 390, "Narrowbody", 12500, "B733 B734 B735 B736 B737 B738 B739 B37M B38M B39M B3XM"),
-  G("md80", "MD-80 / C919", "MD-82/83/88/90, C919", 375, "Narrowbody", 12000, "MD82 MD83 MD88 MD90 C919"),
   G("a220", "A220", "A220-100/300", 370, "Narrowbody", 11000, "BCS1 BCS3"),
-  G("b717", "717 / Fokker 100", "717-200, Fokker 100", 345, "Narrowbody", 10000, "B712 F100"),
+  G("b717", "717 / MD-80 / C919", "717-200, MD-82/83/88/90, Fokker 100, C919", 360, "Narrowbody", 10000, "B712 MD82 MD83 MD88 MD90 F100 C919"),
   G("ejet", "E-Jet E190/E195", "E190, E195 and E2", 290, "Narrowbody", 9000, "E190 E195 E290 E295"),
-  G("rjl", "Large regional jet", "CRJ-700/900/1000, E170, E175, Superjet, ARJ21", 250, "Regional", 7500, "CRJ7 CRJ9 CRJX E170 E75L E75S SU95 AJ27"),
-  G("rjs", "Small regional jet", "CRJ-100/200, ERJ-135/145, BAe 146, Avro RJ, Fokker 70", 200, "Regional", 6000, "CRJ1 CRJ2 E135 E145 B461 B462 B463 RJ85 RJ1H F70 J328"),
-  G("tpl", "Large turboprop", "ATR 72, Dash 8-400, Saab 2000, Fokker 50", 165, "Regional", 5000, "AT72 AT73 AT75 AT76 DH8D SB20 F50"),
-  G("tps", "Small turboprop", "ATR 42, Dash 8-100/200/300, Saab 340, Brasilia, Beech 1900", 140, "Regional", 4000, "AT43 AT45 AT46 DH8A DH8B DH8C SF34 E120 B190 JS41"),
+  G("rj", "Regional jet", "CRJ, ERJ-135/145, E170, E175, BAe 146, Avro RJ, Fokker 70, Superjet, ARJ21", 225, "Regional", 7500, "CRJ1 CRJ2 CRJ7 CRJ9 CRJX E135 E145 E170 E75L E75S B461 B462 B463 RJ85 RJ1H F70 J328 SU95 AJ27"),
+  G("tp", "Turboprop", "ATR 42/72, Dash 8, Saab 340/2000, Fokker 50, Brasilia, Beech 1900", 150, "Regional", 5000, "AT43 AT45 AT46 AT72 AT73 AT75 AT76 DH8A DH8B DH8C DH8D SF34 SB20 F50 E120 B190 JS41"),
   G("comm", "Commuter", "Caravan, Twin Otter, PC-12, King Air, Tecnam P2012", 100, "Regional", 3000, "C208 DHC6 PC12 BE20 P212"),
-  G("bizl", "Large business jet", "Global, Gulfstream, Falcon 900/7X, Legacy, Challenger 600", 260, "Regional", 12000, "GLEX GL5T GL7T GLF4 GLF5 GLF6 GA5C GA7C F900 FA7X E35L CL60"),
-  G("bizs", "Light / midsize business jet", "Citation, Phenom, Praetor, Learjet, Challenger 300/350, PC-24", 190, "Regional", 7500, "C56X C680 C68A C700 C750 C25B E55P E545 E550 LJ45 LJ60 CL30 CL35 GALX G280 F2TH PC24 H25B"),
+  G("biz", "Business jet", "Global, Gulfstream, Falcon, Citation, Challenger, Learjet, Phenom, Praetor, PC-24", 225, "Regional", 10000, "GLEX GL5T GL7T GLF4 GLF5 GLF6 GA5C GA7C F900 FA7X E35L CL60 C56X C680 C68A C700 C750 C25B E55P E545 E550 LJ45 LJ60 CL30 CL35 GALX G280 F2TH PC24 H25B"),
 ];
 
 export const HUB_PRICE = 450;      // an extra hub at an owned airline
