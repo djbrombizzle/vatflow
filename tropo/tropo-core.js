@@ -172,12 +172,42 @@ export function expandLegs(code, routes, airports) {
   return out;
 }
 
-/** Rank from total hours (name of the highest rank reached and the next one). */
-export function rankFor(hours, ranks) {
-  let cur = ranks[0], next = null;
-  for (const r of ranks) {
-    if (hours >= r.hours) cur = r;
-    else { next = r; break; }
+/* ---------- pay and seat ---------- */
+
+export const PAY_YEARS = 20;
+// A pilot moves up one pay year for every 100 flight hours, on every airline and aircraft at once.
+export const HOURS_PER_PAY_YEAR = 100;
+// Accepted flights in a tier's aircraft to move to the Captain pay scale there. Tiers are independent.
+export const CAPTAIN_FLIGHTS = { Regional: 125, Narrowbody: 100, Widebody: 25 };
+
+/** Pay year (1-20) from total flight hours. */
+export function payYear(hours) {
+  return Math.min(PAY_YEARS, Math.floor(Math.max(0, hours) / HOURS_PER_PAY_YEAR) + 1);
+}
+
+/**
+ * Hourly rate, rounded to the nearest $5, for an aircraft group, from its year-20 Captain rate.
+ * Captain: 90% in year 1, rising evenly to 100% in year 20. First Officer: tops out at
+ * 68% of Captain; half of that in year 1, 70% in year 2, then rising evenly.
+ */
+export function payRate(top, seat, year) {
+  const y = Math.min(PAY_YEARS, Math.max(1, Math.round(year)));
+  const r5 = v => Math.round(v / 5) * 5;
+  if (seat === "Captain") return r5(top * (0.9 + (0.1 * (y - 1)) / (PAY_YEARS - 1)));
+  const fo = top * 0.68;
+  return r5(y === 1 ? fo * 0.5 : fo * (0.7 + (0.3 * (y - 2)) / (PAY_YEARS - 2)));
+}
+
+/**
+ * Seat per tier from the logbook: { Regional: { flights, need, captain }, ... }.
+ * tierOf(type) names the tier an aircraft type counts toward.
+ */
+export function captainProgress(flights, tierOf) {
+  const out = Object.fromEntries(Object.entries(CAPTAIN_FLIGHTS).map(([tier, need]) => [tier, { flights: 0, need, captain: false }]));
+  for (const f of flights) {
+    const t = out[tierOf(f.type)];
+    if (t && f.status === "Accepted") t.flights++;
   }
-  return { rank: cur, next, progress: next ? Math.min(1, (hours - cur.hours) / (next.hours - cur.hours)) : 1 };
+  for (const t of Object.values(out)) t.captain = t.flights >= t.need;
+  return out;
 }

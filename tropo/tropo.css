@@ -92,6 +92,10 @@ h1 + .card, h1 + .grid, h1 + .stats, h1 + .split { margin-top: 20px; }
 .tbl td.code, .code { font-family: var(--mono); font-size: 13px; }
 .tbl tr.next td { background: #1b1711; }
 .tbl-scroll { overflow-x: auto; }
+.tbl.pay th, .tbl.pay td { padding: 7px 8px; font-size: 12px; }
+.tbl.pay td.r { font-family: var(--mono); }
+.tbl.pay .now { background: #1b1711; }
+.tbl.pay td.me { color: var(--dawn); font-weight: 700; }
 .empty { padding: 26px 16px; text-align: center; color: var(--muted); }
 .pager { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .pager .sp { margin-left: auto; }
