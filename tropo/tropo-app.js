@@ -33,7 +33,7 @@ async function loadWorld() {
   AIRCRAFT = Object.fromEntries(Object.entries(aircraft).map(([type, [name, cat, kt, range]]) => [type, { type, name, cat, kt, range }]));
   AIRLINES = airlines.airlines.map(a => {
     const groups = [...new Set(a.types.map(t => GROUP_OF[t]).filter(Boolean))], ids = groups.map(g => g.id);
-    const category = airlineCategory(a, AIRCRAFT), value = airlinePrice(a.pairs, groups.map(g => g.rating));
+    const category = airlineCategory(a, AIRCRAFT), value = airlinePrice(a.pairs, ["Widebody", "Narrowbody", "Regional"].find(t => groups.some(g => g.tier === t)), groups.length);
     // starter: a new pilot may take it as the free first airline, with one of starterGroups as the free rating
     return { ...a, category, value, hubValue: hubPrice(value), starter: starterAirline(category, ids), starterGroups: starterRatings(ids) };
   });

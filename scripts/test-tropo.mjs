@@ -61,9 +61,10 @@ const seats = captainProgress(log, tierOf);
 assert(seats.Widebody.captain && !seats.Narrowbody.captain && seats.Narrowbody.flights === 99 && seats.Regional.flights === 0, "each tier upgrades on its own, on accepted flights only");
 assert(CAPTAIN_FLIGHTS.Regional === 125 && CAPTAIN_FLIGHTS.Narrowbody === 100 && CAPTAIN_FLIGHTS.Widebody === 25, "flights to Captain per tier");
 
-assert(airlinePrice(4, [2000]) === 1500 && airlinePrice(1681, [12000]) === 19500 && airlinePrice(2209, [12000, 12000, 16000, 25000]) === 35000, "airline price: routes plus a quarter of its fleet's rating prices");
-assert(airlinePrice(900, [3000]) < airlinePrice(900, [3000, 25000]) && airlinePrice(100, [12000]) < airlinePrice(900, [12000]) && airlinePrice(0, []) === 500, "fewer routes or smaller types is cheaper");
-assert(hubPrice(36000) === 1800 && hubPrice(7000) === 350 && hubPrice(500) === 50, "a hub is 5% of its airline");
+assert(airlinePrice(4, "Regional", 1) === 1500 && airlinePrice(1510, "Regional", 1) === 6000 && airlinePrice(7495, "Narrowbody", 1) === 17000 && airlinePrice(1382, "Widebody", 6) === 36500, "airline price: a band by biggest aircraft, then routes and fleet");
+assert(airlinePrice(99999, "Regional", 9) <= airlinePrice(0, "Narrowbody", 1) && airlinePrice(99999, "Narrowbody", 9) <= airlinePrice(0, "Widebody", 1), "no number of routes lifts an airline above one with bigger aircraft");
+assert(airlinePrice(100, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 1) && airlinePrice(900, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 3), "fewer routes or fewer types is cheaper");
+assert(hubPrice(36500) === 1850 && hubPrice(7000) === 350 && hubPrice(500) === 50, "a hub is 5% of its airline");
 assert(starterAirline("Regional", ["rj"]) && starterAirline("Minor", ["a320", "tp"]) && starterAirline("Minor", ["b737"]), "a new pilot starts at a regional or a small A320 / 737 airline");
 assert(!starterAirline("Major", ["b737"]) && !starterAirline("Minor", ["a320", "wide"]) && !starterAirline("Minor", ["a220"]) && !starterAirline("Cargo", ["b737"]), "not at a major, a cargo airline, or one with bigger aircraft");
 assert(starterRatings(["a320", "wide", "b757", "rj"]).join() === "a320,rj", "the free first rating stops at the 737 / A320");

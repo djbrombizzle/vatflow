@@ -138,13 +138,18 @@ export function paginate(rows, page, per) {
   return { page: p, pages, total: rows.length, from: rows.length ? (p - 1) * per + 1 : 0, to: Math.min(rows.length, p * per), rows: rows.slice((p - 1) * per, p * per) };
 }
 
+// Airline price bands by the biggest aircraft tier in the fleet: [cheapest, dearest]. The bands
+// do not overlap, so an airline without widebodies never costs more than one with them.
+export const AIRLINE_BANDS = { Regional: [1500, 10000], Narrowbody: [10000, 20000], Widebody: [20000, 40000] };
 /**
- * Price of an airline: it grows with its routes and with the aircraft it flies, so a small
- * airline with one small type is cheap. ratingPrices: the rating price of each aircraft group in its fleet.
+ * Price of an airline. Its band comes from the biggest tier it flies; inside the band it
+ * moves up with its routes (70%, full at 2,500 routes) and with how many aircraft groups it
+ * flies (30%, full at 5), so a small airline with one type sits at the bottom.
  */
-export function airlinePrice(pairs, ratingPrices) {
-  const fleet = ratingPrices.reduce((s, p) => s + p, 0);
-  return Math.max(500, Math.round((400 * Math.sqrt(pairs) + 0.25 * fleet) / 500) * 500);
+export function airlinePrice(pairs, topTier, groupCount) {
+  const [lo, hi] = AIRLINE_BANDS[topTier] || AIRLINE_BANDS.Regional;
+  const t = 0.7 * Math.min(1, Math.sqrt(pairs / 2500)) + 0.3 * Math.min(1, Math.max(0, groupCount - 1) / 4);
+  return Math.round((lo + (hi - lo) * t) / 500) * 500;
 }
 
 /** An extra hub costs 5% of its airline's price. */
