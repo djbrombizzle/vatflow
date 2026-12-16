@@ -1,9 +1,15 @@
-// Tropo virtual airline logic (tropo/tropo-core.js) and its demo data.
+// Tropo virtual airline logic (tropo/tropo-core.js) and the built data in tropo/data/.
+import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, buildSchedules, rankFor,
+  pilotStats, filterFlights, paginate, rankFor, airlineValue, airlineCategory, expandLegs,
 } from "../tropo/tropo-core.js";
-import { AIRPORTS, AIRCRAFT, AIRLINES, PAY_SCALES, RANKS, SEED_FLIGHTS, SEED_OWNED } from "../tropo/tropo-data.js";
+import { PAY_SCALES, RANKS, SEED_FLIGHTS, SEED_OWNED, LIVE_SAMPLE } from "../tropo/tropo-data.js";
+
+const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
+const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
+const AIRCRAFT = Object.fromEntries(Object.entries(load("aircraft")).map(([type, [name, cat, kt, range]]) => [type, { type, name, cat, kt, range }]));
+const AIRLINES = load("airlines").airlines;
 
 let passed = 0;
 function assert(c, m) { if (!c) throw new Error("FAIL: " + m); passed++; }
@@ -43,18 +49,35 @@ assert(paginate([], 1, 10).from === 0, "empty list");
 assert(rankFor(0, RANKS).rank.name === "Cadet" && rankFor(100, RANKS).rank.name === "First Officer", "ranks by hours");
 assert(rankFor(62.5, RANKS).progress === 0.5 && rankFor(9999, RANKS).next === null, "progress to the next rank");
 
-// Demo data hangs together.
-const cats = new Set(PAY_SCALES.map(x => x.cat));
-assert(Object.values(AIRCRAFT).every(a => cats.has(a.cat)), "every aircraft has a pay scale");
-assert(AIRLINES.every(a => a.hubs.length && a.hubs.every(h => AIRPORTS[h]) && a.types.every(t => AIRCRAFT[t])), "airline hubs and types exist");
-assert(SEED_FLIGHTS.every(([, dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "seed logbook uses known airports and types");
-assert(Object.entries(SEED_OWNED).every(([c, o]) => { const a = AIRLINES.find(x => x.code === c); return a && o.hubs.every(h => a.hubs.includes(h)) && o.types.every(t => a.types.includes(t)); }), "seed assets belong to their airlines");
+assert(airlineValue(0) === 400 && airlineValue(900) === 3700, "airline price grows with the square root of its routes");
+const AC = { CRJ9: { cat: "Regional jet" }, A320: { cat: "Narrowbody" } };
+assert(airlineCategory({ cargo: true, types: ["A320"], pairs: 9000 }, AC) === "Cargo", "cargo airline");
+assert(airlineCategory({ types: ["CRJ9"], pairs: 9000 }, AC) === "Regional", "nothing bigger than a regional jet");
+assert(airlineCategory({ types: ["CRJ9", "A320"], pairs: 400 }, AC) === "Major" && airlineCategory({ types: ["A320"], pairs: 40 }, AC) === "Minor", "major from 400 routes");
+assert(airlineCategory({ types: ["AT76"], fleetGuess: true, pairs: 40 }, { AT76: { cat: "Turboprop" } }) === "Minor", "a stand-in fleet says nothing about the airline");
+const legs = expandLegs("SKW", { KSLC: { KDEN: "4720 5218", ZZZZ: "1" }, QQQQ: { KDEN: "2" } }, { KSLC: AIRPORTS.KSLC, KDEN: AIRPORTS.KDEN });
+assert(legs.length === 2 && legs[0].flight === "SKW4720" && legs[0].airline === "SKW" && legs[1].dep === "KSLC" && legs[1].arr === "KDEN", "one row per flight number, under the operating airline; unknown airports dropped");
+assert(Math.abs(legs[0].distNm - 340) < 8, "leg distance");
 
-const sched = buildSchedules(AIRLINES, AIRPORTS, AIRCRAFT);
-assert(sched.length > 200, "schedules are generated");
-assert(JSON.stringify(sched) === JSON.stringify(buildSchedules(AIRLINES, AIRPORTS, AIRCRAFT)), "schedules are the same on every load");
-assert(sched.every(x => x.dep !== x.arr && x.distNm <= AIRCRAFT[x.type].range && /^\d{4}Z$/.test(x.depZ)), "each leg fits its aircraft's range");
-assert(AIRLINES.every(a => sched.some(x => x.airline === a.code)), "every airline has flights");
-assert(new Set(sched.map(x => x.id + x.dep)).size === sched.length, "flight number + departure is unique");
+// Built data (tropo/data/) hangs together.
+const cats = new Set(PAY_SCALES.map(x => x.cat));
+assert(Object.values(AIRCRAFT).every(a => cats.has(a.cat) && a.kt > 100 && a.range > 300), "every aircraft has a pay scale, a speed and a range");
+assert(AIRLINES.length > 500, "worldwide airlines");
+assert(new Set(AIRLINES.map(a => a.region)).size >= 7, "airlines on every continent");
+assert(AIRLINES.every(a => a.hubs.length && a.hubs.length <= 8 && a.hubs.every(h => AIRPORTS[h]) && a.types.length && a.types.every(t => AIRCRAFT[t]) && a.legs >= 20 && a.pairs > 0 && a.pairs <= a.legs), "airline hubs and types exist");
+const al = c => AIRLINES.find(a => a.code === c);
+assert(al("SKW").name === "SkyWest Airlines" && al("DAL").hubs[0] === "KATL" && al("BAW").hubs[0] === "EGLL" && al("QFA") && al("UAE"), "operators are listed as themselves");
+const routes = c => JSON.parse(fs.readFileSync(new URL(`../tropo/data/routes/${c}.json`, import.meta.url), "utf8"));
+for (const a of [al("SKW"), al("DAL"), al("BAW"), al("UPS")]) {
+  const l = expandLegs(a.code, routes(a.code), AIRPORTS);
+  assert(l.length === a.legs, `${a.code}: the index's flight count matches its routes file`);
+  const reach = Math.max(...a.types.map(t => AIRCRAFT[t].range));
+  assert(l.every(x => x.dep !== x.arr && x.distNm <= reach), `${a.code}: every flight is within reach of its fleet`);
+}
+assert(routes("DAL").KATL.KMIA.split(" ").includes("1588"), "DAL1588 KATL-KMIA");
+assert(!routes("DAL").KATL.KMIA.split(" ").some(n => /^9\d\d\d$/.test(n)), "positioning flight numbers are left out");
+assert(SEED_FLIGHTS.every(([, dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "seed logbook uses known airports and types");
+assert(LIVE_SAMPLE.every(([, , dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "live map sample uses known airports and types");
+assert(Object.entries(SEED_OWNED).every(([c, o]) => al(c) && o.hubs.every(h => al(c).hubs.includes(h)) && o.types.every(t => al(c).types.includes(t))), "seed assets belong to their airlines");
 
 console.log(`tropo: ${passed} assertions passed`);
