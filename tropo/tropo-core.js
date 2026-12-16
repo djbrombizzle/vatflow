@@ -138,9 +138,33 @@ export function paginate(rows, page, per) {
   return { page: p, pages, total: rows.length, from: rows.length ? (p - 1) * per + 1 : 0, to: Math.min(rows.length, p * per), rows: rows.slice((p - 1) * per, p * per) };
 }
 
-/** Price of an airline in career mode, from how many routes (airport pairs, each direction) it flies. */
-export function airlineValue(pairs) {
-  return Math.round((400 + 110 * Math.sqrt(pairs)) / 10) * 10;
+/**
+ * Price of an airline: it grows with its routes and with the aircraft it flies, so a small
+ * airline with one small type is cheap. ratingPrices: the rating price of each aircraft group in its fleet.
+ */
+export function airlinePrice(pairs, ratingPrices) {
+  const fleet = ratingPrices.reduce((s, p) => s + p, 0);
+  return Math.max(500, Math.round((400 * Math.sqrt(pairs) + 0.25 * fleet) / 500) * 500);
+}
+
+/** An extra hub costs 5% of its airline's price. */
+export function hubPrice(airlineValue) {
+  return Math.max(50, Math.round((airlineValue * 0.05) / 50) * 50);
+}
+
+// A new pilot's free rating: nothing above the 737 / A320.
+const STARTER_BIG = new Set(["b757", "wide", "vlw"]);
+/** Aircraft groups (PAY_GROUPS ids) of a fleet that a new pilot may take as the free first rating. */
+export function starterRatings(groupIds) {
+  return groupIds.filter(id => !STARTER_BIG.has(id));
+}
+/**
+ * May a new pilot take this airline as the free first one? Regional airlines, and Minor
+ * airlines (under 400 routes) that fly the A320 or 737 family and nothing bigger.
+ */
+export function starterAirline(category, groupIds) {
+  if (category === "Regional") return true;
+  return category === "Minor" && groupIds.some(id => id === "a320" || id === "b737") && !groupIds.some(id => STARTER_BIG.has(id));
 }
 
 /** Career Upgrades category: Cargo, Regional (nothing bigger than a regional jet), Major (400+ routes) or Minor. */
