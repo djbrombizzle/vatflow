@@ -138,43 +138,35 @@ export function paginate(rows, page, per) {
   return { page: p, pages, total: rows.length, from: rows.length ? (p - 1) * per + 1 : 0, to: Math.min(rows.length, p * per), rows: rows.slice((p - 1) * per, p * per) };
 }
 
+/** Price of an airline in career mode, from how many routes (airport pairs, each direction) it flies. */
+export function airlineValue(pairs) {
+  return Math.round((400 + 110 * Math.sqrt(pairs)) / 10) * 10;
+}
+
+/** Career Upgrades category: Cargo, Regional (nothing bigger than a regional jet), Major (400+ routes) or Minor. */
+export function airlineCategory(al, aircraft) {
+  if (al.cargo) return "Cargo";
+  const small = new Set(["Regional jet", "Turboprop", "Light"]);
+  if (!al.fleetGuess && al.types.every(t => small.has(aircraft[t]?.cat))) return "Regional";
+  return al.pairs >= 400 ? "Major" : "Minor";
+}
+
 /**
- * Demo schedules: each airline flies from every hub to a handful of airports,
- * out and back, on a type that suits the distance (long-range types only on legs of 700 nm or more). Deterministic for a seed.
+ * An airline's flights from its routes file ({ dep: { arr: "numbers" } }, built by
+ * scripts/build-tropo-data.mjs) as rows: { id, flight, airline, dep, arr, distNm }.
+ * Flights are under the airline that operates them. No times, no aircraft: the
+ * pilot picks the aircraft when bidding.
  */
-export function buildSchedules(airlines, airports, aircraft, seed = 7) {
-  const rand = rng(seed);
+export function expandLegs(code, routes, airports) {
   const out = [];
-  for (const al of airlines) {
-    let num = 100 + Math.floor(rand() * 900);
-    const dests = [...new Set([...al.hubs, ...Object.keys(airports)])];
-    for (const hub of al.hubs) {
-      if (!airports[hub]) continue;
-      const fitsFor = d => {
-        const nm = distNm(airports[hub], airports[d]);
-        return al.types.filter(t => aircraft[t] && nm <= aircraft[t].range && nm >= (aircraft[t].range > 4000 ? 700 : 50));
-      };
-      const pool = dests.filter(d => d !== hub && airports[d] && fitsFor(d).length);
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      for (const d of pool.slice(0, 5)) {
-        const nm = distNm(airports[hub], airports[d]);
-        const fits = fitsFor(d);
-        const type = fits[Math.floor(rand() * fits.length)];
-        const minutes = blockMinutes(nm, aircraft[type].kt);
-        const depMin = Math.floor(rand() * 96) * 15;
-        for (const [dep, arr, off] of [[hub, d, 0], [d, hub, minutes + 50]]) {
-          const t = (depMin + off) % 1440;
-          out.push({
-            id: `${al.code}${num}`, flight: `${al.code}${num}`, airline: al.code, dep, arr, type,
-            distNm: Math.round(nm), minutes,
-            depZ: `${String(Math.floor(t / 60)).padStart(2, "0")}${String(t % 60).padStart(2, "0")}Z`,
-          });
-          num++;
-        }
-      }
+  for (const [dep, dests] of Object.entries(routes || {})) {
+    const a = airports[dep];
+    if (!a) continue;
+    for (const [arr, nums] of Object.entries(dests)) {
+      const b = airports[arr];
+      if (!b) continue;
+      const nm = Math.round(distNm(a, b));
+      for (const n of nums.split(" ")) out.push({ id: `${code}${n}`, flight: `${code}${n}`, airline: code, dep, arr, distNm: nm });
     }
   }
   return out;
