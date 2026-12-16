@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tropo Virtual Airline</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="tropo.css">
+</head>
+<body>
+<header class="top">
+  <button class="icon-btn" id="navToggle" aria-label="Menu">&#9776;</button>
+  <a class="brand" href="#/dashboard">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <path d="M3 24h26" stroke="#3ecfb2" stroke-width="2" stroke-linecap="round" opacity=".45"/>
+      <path d="M3 19h26" stroke="#3ecfb2" stroke-width="2" stroke-linecap="round" opacity=".75"/>
+      <path d="M4 14c7 0 10-8 24-8" stroke="#ffa24a" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+      <circle cx="28" cy="6" r="2.4" fill="#ffa24a"/>
+    </svg>
+    <span>Tropo</span>
+  </a>
+  <span class="demo-chip" title="This is the site template. Data is sample data kept in this browser.">TEMPLATE &middot; SAMPLE DATA</span>
+  <div class="top-right">
+    <span class="chip" id="chipPilot"></span>
+    <a class="chip" id="chipApt" href="#/airfare" title="Current airport"></a>
+    <a class="chip money" id="chipBal" href="#/transactions" title="Balance"></a>
+    <button class="btn ghost sm" id="authBtn" type="button"></button>
+  </div>
+</header>
+<nav class="side" id="side"></nav>
+<main id="main"></main>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+<script src="../shared/vatflow-basemap.js"></script>
+<script type="module" src="tropo-app.js"></script>
+</body>
+</html>
