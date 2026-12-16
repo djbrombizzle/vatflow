@@ -122,11 +122,16 @@ h1 + .card, h1 + .grid, h1 + .stats, h1 + .split { margin-top: 20px; }
 .acts { display: inline-flex; gap: 6px; }
 label.f { display: block; font-size: 12px; font-weight: 600; margin: 12px 0 5px; }
 label.f:first-child { margin-top: 0; }
-input[type=text], input[type=search], select {
+input[type=text], input[type=search], input[type=email], input[type=password], select {
   width: 100%; background: #0f1416; border: 1px solid var(--line-2); border-radius: 6px; color: var(--text); padding: 7px 9px; font: inherit;
 }
 input::placeholder { color: var(--dim); }
 input:focus, select:focus { outline: 1px solid var(--dawn); border-color: var(--dawn); }
+.card.narrow { max-width: 420px; }
+.hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.form-msg { margin: 12px 0 0; font-size: 13px; color: #ffb4b4; }
+.form-msg:empty { display: none; }
+.form-msg.ok { color: var(--green); }
 .checks label { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
 
 /* Maps */
