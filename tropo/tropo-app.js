@@ -13,6 +13,7 @@ import {
   AIRPORTS, AIRCRAFT, AIRLINES, PAY_SCALES, HUB_PRICE, RATING_PRICE, RANKS, PILOTS, CHALLENGES, ACHIEVEMENTS,
   SEED_FLIGHTS, SEED_OWNED,
 } from "./tropo-data.js";
+import * as Auth from "./tropo-auth.js";
 
 const LS = "tropo.state.v1";
 const DAY = 86400000;
@@ -60,8 +61,6 @@ const owns = code => !!st.owned[code];
 const hasHub = (code, icao) => !!st.owned[code]?.hubs.includes(icao);
 const rated = (code, type) => !!st.owned[code]?.types.includes(type);
 
-let session = null;   // VATSIM sign-in (shared with the rest of vatflow.io)
-let Auth = null;
 
 /* ---------- small HTML helpers ---------- */
 
@@ -447,11 +446,53 @@ view.tracker = () => page("Tropo Tracker", "The desktop app that records your fl
     </div></div>
     <div class="card"><header>How a flight will work</header><div class="body"><ol class="steps">
       <li><b>Bid</b> on a flight here (Schedules or Dispatcher).</li>
-      <li><b>Start the tracker</b> and sign in with VATSIM. It shows your bids and checks you are parked at the departure airport.</li>
+      <li><b>Start the tracker</b> and sign in with your Tropo account. It shows your bids and checks you are parked at the departure airport.</li>
       <li><b>Fly.</b> It records position, phase of flight, fuel, block and air time, and the landing rate at touchdown.</li>
       <li><b>Park and shut down.</b> The flight is filed to your logbook, you are paid, and you now sit at the arrival airport.</li>
     </ol></div></div>
   </div>`);
+
+/* ---------- account (Tropo's own sign-in, not VATSIM) ---------- */
+
+const field = (label, name, type, extra = "") => `<label class="f" for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" required ${extra}>`;
+const formMsg = key => (ui.msg?.[key] ? `<p class="form-msg ${ui.msg[key].ok ? "ok" : ""}" role="alert">${esc(ui.msg[key].text)}</p>` : "");
+
+view.signin = () => {
+  if (Auth.getPilot()) return view.account();
+  const isNew = ui.authMode === "new";
+  const tab = (m, label) => `<button type="button" class="btn sm ${isNew === (m === "new") ? "pri" : ""}" data-act="auth-mode" data-m="${m}">${label}</button>`;
+  return page(isNew ? "Create your Tropo account" : "Sign in to Tropo", "Tropo has its own accounts. It does not use your VATSIM login.", `
+    <div class="card narrow"><header><span class="acts">${tab("in", "Sign in")}${tab("new", "Create account")}</span></header>
+      <form class="body" data-form="${isNew ? "register" : "login"}">
+        ${isNew ? field("Pilot name", "name", "text", 'minlength="2" maxlength="40" autocomplete="nickname" placeholder="Shown on the leaderboard"') : ""}
+        ${field("Email", "email", "email", 'maxlength="254" autocomplete="email"')}
+        ${field("Password", "password", "password", isNew ? 'minlength="8" maxlength="200" autocomplete="new-password"' : 'autocomplete="current-password"')}
+        ${isNew ? '<p class="hint">At least 8 characters. There is no password reset by email yet, so keep it somewhere safe.</p>' : ""}
+        ${formMsg("auth")}
+        <button class="btn pri" type="submit" style="margin-top:16px">${isNew ? "Create account" : "Sign in"}</button>
+      </form></div>`);
+};
+
+view.account = () => {
+  const p = Auth.getPilot();
+  if (!p) return view.signin();
+  return page("Account", `Signed in as <b>${esc(p.email)}</b>`, `
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><header>Pilot name</header><form class="body" data-form="rename">
+        ${field("Name", "name", "text", `minlength="2" maxlength="40" value="${esc(p.name)}"`)}${formMsg("rename")}
+        <button class="btn pri" type="submit" style="margin-top:16px">Save name</button></form></div>
+      <div class="card"><header>Change password</header><form class="body" data-form="password">
+        ${field("Current password", "current", "password", 'autocomplete="current-password"')}
+        ${field("New password", "next", "password", 'minlength="8" maxlength="200" autocomplete="new-password"')}${formMsg("password")}
+        <p class="hint">Changing it signs you out on every other device.</p>
+        <button class="btn pri" type="submit" style="margin-top:8px">Change password</button></form></div>
+      <div class="card"><header>Sign out</header><div class="body"><button class="btn" data-act="signout">Sign out of this browser</button></div></div>
+      <div class="card"><header>Delete account</header><form class="body" data-form="delete">
+        <p class="hint" style="margin-top:0">Removes your Tropo account from the server. This can't be undone.</p>
+        ${field("Password", "password", "password", 'autocomplete="current-password"')}${formMsg("delete")}
+        <button class="btn danger" type="submit" style="margin-top:16px">Delete my account</button></form></div>
+    </div>`);
+};
 
 /* ---------- shell ---------- */
 
@@ -471,7 +512,7 @@ const NAV = [
     ["airfare", "Purchase Airfare", "ticket"], ["assets", "Career Assets", "box"], ["pay", "Pay Scales", "coin"]]],
   ["Resources", [["tracker", "Tropo Tracker", "down"]]],
 ];
-const pilotName = () => session?.name || "Demo Pilot";
+const pilotName = () => Auth.getPilot()?.name || "Demo Pilot";
 
 function renderShell(cur) {
   const on = cur === "airline" ? "upgrades" : cur;
@@ -482,7 +523,7 @@ function renderShell(cur) {
   $("#chipPilot").textContent = pilotName();
   $("#chipApt").textContent = st.location;
   $("#chipBal").textContent = fmtMoney(st.balance);
-  $("#authBtn").textContent = session ? "Sign out" : "Sign in with VATSIM";
+  $("#authBtn").textContent = Auth.getPilot() ? "Account" : "Sign in";
 }
 
 function render() {
@@ -550,6 +591,8 @@ const act = {
     st.owned[d.code].types.push(d.id);
     charge(-RATING_PRICE, `Type rating ${d.id} (${AL[d.code].name})`);
   },
+  "auth-mode"(d) { ui.authMode = d.m; ui.msg = {}; },
+  signout() { Auth.logout().then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },
   page(d) { ui[d.key].page += Number(d.d); },
   lb(d) { ui.lb = d.k; },
   reset(d) { ui[d.key] = { log: { status: [] }, sched: { mine: true, page: 1 }, up: { cats: [], page: 1 } }[d.key]; },
@@ -582,19 +625,32 @@ document.addEventListener("change", e => {
   render();
 });
 $("#navToggle").addEventListener("click", () => $("#side").classList.toggle("open"));
-$("#authBtn").addEventListener("click", () => {
-  if (!Auth) return toast("Sign-in is not available right now.");
-  if (session) Auth.logout();
-  else Auth.login();
-});
-window.addEventListener("hashchange", render);
-render();
+$("#authBtn").addEventListener("click", () => { location.hash = Auth.getPilot() ? "#/account" : "#/signin"; });
 
-// VATSIM sign-in is the same session as the rest of vatflow.io. The template works signed out.
-import("../shared/vatflow-auth.js").then(async m => {
-  Auth = m;
-  const sync = () => { session = m.getSession(); renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"); };
-  window.addEventListener("vatflow-auth-changed", sync);
-  await m.initVatflowAuth();
-  sync();
-}).catch(() => { /* hub unreachable: stay in demo mode */ });
+const submit = {
+  login: f => Auth.login(f.email, f.password),
+  register: f => Auth.register(f.email, f.password, f.name),
+  rename: f => Auth.rename(f.name),
+  password: f => Auth.changePassword(f.current, f.next),
+  delete: f => (confirm("Delete your Tropo account for good?") ? Auth.deleteAccount(f.password) : null),
+};
+const DONE = { rename: "Name saved.", password: "Password changed." };
+document.addEventListener("submit", async e => {
+  const form = e.target.closest("[data-form]");
+  if (!form) return;
+  e.preventDefault();
+  const kind = form.dataset.form, key = kind === "login" || kind === "register" ? "auth" : kind;
+  const btn = form.querySelector("[type=submit]");
+  btn.disabled = true;
+  const r = await submit[kind](Object.fromEntries(new FormData(form)));
+  if (!r) { btn.disabled = false; return; }
+  ui.msg = { [key]: { ok: r.ok, text: r.ok ? DONE[kind] || "" : r.error || "Something went wrong. Try again." } };
+  if (r.ok && key === "auth") { toast(`Welcome, ${Auth.getPilot().name}`); location.hash = "#/dashboard"; }
+  else if (r.ok && kind === "delete") { toast("Account deleted"); location.hash = "#/dashboard"; }
+  else render();
+});
+window.addEventListener("hashchange", () => { ui.msg = {}; render(); });
+window.addEventListener("tropo-auth-changed", () => renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"));
+render();
+// Restore the sign-in; the template still works signed out, on sample data.
+Auth.restore().then(p => { if (p) render(); });
