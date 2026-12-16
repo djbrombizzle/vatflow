@@ -1,0 +1,600 @@
+/**
+ * Tropo virtual airline: site template (views, routing, demo state).
+ *
+ * Everything a pilot does here (bids, purchases, flights) is kept in this
+ * browser (localStorage "tropo.state.v1") until the hub stores it. "Simulate
+ * flight" stands in for the Tropo Tracker filing a PIREP.
+ */
+import {
+  distNm, bearing, arcPoint, arcPoints, rng, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
+  pilotStats, filterFlights, paginate, buildSchedules, rankFor,
+} from "./tropo-core.js";
+import {
+  AIRPORTS, AIRCRAFT, AIRLINES, PAY_SCALES, HUB_PRICE, RATING_PRICE, RANKS, PILOTS, CHALLENGES, ACHIEVEMENTS,
+  SEED_FLIGHTS, SEED_OWNED,
+} from "./tropo-data.js";
+
+const LS = "tropo.state.v1";
+const DAY = 86400000;
+const AL = Object.fromEntries(AIRLINES.map(a => [a.code, a]));
+const RATE = Object.fromEntries(PAY_SCALES.map(p => [p.cat, p.rate]));
+const SCHEDULES = buildSchedules(AIRLINES, AIRPORTS, AIRCRAFT);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = (sel, el = document) => el.querySelector(sel);
+
+/* ---------- state ---------- */
+
+function payFor(type, minutes) { return flightPay(minutes, RATE[AIRCRAFT[type]?.cat] || 50); }
+
+function seedState() {
+  const now = Date.now();
+  const flights = SEED_FLIGHTS.map(([flight, dep, arr, type, days, landingRate], i) => {
+    const nm = distNm(AIRPORTS[dep], AIRPORTS[arr]);
+    const minutes = blockMinutes(nm, AIRCRAFT[type].kt);
+    return { id: `s${i}`, flight, airline: flight.slice(0, 3), dep, arr, type, distNm: Math.round(nm), minutes, landingRate, ts: now - days * DAY - i * 3600000, status: "Accepted", pay: payFor(type, minutes) };
+  });
+  return {
+    v: 1, balance: 2500, location: "KMIA", owned: structuredClone(SEED_OWNED), bids: [], flights,
+    tx: [
+      { ts: now - 5 * DAY, desc: "Flight pay DAL1588 KATL-KMIA", amt: flights[0].pay },
+      { ts: now - 8 * DAY, desc: "Flight pay DAL1921 KATL-KCHS", amt: flights[1].pay },
+      { ts: now - 22 * DAY, desc: "Type rating A321 (American Airlines)", amt: -RATING_PRICE },
+      { ts: now - 24 * DAY, desc: "Hub KMIA (American Airlines)", amt: -HUB_PRICE },
+    ],
+  };
+}
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS));
+    if (s && s.v === 1 && AIRPORTS[s.location]) return s;
+  } catch { /* fall through to a fresh demo */ }
+  return seedState();
+}
+let st = loadState();
+function save() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch { /* private mode: state lasts for the visit */ } }
+function charge(amt, desc) {
+  st.balance = Math.round((st.balance + amt) * 100) / 100;
+  st.tx.unshift({ ts: Date.now(), desc, amt });
+}
+const owns = code => !!st.owned[code];
+const hasHub = (code, icao) => !!st.owned[code]?.hubs.includes(icao);
+const rated = (code, type) => !!st.owned[code]?.types.includes(type);
+
+let session = null;   // VATSIM sign-in (shared with the rest of vatflow.io)
+let Auth = null;
+
+/* ---------- small HTML helpers ---------- */
+
+const hue = code => [...code].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const alBadge = (code, withName = false) =>
+  `<span class="al" style="--h:${hue(code)}"><i>${esc(code)}</i>${withName ? `<span>${esc(AL[code]?.name || code)}</span>` : ""}</span>`;
+const flightCell = f => `<span class="al" style="--h:${hue(f.airline)}"><i>${esc(f.airline)}</i><span class="code">${esc(f.flight)}</span></span>`;
+const acName = t => esc(AIRCRAFT[t]?.name || t);
+const aptTitle = icao => esc(AIRPORTS[icao]?.name || icao);
+const apt = icao => `<span class="code" title="${aptTitle(icao)}">${esc(icao)}</span>`;
+
+/** cols: [{ h, cls, cell(row) }] */
+function table(cols, rows, { empty = "Nothing here yet.", rowCls } = {}) {
+  if (!rows.length) return `<div class="empty">${empty}</div>`;
+  return `<div class="tbl-scroll"><table class="tbl"><thead><tr>${cols.map(c => `<th class="${c.cls || ""}">${c.h}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => `<tr class="${rowCls ? rowCls(r) : ""}">${cols.map(c => `<td class="${c.cls || ""}">${c.cell(r)}</td>`).join("")}</tr>`).join("") +
+    `</tbody></table></div>`;
+}
+function pager(p, key) {
+  return `<div class="pager">Showing ${p.from} to ${p.to} of ${p.total}<span class="sp"></span>` +
+    `<button class="btn sm" data-act="page" data-key="${key}" data-d="-1" ${p.page <= 1 ? "disabled" : ""}>Prev</button>` +
+    `<span class="mono">${p.page} / ${p.pages}</span>` +
+    `<button class="btn sm" data-act="page" data-key="${key}" data-d="1" ${p.page >= p.pages ? "disabled" : ""}>Next</button></div>`;
+}
+const options = (list, cur, all = "All") =>
+  `<option value="">${all}</option>` + list.map(([v, label]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`).join("");
+const page = (title, sub, body) => `<div class="wrap"><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}${body}</div>`;
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+/* ---------- maps ---------- */
+
+let map = null, mapTimer = null;
+function makeMap(id, center = [35, -60], zoom = 3) {
+  if (typeof L === "undefined" || !$(`#${id}`)) return null;
+  map = L.map(id, { worldCopyJump: true, minZoom: 2, zoomSnap: 0.5 }).setView(center, zoom);
+  if (window.addVatflowBasemap) window.addVatflowBasemap(map);
+  return map;
+}
+function dropMap() {
+  clearInterval(mapTimer);
+  mapTimer = null;
+  if (map) { map.remove(); map = null; }
+}
+function drawRoutes(m, flights) {
+  const seen = new Set(), pts = [];
+  for (const f of flights) {
+    const a = AIRPORTS[f.dep], b = AIRPORTS[f.arr];
+    if (!a || !b) continue;
+    const key = [f.dep, f.arr].sort().join();
+    if (!seen.has(key)) {
+      seen.add(key);
+      L.polyline(arcPoints(a, b), { color: "#3ecfb2", weight: 1.4, opacity: 0.75 }).addTo(m);
+    }
+    for (const p of [a, b]) {
+      if (seen.has(p.icao)) continue;
+      seen.add(p.icao);
+      pts.push([p.lat, p.lon]);
+      L.circleMarker([p.lat, p.lon], { radius: 4, color: "#ffa24a", weight: 1, fillColor: "#ffa24a", fillOpacity: 0.9 })
+        .bindTooltip(`${p.icao} ${p.name}`).addTo(m);
+    }
+  }
+  if (pts.length > 1) m.fitBounds(pts, { padding: [30, 30], maxZoom: 6 });
+}
+
+/** Sample traffic: other pilots part-way along a schedule, moving with the clock. */
+function liveTraffic(now = Date.now()) {
+  const rand = rng(12);
+  return PILOTS.slice(0, 5).map(p => {
+    const s = SCHEDULES[Math.floor(rand() * SCHEDULES.length)];
+    const a = AIRPORTS[s.dep], b = AIRPORTS[s.arr];
+    const cycle = (s.minutes + 20) * 60000;
+    const f = Math.min(1, ((now + rand() * cycle) % cycle) / (s.minutes * 60000));
+    const pos = arcPoint(a, b, f), ahead = arcPoint(a, b, Math.min(1, f + 0.01));
+    return { pilot: p, s, f, pos, hdg: f >= 1 ? bearing(a, b) : bearing(pos, ahead), phase: f >= 1 ? "Arrived" : f < 0.08 ? "Climb" : f > 0.9 ? "Descent" : "Cruise" };
+  });
+}
+
+/* ---------- views ---------- */
+
+const ui = { log: { status: [] }, sched: { mine: true, page: 1 }, up: { cats: [], page: 1 }, lb: "hours" };
+const view = {};
+
+view.dashboard = () => {
+  const s = pilotStats(st.flights);
+  const r = rankFor(s.hours, RANKS);
+  const recent = [...st.flights].sort((a, b) => b.ts - a.ts).slice(0, 5);
+  const bids = table([
+    { h: "Flight", cell: flightCell },
+    { h: "Leg", cell: b => `Leg ${st.bids.indexOf(b) + 1} of ${st.bids.length}` },
+    { h: "Dep", cell: b => apt(b.dep) + (b.dep === st.location ? ' <span class="tag warn" title="You are here">HERE</span>' : "") },
+    { h: "Arr", cell: b => apt(b.arr) },
+    { h: "Aircraft", cell: b => acName(b.type) },
+    { h: "", cls: "r", cell: b => `<span class="acts">
+        <button class="btn sm teal" data-act="fly" data-id="${b.uid}" ${b.dep === st.location ? "" : "disabled"} title="${b.dep === st.location ? "Stands in for the Tropo Tracker: completes this leg and files the flight" : `Get to ${b.dep} first (Purchase Airfare)`}">Simulate flight</button>
+        <button class="btn sm danger" data-act="unbid" data-id="${b.uid}">Remove</button></span>` },
+  ], st.bids, { empty: 'No bids. Pick flights in <a href="#/schedules" style="color:var(--dawn)">Schedules</a> or build one in <a href="#/dispatcher" style="color:var(--dawn)">Dispatcher</a>.', rowCls: b => (b.dep === st.location ? "next" : "") });
+  const flights = table([
+    { h: "Flight", cell: flightCell }, { h: "Dep", cell: f => apt(f.dep) }, { h: "Arr", cell: f => apt(f.arr) },
+    { h: "Aircraft", cell: f => acName(f.type) }, { h: "Date", cls: "r", cell: f => timeAgo(f.ts) },
+  ], recent);
+  const owned = Object.keys(st.owned).map(code => `
+    <div class="card"><div class="body">
+      <div class="row">${alBadge(code, true)}<span class="sp tag teal">${st.owned[code].types.length} ratings</span></div>
+      <div class="muted" style="margin-top:10px;font-size:12px">Jumpseat to an owned hub (free)</div>
+      <div class="hubs">${st.owned[code].hubs.map(h => h === st.location
+        ? `<span class="hub here" title="You are here">${h}</span>`
+        : `<button class="hub" data-act="jump" data-to="${h}" data-free="1" title="${aptTitle(h)}">${h}</button>`).join("")}</div>
+    </div></div>`).join("");
+  return page("Dashboard", `${esc(pilotName())} &middot; ${r.rank.name}${r.next ? ` &middot; ${Math.max(0, r.next.hours - s.hours).toFixed(1)} h to ${r.next.name}` : ""}`, `
+    <div class="stats">
+      <div class="stat hl"><b>${fmtMoney(st.balance)}</b><span>Balance</span></div>
+      <div class="stat"><b>${s.flights}</b><span>Flights</span></div>
+      <div class="stat"><b>${s.hours}</b><span>Hours</span></div>
+      <div class="stat"><b>${s.nm.toLocaleString("en-US")}</b><span>Nautical miles</span></div>
+      <div class="stat"><b>${s.avgLanding ?? "-"}</b><span>Avg landing rate</span></div>
+      <div class="stat"><b>${st.location}</b><span>Current airport</span></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">
+      <div class="card"><header>My Bids<span class="sp"></span>${st.bids.length ? '<button class="btn sm danger" data-act="unbid-all">Remove all</button>' : ""}</header>${bids}</div>
+      <div class="card"><header>Recent Flights<span class="sp"></span><a class="btn sm ghost" href="#/logbook">Logbook</a></header>${flights}</div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">${owned}</div>`);
+};
+
+view.logbook = () => {
+  const f = ui.log;
+  const rows = filterFlights([...st.flights].sort((a, b) => b.ts - a.ts), f);
+  const airlines = [...new Set(st.flights.map(x => x.airline))].sort().map(c => [c, AL[c]?.name || c]);
+  const types = [...new Set(st.flights.map(x => x.type))].sort().map(t => [t, AIRCRAFT[t]?.name || t]);
+  return page("Logbook", "Every flight the tracker has filed for you.", `
+    <div class="card"><div class="map" id="map"></div></div>
+    <div class="split" style="margin-top:16px">
+      <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="log">Reset</button></header><div class="body">
+        <label class="f">Airline</label><select data-f="log.airline">${options(airlines, f.airline)}</select>
+        <label class="f">Departure</label><input type="text" data-f="log.dep" value="${esc(f.dep || "")}" placeholder="DFW, JFK">
+        <label class="f">Arrival</label><input type="text" data-f="log.arr" value="${esc(f.arr || "")}" placeholder="DFW, JFK">
+        <label class="f">Aircraft</label><select data-f="log.type">${options(types, f.type)}</select>
+      </div></div>
+      <div class="card">${table([
+        { h: "Flight", cell: flightCell }, { h: "Dep", cell: x => apt(x.dep) }, { h: "Arr", cell: x => apt(x.arr) },
+        { h: "Aircraft", cell: x => acName(x.type) }, { h: "Flight time", cls: "r", cell: x => fmtDuration(x.minutes) },
+        { h: "Distance", cls: "r", cell: x => `${x.distNm} nm` }, { h: "Landing", cls: "r", cell: x => `${x.landingRate} fpm` },
+        { h: "Pay", cls: "r", cell: x => `<span class="pos mono">${fmtMoney(x.pay)}</span>` },
+        { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) }, { h: "Status", cls: "r", cell: x => `<span class="tag ok">${x.status}</span>` },
+      ], rows, { empty: "No flights match these filters." })}</div>
+    </div>`);
+};
+view.logbook.after = () => {
+  const m = makeMap("map");
+  if (m) drawRoutes(m, filterFlights(st.flights, ui.log));
+};
+
+function canBid(s) { return !owns(s.airline) ? "Need airline" : !rated(s.airline, s.type) ? "Need rating" : ""; }
+view.schedules = () => {
+  const f = ui.sched;
+  let rows = filterFlights(SCHEDULES, f);
+  if (f.mine) rows = rows.filter(s => !canBid(s));
+  if (f.here) rows = rows.filter(s => s.dep === st.location);
+  const p = paginate(rows, f.page, 12);
+  f.page = p.page;
+  const bidIds = new Set(st.bids.map(b => b.id + b.dep));
+  return page("Schedules", "Sample schedules generated from each airline's hubs. Bid on a flight, then fly it with the tracker.", `
+    <div class="split">
+      <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="sched">Reset</button></header><div class="body">
+        <label class="f">Airline</label><select data-f="sched.airline">${options(AIRLINES.map(a => [a.code, a.name]), f.airline)}</select>
+        <label class="f">Departure</label><input type="text" data-f="sched.dep" value="${esc(f.dep || "")}" placeholder="DFW, JFK">
+        <label class="f">Arrival</label><input type="text" data-f="sched.arr" value="${esc(f.arr || "")}" placeholder="DFW, JFK">
+        <label class="f">Aircraft</label><select data-f="sched.type">${options(Object.values(AIRCRAFT).map(a => [a.type, a.name]), f.type)}</select>
+        <div class="checks" style="margin-top:14px">
+          <label><input type="checkbox" data-f="sched.mine" ${f.mine ? "checked" : ""}> Only flights I can fly</label>
+          <label><input type="checkbox" data-f="sched.here" ${f.here ? "checked" : ""}> Departing ${st.location}</label>
+        </div>
+      </div></div>
+      <div class="card">${table([
+        { h: "Flight", cell: flightCell }, { h: "Dep", cell: s => apt(s.dep) }, { h: "Arr", cell: s => apt(s.arr) },
+        { h: "Departs", cell: s => `<span class="code">${s.depZ}</span>` }, { h: "Aircraft", cell: s => acName(s.type) },
+        { h: "Block", cls: "r", cell: s => fmtDuration(s.minutes) }, { h: "Distance", cls: "r", cell: s => `${s.distNm} nm` },
+        { h: "Pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(s.type, s.minutes))}</span>` },
+        { h: "", cls: "r", cell: s => {
+          const why = canBid(s);
+          if (why) return `<a class="tag" href="#/airline/${s.airline}" title="Open ${esc(AL[s.airline].name)} in Career Upgrades">${why}</a>`;
+          return bidIds.has(s.id + s.dep) ? '<span class="tag teal">Bid</span>' : `<button class="btn sm pri" data-act="bid" data-id="${s.id}" data-dep="${s.dep}">Bid</button>`;
+        } },
+      ], p.rows, { empty: "No schedules match these filters." })}${pager(p, "sched")}</div>
+    </div>`);
+};
+
+view.leaderboard = () => {
+  const s = pilotStats(st.flights);
+  const me = { id: "me", name: pilotName(), base: st.location, hours: s.hours, flights: s.flights, avgLanding: s.avgLanding ?? -999, me: true };
+  const key = ui.lb;
+  const rows = [...PILOTS, me].sort((a, b) => b[key] - a[key]);
+  const tab = (k, label) => `<button class="btn sm ${key === k ? "pri" : ""}" data-act="lb" data-k="${k}">${label}</button>`;
+  return page("Leaderboard", "", `<div class="card"><header>Pilots<span class="sp"></span><span class="acts">${tab("hours", "Hours")}${tab("flights", "Flights")}${tab("avgLanding", "Landing rate")}</span></header>${table([
+    { h: "#", cell: r => `<span class="mono">${rows.indexOf(r) + 1}</span>` },
+    { h: "Pilot", cell: r => esc(r.name) + (r.me ? ' <span class="tag warn">YOU</span>' : "") },
+    { h: "Rank", cell: r => rankFor(r.hours, RANKS).rank.name }, { h: "Base", cell: r => apt(r.base) },
+    { h: "Flights", cls: "r", cell: r => r.flights }, { h: "Hours", cls: "r", cell: r => r.hours.toFixed(1) },
+    { h: "Avg landing", cls: "r", cell: r => `${r.avgLanding} fpm` },
+  ], rows, { rowCls: r => (r.me ? "next" : "") })}</div>`);
+};
+
+view.community = () => page("Community", "Tropo pilots.", `<div class="grid g4">${PILOTS.map(p => `
+  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${rankFor(p.hours, RANKS).rank.name}</div></div></div>
+  <dl class="kv" style="margin:14px 0 0"><dt>Base</dt><dd>${p.base}</dd><dt>Hours</dt><dd>${p.hours.toFixed(1)}</dd><dt>Flights</dt><dd>${p.flights}</dd></dl></div></div>`).join("")}</div>`);
+
+view.map = () => page("Live Map", "", `<div class="card"><div class="map tall" id="map"></div></div>
+  <div class="card" style="margin-top:16px"><header>In flight</header><div id="liveList"></div></div>`);
+view.map.after = () => {
+  const m = makeMap("map", [38, -40], 3);
+  const layer = m ? L.layerGroup().addTo(m) : null;
+  const draw = () => {
+    const tf = liveTraffic();
+    if (layer) {
+      layer.clearLayers();
+      for (const t of tf) {
+        L.polyline(arcPoints(AIRPORTS[t.s.dep], AIRPORTS[t.s.arr]), { color: "#3ecfb2", weight: 1, opacity: 0.35, dashArray: "4 5" }).addTo(layer);
+        L.marker([t.pos.lat, t.pos.lon], {
+          icon: L.divIcon({ className: "plane", iconSize: [22, 22], html: `<svg viewBox="0 0 24 24" style="transform:rotate(${Math.round(t.hdg)}deg)"><path d="M12 2c.8 0 1.4 1.2 1.4 2.6V9l7.6 4.6v2l-7.6-2.4v4.6l2.3 1.7V21L12 20l-3.7 1v-1.5l2.3-1.7v-4.6L3 15.600v-2L10.600 9V4.600C10.600 3.200 11.200 2 12 2z"/></svg>` }),
+        }).bindTooltip(`${t.s.flight} ${t.s.dep}-${t.s.arr} · ${t.pilot.name}`).addTo(layer);
+      }
+    }
+    const el = $("#liveList");
+    if (el) el.innerHTML = table([
+      { h: "Flight", cell: t => flightCell(t.s) }, { h: "Pilot", cell: t => esc(t.pilot.name) }, { h: "Dep", cell: t => apt(t.s.dep) },
+      { h: "Arr", cell: t => apt(t.s.arr) }, { h: "Aircraft", cell: t => acName(t.s.type) }, { h: "Phase", cell: t => `<span class="tag teal">${t.phase}</span>` },
+      { h: "Progress", cls: "r", cell: t => `${Math.round(t.f * 100)}%` },
+    ], tf);
+  };
+  draw();
+  mapTimer = setInterval(draw, 5000);
+};
+
+function challengeProgress(c) {
+  const fl = [...st.flights].sort((a, b) => b.ts - a.ts);
+  if (c.apts) return new Set(fl.map(f => f.arr).filter(a => c.apts.includes(a))).size;
+  if (c.kind === "flights") return fl.length;
+  if (c.kind === "atlantic") return fl.filter(f => (AIRPORTS[f.dep].lon < -30) !== (AIRPORTS[f.arr].lon < -30) && Math.abs(AIRPORTS[f.dep].lon) < 130 && Math.abs(AIRPORTS[f.arr].lon) < 130).length;
+  if (c.kind === "soft") { let n = 0; for (const f of fl) { if (f.landingRate > -150) n++; else break; } return n; }
+  return 0;
+}
+view.challenges = () => page("Challenges", "Sample challenges. Rewards will be paid by the hub when the tracker files the qualifying flight.", `<div class="grid g2">${CHALLENGES.map(c => {
+  const n = Math.min(c.goal, challengeProgress(c));
+  return `<div class="card"><div class="body"><div class="row"><b>${esc(c.title)}</b><span class="sp price">${fmtMoney(c.reward)}</span></div>
+    <div class="muted" style="margin-top:4px">${esc(c.desc)}</div><div class="bar"><i style="width:${(n / c.goal) * 100}%"></i></div>
+    <div class="row" style="margin-top:8px;font-size:12px"><span class="mono">${n} / ${c.goal}</span><span class="sp tag ${n >= c.goal ? "ok" : ""}">${n >= c.goal ? "Complete" : "In progress"}</span></div></div></div>`;
+}).join("")}</div>`);
+
+view.achievements = () => {
+  const s = pilotStats(st.flights);
+  return page("Achievements", "", `<div class="grid g4">${ACHIEVEMENTS.map(a => {
+    const got = a.test(s, st);
+    return `<div class="card ${got ? "" : "off"}"><div class="body row"><div class="badge-ico">${got ? "&#9733;" : "&#9734;"}</div><div><b>${esc(a.title)}</b><div class="muted" style="font-size:12px">${esc(a.desc)}</div></div></div></div>`;
+  }).join("")}</div>`);
+};
+
+view.transactions = () => page("Transactions", `Balance <b class="price">${fmtMoney(st.balance)}</b>`, `<div class="card">${table([
+  { h: "When", cell: t => timeAgo(t.ts) }, { h: "Description", cell: t => esc(t.desc) },
+  { h: "Amount", cls: "r", cell: t => `<span class="mono ${t.amt < 0 ? "neg" : "pos"}">${t.amt < 0 ? "" : "+"}${fmtMoney(t.amt)}</span>` },
+], st.tx)}</div>`);
+
+const CATS = ["Major", "Regional", "Minor", "Cargo", "Charter"];
+view.upgrades = () => {
+  const f = ui.up, q = (f.name || "").trim().toLowerCase(), code = (f.code || "").trim().toUpperCase(), hub = (f.hub || "").trim().toUpperCase();
+  const rows = AIRLINES.filter(a =>
+    (!q || a.name.toLowerCase().includes(q)) && (!code || a.code.includes(code)) && (!f.region || a.region === f.region) &&
+    (!f.type || a.types.includes(f.type)) && (!hub || a.hubs.some(h => h === hub || h.endsWith(hub))) &&
+    (!f.cats.length || f.cats.includes(a.category)) && (!f.hide || !owns(a.code))).sort((a, b) => b.value - a.value);
+  const p = paginate(rows, f.page, 10);
+  f.page = p.page;
+  const routes = c => SCHEDULES.filter(s => s.airline === c).length;
+  return page("Career Upgrades", "Browse airlines to buy new airlines, type ratings and hubs for your career.", `
+    <div class="split">
+      <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="up">Reset</button></header><div class="body">
+        <label class="f">Airline name</label><input type="text" data-f="up.name" value="${esc(f.name || "")}">
+        <label class="f">ICAO code</label><input type="text" data-f="up.code" value="${esc(f.code || "")}">
+        <label class="f">Region</label><select data-f="up.region">${options([...new Set(AIRLINES.map(a => a.region))].map(r => [r, r]), f.region)}</select>
+        <label class="f">Type rating</label><select data-f="up.type">${options(Object.values(AIRCRAFT).map(a => [a.type, a.name]), f.type)}</select>
+        <label class="f">Hub airport</label><input type="text" data-f="up.hub" value="${esc(f.hub || "")}" placeholder="DFW">
+        <label class="f">Categories</label><div class="checks">${CATS.map(c => `<label><input type="checkbox" data-cat="${c}" ${f.cats.includes(c) ? "checked" : ""}> ${c}</label>`).join("")}
+          <label style="margin-top:12px"><input type="checkbox" data-f="up.hide" ${f.hide ? "checked" : ""}> Hide owned airlines</label></div>
+      </div></div>
+      <div class="card">${table([
+        { h: "Name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>${owns(a.code) ? ' <span class="tag teal">Owned</span>' : ""}` },
+        { h: "Category", cell: a => `<span class="tag ${a.category === "Cargo" ? "warn" : ""}">${a.category}</span>` },
+        { h: "Region", cell: a => a.region }, { h: "Hubs", cls: "r", cell: a => a.hubs.length }, { h: "Types", cls: "r", cell: a => a.types.length },
+        { h: "Routes", cls: "r", cell: a => routes(a.code) }, { h: "Value", cls: "r", cell: a => `<span class="price">${fmtMoney(a.value)}</span>` },
+        { h: "", cls: "r", cell: a => `<a class="btn sm" href="#/airline/${a.code}">View</a>` },
+      ], p.rows, { empty: "No airlines match these filters." })}${pager(p, "up")}</div>
+    </div>`);
+};
+
+view.airline = code => {
+  const a = AL[code];
+  if (!a) return page("Airline not found", "", '<a class="btn" href="#/upgrades">Back to Career Upgrades</a>');
+  const mine = owns(code);
+  const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
+  return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
+    <div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
+      <div class="muted" style="font-size:12px">${mine ? "Add hubs and type ratings below." : `Includes the ${a.hubs[0]} hub and the ${acName(a.types[0])} rating.`}</div></div>
+      <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : buyBtn("buy-airline", "", a.value, "Buy airline")}</span></div></div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">
+      <div class="card"><header>Hubs</header>${table([
+        { h: "Airport", cell: h => `${apt(h)} <span class="muted">${aptTitle(h)}</span>` },
+        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, HUB_PRICE) : `<span class="price">${fmtMoney(HUB_PRICE)}</span>` },
+      ], a.hubs)}</div>
+      <div class="card"><header>Type ratings</header>${table([
+        { h: "Aircraft", cell: t => `<span class="code">${t}</span> ${acName(t)}` }, { h: "Pay / h", cls: "r", cell: t => `<span class="mono">${fmtMoney(RATE[AIRCRAFT[t].cat])}</span>` },
+        { h: "", cls: "r", cell: t => rated(code, t) ? '<span class="tag teal">Rated</span>' : mine ? buyBtn("buy-type", t, RATING_PRICE) : `<span class="price">${fmtMoney(RATING_PRICE)}</span>` },
+      ], a.types)}</div>
+    </div>`);
+};
+
+view.dispatcher = () => {
+  const d = ui.disp ||= {};
+  const mineAl = Object.keys(st.owned);
+  if (!mineAl.includes(d.airline)) d.airline = mineAl[0];
+  const types = st.owned[d.airline]?.types || [];
+  if (!types.includes(d.type)) d.type = types[0];
+  d.dep ||= st.location;
+  const aptOpts = cur => Object.values(AIRPORTS).sort((a, b) => a.icao.localeCompare(b.icao)).map(a => `<option value="${a.icao}" ${a.icao === cur ? "selected" : ""}>${a.icao} ${esc(a.name)}</option>`).join("");
+  const A = AIRPORTS[d.dep], B = AIRPORTS[d.arr], ac = AIRCRAFT[d.type];
+  let plan = '<div class="empty">Pick a departure and an arrival.</div>';
+  if (A && B && ac && d.dep !== d.arr) {
+    const nm = distNm(A, B), minutes = blockMinutes(nm, ac.kt), far = nm > ac.range;
+    plan = `<div class="body"><dl class="kv"><dt>Flight</dt><dd>${d.airline}9${String(Math.round(nm) % 1000).padStart(3, "0")}</dd><dt>Route</dt><dd>${d.dep} - ${d.arr}</dd><dt>Aircraft</dt><dd>${acName(d.type)}</dd>
+      <dt>Distance</dt><dd>${Math.round(nm)} nm</dd><dt>Block time</dt><dd>${fmtDuration(minutes)}</dd><dt>Pay</dt><dd class="pos">${fmtMoney(payFor(d.type, minutes))}</dd></dl>
+      <div style="margin-top:16px">${far ? `<span class="tag bad">Beyond the ${acName(d.type)}'s range (${ac.range} nm)</span>` : '<button class="btn pri" data-act="dispatch">Add to my bids</button>'}</div></div>`;
+  }
+  return page("Dispatcher", "Build your own flight for an airline and aircraft you hold. It goes on your bid list like a scheduled flight.", `
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><header>Flight</header><div class="body">
+        <label class="f">Airline</label><select data-f="disp.airline">${mineAl.map(c => `<option value="${c}" ${c === d.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
+        <label class="f">Aircraft</label><select data-f="disp.type">${types.map(t => `<option value="${t}" ${t === d.type ? "selected" : ""}>${acName(t)}</option>`).join("")}</select>
+        <label class="f">Departure</label><select data-f="disp.dep">${aptOpts(d.dep)}</select>
+        <label class="f">Arrival</label><select data-f="disp.arr"><option value="">Select</option>${aptOpts(d.arr)}</select>
+      </div></div>
+      <div class="card"><header>Plan</header>${plan}</div>
+    </div>`);
+};
+
+view.airfare = () => {
+  const here = AIRPORTS[st.location];
+  const hubs = new Set(Object.values(st.owned).flatMap(o => o.hubs));
+  const rows = Object.values(AIRPORTS).filter(a => a.icao !== st.location).map(a => ({ ...a, nm: distNm(here, a), free: hubs.has(a.icao) })).sort((a, b) => a.nm - b.nm);
+  return page("Purchase Airfare", `You are at <b class="code">${st.location}</b> ${aptTitle(st.location)}. Buy a seat to reposition without flying; owned hubs are free.`, `<div class="card">${table([
+    { h: "Airport", cell: a => `${apt(a.icao)} <span class="muted">${esc(a.name)}</span>${a.free ? ' <span class="tag teal">Owned hub</span>' : ""}` },
+    { h: "Distance", cls: "r", cell: a => `${Math.round(a.nm)} nm` },
+    { h: "Fare", cls: "r", cell: a => (a.free ? '<span class="pos mono">Free</span>' : `<span class="price">${fmtMoney(airfare(a.nm))}</span>`) },
+    { h: "", cls: "r", cell: a => `<button class="btn sm pri" data-act="jump" data-to="${a.icao}" ${a.free ? 'data-free="1"' : ""} ${!a.free && st.balance < airfare(a.nm) ? "disabled" : ""}>${a.free ? "Jumpseat" : "Buy"}</button>` },
+  ], rows)}</div>`);
+};
+
+view.assets = () => {
+  const codes = Object.keys(st.owned);
+  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * HUB_PRICE + (st.owned[c].types.length - 1) * RATING_PRICE, 0);
+  return page("Career Assets", `${codes.length} airlines &middot; purchase value <b class="price">${fmtMoney(worth)}</b>`, `<div class="grid g2">${codes.map(c => `
+    <div class="card"><header><a href="#/airline/${c}">${alBadge(c, true)}</a><span class="sp"></span><a class="btn sm" href="#/airline/${c}">Add hubs / ratings</a></header><div class="body">
+      <div class="muted" style="font-size:12px">Hubs</div><div class="hubs">${st.owned[c].hubs.map(h => `<span class="hub ${h === st.location ? "here" : ""}">${h}</span>`).join("")}</div>
+      <div class="muted" style="font-size:12px;margin-top:14px">Type ratings</div><div class="hubs">${st.owned[c].types.map(t => `<span class="hub locked" title="${acName(t)}">${t}</span>`).join("")}</div>
+    </div></div>`).join("")}</div>`);
+};
+
+view.pay = () => page("Pay Scales", "Pay is per block hour, set by the aircraft's category.", `<div class="card">${table([
+  { h: "Category", cell: p => `<b>${p.cat}</b>` }, { h: "Aircraft", cell: p => `<span class="muted">${p.note}</span>` },
+  { h: "Per hour", cls: "r", cell: p => `<span class="price">${fmtMoney(p.rate)}</span>` },
+  { h: "2 h flight", cls: "r", cell: p => `<span class="mono">${fmtMoney(p.rate * 2)}</span>` },
+], PAY_SCALES)}</div>`);
+
+view.tracker = () => page("Tropo Tracker", "The desktop app that records your flights and files them to your logbook.", `
+  <div class="grid g2" style="align-items:start">
+    <div class="card"><header>Download<span class="sp"></span><span class="tag warn">In development</span></header><div class="body">
+      <p style="margin-top:0" class="muted">The tracker is not built yet. This page is where the Windows installer and its manual will go.</p>
+      <button class="btn pri" disabled>Download for Windows</button>
+      <dl class="kv" style="margin:18px 0 0"><dt>Microsoft Flight Simulator 2020 / 2024</dt><dd>SimConnect</dd><dt>X-Plane 12</dt><dd>built-in web API (12.1.1+)</dd></dl>
+    </div></div>
+    <div class="card"><header>How a flight will work</header><div class="body"><ol class="steps">
+      <li><b>Bid</b> on a flight here (Schedules or Dispatcher).</li>
+      <li><b>Start the tracker</b> and sign in with VATSIM. It shows your bids and checks you are parked at the departure airport.</li>
+      <li><b>Fly.</b> It records position, phase of flight, fuel, block and air time, and the landing rate at touchdown.</li>
+      <li><b>Park and shut down.</b> The flight is filed to your logbook, you are paid, and you now sit at the arrival airport.</li>
+    </ol></div></div>
+  </div>`);
+
+/* ---------- shell ---------- */
+
+const ICON = {
+  home: "M3 11l9-8 9 8M5 10v10h14V10", book: "M5 4h13v16H5zM9 4v16", cal: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4",
+  cup: "M7 4h10v5a5 5 0 01-10 0zM12 14v5M8 20h8", users: "M8 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 100-6M22 20c0-2.500-2-4.300-4-4.800",
+  globe: "M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", flag: "M5 21V4h13l-3 4.500 3 4.500H5",
+  star: "M12 3l2.700 5.800 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.800z", list: "M4 6h16M4 12h16M4 18h10",
+  bag: "M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2", send: "M4 4l16 8-16 8 3-8zM7 12h13", ticket: "M3 8h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4z",
+  box: "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10", coin: "M12 21a9 9 0 100-18 9 9 0 000 18zM15 9.500c-.500-1-1.700-1.500-3-1.500-1.700 0-3 .800-3 2s1.300 1.800 3 2 3 .800 3 2-1.300 2-3 2c-1.300 0-2.500-.500-3-1.500M12 6v2M12 16v2",
+  down: "M12 4v11M7 11l5 5 5-5M5 20h14", chat: "M4 5h16v11H9l-5 4z",
+};
+const NAV = [
+  ["", [["dashboard", "Dashboard", "home"], ["logbook", "Logbook", "book"], ["schedules", "Schedules", "cal"], ["leaderboard", "Leaderboard", "cup"],
+    ["community", "Community", "users"], ["map", "Live Map", "globe"], ["challenges", "Challenges", "flag"], ["achievements", "Achievements", "star"]]],
+  ["Career Mode", [["transactions", "Transactions", "list"], ["upgrades", "Career Upgrades", "bag"], ["dispatcher", "Dispatcher", "send"],
+    ["airfare", "Purchase Airfare", "ticket"], ["assets", "Career Assets", "box"], ["pay", "Pay Scales", "coin"]]],
+  ["Resources", [["tracker", "Tropo Tracker", "down"]]],
+];
+const pilotName = () => session?.name || "Demo Pilot";
+
+function renderShell(cur) {
+  const on = cur === "airline" ? "upgrades" : cur;
+  $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
+    `<a href="#/${id}" class="${id === on ? "on" : ""}"><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? '<span class="count">5</span>' : ""}</a>`).join("")).join("") +
+    `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
+     <div class="foot">Template with sample data, kept in this browser.<br><button data-act="reset-demo">Reset sample data</button></div>`;
+  $("#chipPilot").textContent = pilotName();
+  $("#chipApt").textContent = st.location;
+  $("#chipBal").textContent = fmtMoney(st.balance);
+  $("#authBtn").textContent = session ? "Sign out" : "Sign in with VATSIM";
+}
+
+function render() {
+  dropMap();
+  const [name = "dashboard", arg] = location.hash.replace(/^#\/?/, "").split("/");
+  const v = view[name] ? name : "dashboard";
+  renderShell(v);
+  $("#main").innerHTML = view[v](arg);
+  $("#side").classList.remove("open");
+  view[v].after?.();
+}
+
+/* ---------- actions ---------- */
+
+const act = {
+  bid(d) {
+    const s = SCHEDULES.find(x => x.id === d.id && x.dep === d.dep);
+    if (!s || canBid(s)) return;
+    st.bids.push({ ...s, uid: `b${Date.now()}` });
+    toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
+  },
+  unbid(d) { st.bids = st.bids.filter(b => b.uid !== d.id); },
+  "unbid-all"() { st.bids = []; },
+  dispatch() {
+    const d = ui.disp, nm = distNm(AIRPORTS[d.dep], AIRPORTS[d.arr]);
+    const flight = `${d.airline}9${String(Math.round(nm) % 1000).padStart(3, "0")}`;
+    st.bids.push({ id: flight, uid: `b${Date.now()}`, flight, airline: d.airline, dep: d.dep, arr: d.arr, type: d.type, distNm: Math.round(nm), minutes: blockMinutes(nm, AIRCRAFT[d.type].kt) });
+    toast(`${flight} added to your bids`);
+    location.hash = "#/dashboard";
+  },
+  fly(d) {
+    const b = st.bids.find(x => x.uid === d.id);
+    if (!b || b.dep !== st.location) return;
+    const landingRate = -Math.round(80 + Math.random() * 260), pay = payFor(b.type, b.minutes);
+    st.flights.push({ id: `f${Date.now()}`, flight: b.flight, airline: b.airline, dep: b.dep, arr: b.arr, type: b.type, distNm: b.distNm, minutes: b.minutes, landingRate, ts: Date.now(), status: "Accepted", pay });
+    st.bids = st.bids.filter(x => x !== b);
+    st.location = b.arr;
+    charge(pay, `Flight pay ${b.flight} ${b.dep}-${b.arr}`);
+    toast(`${b.flight} filed: ${landingRate} fpm, paid ${fmtMoney(pay)}. You are now at ${b.arr}.`);
+  },
+  jump(d) {
+    const to = AIRPORTS[d.to];
+    if (!to || d.to === st.location) return;
+    const free = d.free && Object.values(st.owned).some(o => o.hubs.includes(d.to));
+    const fare = free ? 0 : airfare(distNm(AIRPORTS[st.location], to));
+    if (fare > st.balance) return toast("Not enough balance for that fare.");
+    if (fare) charge(-fare, `Airfare ${st.location}-${d.to}`);
+    st.location = d.to;
+    toast(free ? `Jumpseated to ${d.to}` : `Flew to ${d.to} for ${fmtMoney(fare)}`);
+  },
+  "buy-airline"(d) {
+    const a = AL[d.code];
+    if (!a || owns(a.code) || st.balance < a.value) return;
+    st.owned[a.code] = { hubs: [a.hubs[0]], types: [a.types[0]] };
+    charge(-a.value, `Airline ${a.name}`);
+    toast(`You now own ${a.name}`);
+  },
+  "buy-hub"(d) {
+    if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id) || st.balance < HUB_PRICE) return;
+    st.owned[d.code].hubs.push(d.id);
+    charge(-HUB_PRICE, `Hub ${d.id} (${AL[d.code].name})`);
+  },
+  "buy-type"(d) {
+    if (!owns(d.code) || rated(d.code, d.id) || !AL[d.code].types.includes(d.id) || st.balance < RATING_PRICE) return;
+    st.owned[d.code].types.push(d.id);
+    charge(-RATING_PRICE, `Type rating ${d.id} (${AL[d.code].name})`);
+  },
+  page(d) { ui[d.key].page += Number(d.d); },
+  lb(d) { ui.lb = d.k; },
+  reset(d) { ui[d.key] = { log: { status: [] }, sched: { mine: true, page: 1 }, up: { cats: [], page: 1 } }[d.key]; },
+  "reset-demo"() {
+    if (!confirm("Reset Tropo sample data in this browser?")) return;
+    st = seedState();
+    toast("Sample data reset");
+  },
+};
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  const before = location.hash;
+  act[b.dataset.act]?.(b.dataset);
+  save();
+  if (location.hash === before) render();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.cat) {
+    const c = ui.up.cats;
+    ui.up.cats = t.checked ? [...c, t.dataset.cat] : c.filter(x => x !== t.dataset.cat);
+    ui.up.page = 1;
+  } else if (t.dataset.f) {
+    const [k, field] = t.dataset.f.split(".");
+    (ui[k] ||= {})[field] = t.type === "checkbox" ? t.checked : t.value;
+    if ("page" in ui[k]) ui[k].page = 1;
+  } else return;
+  render();
+});
+$("#navToggle").addEventListener("click", () => $("#side").classList.toggle("open"));
+$("#authBtn").addEventListener("click", () => {
+  if (!Auth) return toast("Sign-in is not available right now.");
+  if (session) Auth.logout();
+  else Auth.login();
+});
+window.addEventListener("hashchange", render);
+render();
+
+// VATSIM sign-in is the same session as the rest of vatflow.io. The template works signed out.
+import("../shared/vatflow-auth.js").then(async m => {
+  Auth = m;
+  const sync = () => { session = m.getSession(); renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"); };
+  window.addEventListener("vatflow-auth-changed", sync);
+  await m.initVatflowAuth();
+  sync();
+}).catch(() => { /* hub unreachable: stay in demo mode */ });
