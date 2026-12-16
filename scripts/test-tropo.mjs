@@ -2,9 +2,10 @@
 import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, rankFor, airlineValue, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, airlineValue, airlineCategory, expandLegs,
+  payYear, payRate, captainProgress, PAY_YEARS, CAPTAIN_FLIGHTS,
 } from "../tropo/tropo-core.js";
-import { PAY_SCALES, RANKS, SEED_FLIGHTS, SEED_OWNED, LIVE_SAMPLE } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, SEED_FLIGHTS, SEED_OWNED, SEED_RATINGS, LIVE_SAMPLE } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -46,8 +47,19 @@ const p = paginate([1, 2, 3, 4, 5], 9, 2);
 assert(p.page === 3 && p.pages === 3 && p.rows.join() === "5" && p.from === 5 && p.to === 5, "page past the end clamps to the last page");
 assert(paginate([], 1, 10).from === 0, "empty list");
 
-assert(rankFor(0, RANKS).rank.name === "Cadet" && rankFor(100, RANKS).rank.name === "First Officer", "ranks by hours");
-assert(rankFor(62.5, RANKS).progress === 0.5 && rankFor(9999, RANKS).next === null, "progress to the next rank");
+// Global pay scale: pay year from hours, seat per tier from flights.
+assert(payYear(0) === 1 && payYear(99.9) === 1 && payYear(100) === 2 && payYear(450) === 5 && payYear(99999) === PAY_YEARS, "one pay year per 100 hours, up to year 20");
+assert(payRate(484, "Captain", 20) === 485 && payRate(484, "Captain", 1) === 435 && payRate(484, "Captain", 5) === 445, "Captain: 90% in year 1 to 100% in year 20, to the nearest $5");
+assert(payRate(484, "First Officer", 1) === 165 && payRate(484, "First Officer", 2) === 230 && payRate(484, "First Officer", 20) === 330, "First Officer: half in year 1, 70% in year 2, 68% of Captain at the top");
+for (const seat of ["Captain", "First Officer"]) for (const g of PAY_GROUPS) for (let y = 2; y <= PAY_YEARS; y++) {
+  if (payRate(g.top, seat, y) < payRate(g.top, seat, y - 1)) throw new Error(`pay falls in year ${y}: ${g.name} ${seat}`);
+}
+assert(PAY_GROUPS.every(g => payRate(g.top, "First Officer", 20) < payRate(g.top, "Captain", 1)), "a Captain always earns more than a First Officer on the same aircraft");
+const tierOf = t => ({ CRJ9: "Regional", A320: "Narrowbody", B77W: "Widebody" })[t];
+const log = [...Array(25).fill({ type: "B77W", status: "Accepted" }), ...Array(99).fill({ type: "A320", status: "Accepted" }), { type: "A320", status: "Rejected" }, { type: "XXXX", status: "Accepted" }];
+const seats = captainProgress(log, tierOf);
+assert(seats.Widebody.captain && !seats.Narrowbody.captain && seats.Narrowbody.flights === 99 && seats.Regional.flights === 0, "each tier upgrades on its own, on accepted flights only");
+assert(CAPTAIN_FLIGHTS.Regional === 125 && CAPTAIN_FLIGHTS.Narrowbody === 100 && CAPTAIN_FLIGHTS.Widebody === 25, "flights to Captain per tier");
 
 assert(airlineValue(0) === 400 && airlineValue(900) === 3700, "airline price grows with the square root of its routes");
 const AC = { CRJ9: { cat: "Regional jet" }, A320: { cat: "Narrowbody" } };
@@ -60,8 +72,13 @@ assert(legs.length === 2 && legs[0].flight === "SKW4720" && legs[0].airline === 
 assert(Math.abs(legs[0].distNm - 340) < 8, "leg distance");
 
 // Built data (tropo/data/) hangs together.
-const cats = new Set(PAY_SCALES.map(x => x.cat));
-assert(Object.values(AIRCRAFT).every(a => cats.has(a.cat) && a.kt > 100 && a.range > 300), "every aircraft has a pay scale, a speed and a range");
+assert(Object.values(AIRCRAFT).every(a => a.cat && a.kt > 100 && a.range > 300), "every aircraft has a category, a speed and a range");
+const groupOf = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));
+assert(PAY_GROUPS.flatMap(g => g.types).length === Object.keys(groupOf).length, "no aircraft type is in two pay groups");
+assert(PAY_GROUPS.every(g => g.top > 0 && g.rating > 0 && CAPTAIN_FLIGHTS[g.tier]), "every pay group has a rate, a rating price and a tier");
+const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
+assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
+assert(new Set(SEED_RATINGS).size === SEED_RATINGS.length && SEED_RATINGS.every(id => PAY_GROUPS.some(g => g.id === id)), "seed ratings are pay groups");
 assert(AIRLINES.length > 500, "worldwide airlines");
 assert(new Set(AIRLINES.map(a => a.region)).size >= 7, "airlines on every continent");
 assert(AIRLINES.every(a => a.hubs.length && a.hubs.length <= 8 && a.hubs.every(h => AIRPORTS[h]) && a.types.length && a.types.every(t => AIRCRAFT[t]) && a.legs >= 20 && a.pairs > 0 && a.pairs <= a.legs), "airline hubs and types exist");
@@ -78,6 +95,6 @@ assert(routes("DAL").KATL.KMIA.split(" ").includes("1588"), "DAL1588 KATL-KMIA")
 assert(!routes("DAL").KATL.KMIA.split(" ").some(n => /^9\d\d\d$/.test(n)), "positioning flight numbers are left out");
 assert(SEED_FLIGHTS.every(([, dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "seed logbook uses known airports and types");
 assert(LIVE_SAMPLE.every(([, , dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "live map sample uses known airports and types");
-assert(Object.entries(SEED_OWNED).every(([c, o]) => al(c) && o.hubs.every(h => al(c).hubs.includes(h)) && o.types.every(t => al(c).types.includes(t))), "seed assets belong to their airlines");
+assert(Object.entries(SEED_OWNED).every(([c, o]) => al(c) && o.hubs.every(h => al(c).hubs.includes(h)) && al(c).types.some(t => SEED_RATINGS.includes(groupOf[t]?.id))), "seed assets belong to their airlines");
 
 console.log(`tropo: ${passed} assertions passed`);

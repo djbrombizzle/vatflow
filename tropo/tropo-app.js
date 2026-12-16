@@ -7,16 +7,18 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, rankFor, airlineValue, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, airlineValue, airlineCategory, expandLegs,
+  payYear, payRate, captainProgress, PAY_YEARS, HOURS_PER_PAY_YEAR,
 } from "./tropo-core.js";
 import {
-  PAY_SCALES, HUB_PRICE, RATING_PRICE, RANKS, PILOTS, CHALLENGES, ACHIEVEMENTS, SEED_FLIGHTS, SEED_OWNED, LIVE_SAMPLE,
+  PAY_GROUPS, HUB_PRICE, PILOTS, CHALLENGES, ACHIEVEMENTS, SEED_FLIGHTS, SEED_OWNED, SEED_RATINGS, LIVE_SAMPLE,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
 const LS = "tropo.state.v1";
 const DAY = 86400000;
-const RATE = Object.fromEntries(PAY_SCALES.map(p => [p.cat, p.rate]));
+const GROUP = Object.fromEntries(PAY_GROUPS.map(g => [g.id, g]));
+const GROUP_OF = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));   // aircraft type -> its pay group
 
 /* ---------- world data (tropo/data/, built by scripts/build-tropo-data.mjs) ---------- */
 
@@ -50,21 +52,31 @@ const $ = (sel, el = document) => el.querySelector(sel);
 
 /* ---------- state ---------- */
 
-function payFor(type, minutes) { return flightPay(minutes, RATE[AIRCRAFT[type]?.cat] || 50); }
+/**
+ * Where the pilot stands on the global pay scale: the pay year (from total hours) and the
+ * seat in each tier (from flights in that tier). The same at every airline they own.
+ */
+function career(flights = st.flights) {
+  return { year: payYear(pilotStats(flights).hours), tiers: captainProgress(flights, t => GROUP_OF[t]?.tier) };
+}
+const seatOf = (type, c) => (c.tiers[GROUP_OF[type]?.tier]?.captain ? "Captain" : "First Officer");
+const rateFor = (type, c = career()) => (GROUP_OF[type] ? payRate(GROUP_OF[type].top, seatOf(type, c), c.year) : 0);
+function payFor(type, minutes, c = career()) { return flightPay(minutes, rateFor(type, c)); }
 
+const NEW_HIRE = { year: 1, tiers: {} };
 function seedState() {
   const now = Date.now();
   const flights = SEED_FLIGHTS.map(([flight, dep, arr, type, days, landingRate], i) => {
     const nm = distNm(AIRPORTS[dep], AIRPORTS[arr]);
     const minutes = blockMinutes(nm, AIRCRAFT[type].kt);
-    return { id: `s${i}`, flight, airline: flight.slice(0, 3), dep, arr, type, distNm: Math.round(nm), minutes, landingRate, ts: now - days * DAY - i * 3600000, status: "Accepted", pay: payFor(type, minutes) };
+    return { id: `s${i}`, flight, airline: flight.slice(0, 3), dep, arr, type, distNm: Math.round(nm), minutes, landingRate, ts: now - days * DAY - i * 3600000, status: "Accepted", pay: payFor(type, minutes, NEW_HIRE) };
   });
   return {
-    v: 1, balance: 2500, location: "KMIA", owned: structuredClone(SEED_OWNED), bids: [], flights,
+    v: 1, balance: 2500, location: "KMIA", owned: structuredClone(SEED_OWNED), ratings: [...SEED_RATINGS], bids: [], flights,
     tx: [
       { ts: now - 5 * DAY, desc: "Flight pay DAL1588 KATL-KMIA", amt: flights[0].pay },
       { ts: now - 8 * DAY, desc: "Flight pay DAL1921 KATL-KCHS", amt: flights[1].pay },
-      { ts: now - 22 * DAY, desc: "Type rating A321 (American Airlines)", amt: -RATING_PRICE },
+      { ts: now - 22 * DAY, desc: "Type rating A320 family", amt: -GROUP.a320.rating },
       { ts: now - 24 * DAY, desc: "Hub KMIA (American Airlines)", amt: -HUB_PRICE },
     ],
   };
@@ -74,10 +86,12 @@ function loadState() {
     const s = JSON.parse(localStorage.getItem(LS));
     if (s && s.v === 1 && AIRPORTS[s.location]) {
       // Airlines, hubs and ratings that are no longer in the data are dropped.
+      // Ratings used to be kept per airline and per type: they are the pilot's now, one per aircraft group.
+      s.ratings = [...new Set([...(s.ratings || []), ...Object.values(s.owned).flatMap(o => (o.types || []).map(t => GROUP_OF[t]?.id))])].filter(id => GROUP[id]);
       for (const [code, o] of Object.entries(s.owned)) {
         if (!AL[code]) { delete s.owned[code]; continue; }
         o.hubs = o.hubs.filter(h => AL[code].hubs.includes(h));
-        o.types = o.types.filter(t => AL[code].types.includes(t));
+        delete o.types;
       }
       s.bids = s.bids.filter(b => AIRPORTS[b.dep] && AIRPORTS[b.arr] && AIRCRAFT[b.type]);
       return s;
@@ -93,7 +107,10 @@ function charge(amt, desc) {
 }
 const owns = code => !!st.owned[code];
 const hasHub = (code, icao) => !!st.owned[code]?.hubs.includes(icao);
-const rated = (code, type) => !!st.owned[code]?.types.includes(type);
+const rated = type => st.ratings.includes(GROUP_OF[type]?.id);
+/** Aircraft of an airline the pilot may fly: the airline has it and the pilot holds its rating. */
+const flyable = code => (AL[code]?.types || []).filter(rated);
+const groupsOf = a => [...new Set(a.types.map(t => GROUP_OF[t]).filter(Boolean))];
 
 
 /* ---------- small HTML helpers ---------- */
@@ -186,7 +203,12 @@ const view = {};
 
 view.dashboard = () => {
   const s = pilotStats(st.flights);
-  const r = rankFor(s.hours, RANKS);
+  const c = career();
+  const toNext = c.year < PAY_YEARS ? ` &middot; ${(c.year * HOURS_PER_PAY_YEAR - s.hours).toFixed(1)} h to year ${c.year + 1}` : "";
+  const seats = Object.entries(c.tiers).map(([tier, t]) => `
+    <div style="margin-top:12px"><div class="row" style="font-size:13px"><b>${tier}</b><span class="tag ${t.captain ? "ok" : ""}" style="white-space:nowrap">${t.captain ? "Captain" : "First Officer"}</span>
+      <span class="sp mono muted" style="white-space:nowrap">${t.flights} / ${t.need} flights</span></div>
+      <div class="bar"><i style="width:${Math.min(100, (t.flights / t.need) * 100)}%"></i></div></div>`).join("");
   const recent = [...st.flights].sort((a, b) => b.ts - a.ts).slice(0, 5);
   const bids = table([
     { h: "Flight", cell: flightCell },
@@ -204,13 +226,13 @@ view.dashboard = () => {
   ], recent);
   const owned = Object.keys(st.owned).map(code => `
     <div class="card"><div class="body">
-      <div class="row">${alBadge(code, true)}<span class="sp tag teal">${st.owned[code].types.length} ratings</span></div>
+      <div class="row">${alBadge(code, true)}<span class="sp tag teal">${flyable(code).length} of ${AL[code].types.length} types rated</span></div>
       <div class="muted" style="margin-top:10px;font-size:12px">Jumpseat to an owned hub (free)</div>
       <div class="hubs">${st.owned[code].hubs.map(h => h === st.location
         ? `<span class="hub here" title="You are here">${h}</span>`
         : `<button class="hub" data-act="jump" data-to="${h}" data-free="1" title="${aptTitle(h)}">${h}</button>`).join("")}</div>
     </div></div>`).join("");
-  return page("Dashboard", `${esc(pilotName())} &middot; ${r.rank.name}${r.next ? ` &middot; ${Math.max(0, r.next.hours - s.hours).toFixed(1)} h to ${r.next.name}` : ""}`, `
+  return page("Dashboard", `${esc(pilotName())} &middot; Pay year ${c.year}${toNext}`, `
     <div class="stats">
       <div class="stat hl"><b>${fmtMoney(st.balance)}</b><span>Balance</span></div>
       <div class="stat"><b>${s.flights}</b><span>Flights</span></div>
@@ -223,7 +245,9 @@ view.dashboard = () => {
       <div class="card"><header>My Bids<span class="sp"></span>${st.bids.length ? '<button class="btn sm danger" data-act="unbid-all">Remove all</button>' : ""}</header>${bids}</div>
       <div class="card"><header>Recent Flights<span class="sp"></span><a class="btn sm ghost" href="#/logbook">Logbook</a></header>${flights}</div>
     </div>
-    <div class="grid g3" style="margin-top:16px">${owned}</div>`);
+    <div class="grid g3" style="margin-top:16px">
+      <div class="card"><header>Seat<span class="sp"></span><a class="btn sm ghost" href="#/pay">Pay scale</a></header><div class="body" style="padding-top:4px">${seats}</div></div>
+      ${owned}</div>`);
 };
 
 view.logbook = () => {
@@ -262,25 +286,26 @@ view.schedules = () => {
   const head = "Real flights, listed under the airline that operates them. You see the airlines you own; pick an aircraft you are rated on, then bid.";
   if (!mine.length) return page("Schedules", head, `<div class="card"><div class="empty">You don't own an airline yet. Buy one in <a href="#/upgrades" style="color:var(--dawn)">Career Upgrades</a> to see its flights.</div></div>`);
   if (!mine.includes(f.airline)) f.airline = mine[0];
-  const types = st.owned[f.airline].types;
+  const types = flyable(f.airline);
   if (!types.includes(f.type)) f.type = types[0];
-  const all = legsOf(f.airline);
+  const all = types.length ? legsOf(f.airline) : [];
   let body;
-  if (!all) body = '<div class="empty">Loading flights&hellip;</div>';
+  if (!types.length) body = `<div class="empty">You hold no type rating for an aircraft ${esc(AL[f.airline].name)} flies. Get one on <a href="#/airline/${f.airline}" style="color:var(--dawn)">its page</a>.</div>`;
+  else if (!all) body = '<div class="empty">Loading flights&hellip;</div>';
   else {
     let rows = filterFlights(all, { dep: f.dep, arr: f.arr }).filter(s => fitsRange(f.type, s.distNm));
     if (f.here) rows = rows.filter(s => s.dep === st.location);
     rows.sort((a, b) => a.dep.localeCompare(b.dep) || a.arr.localeCompare(b.arr) || a.flight.localeCompare(b.flight, "en", { numeric: true }));
     const p = paginate(rows, f.page, 15);
     f.page = p.page;
-    const kt = AIRCRAFT[f.type].kt, bidIds = new Set(st.bids.map(b => b.id + b.dep));
+    const kt = AIRCRAFT[f.type].kt, c = career(), bidIds = new Set(st.bids.map(b => b.id + b.dep));
     body = table([
       { h: "Flight", cell: flightCell },
       { h: "Dep", cell: s => `${apt(s.dep)} <span class="muted">${aptCity(s.dep)}</span>` },
       { h: "Arr", cell: s => `${apt(s.arr)} <span class="muted">${aptCity(s.arr)}</span>` },
       { h: "Distance", cls: "r", cell: s => `${s.distNm} nm` },
       { h: "Block", cls: "r", cell: s => fmtDuration(blockMinutes(s.distNm, kt)) },
-      { h: "Pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(f.type, blockMinutes(s.distNm, kt)))}</span>` },
+      { h: "Pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(f.type, blockMinutes(s.distNm, kt), c))}</span>` },
       { h: "", cls: "r", cell: s => `<span class="acts"><a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware">FlightAware</a>${
         bidIds.has(s.id + s.dep) ? '<span class="tag teal">Bid</span>' : `<button class="btn sm pri" data-act="bid" data-id="${s.id}" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button>`}</span>` },
     ], p.rows, { empty: f.here && !f.dep
@@ -292,6 +317,7 @@ view.schedules = () => {
       <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="sched">Reset</button></header><div class="body">
         <label class="f">Airline</label><select data-f="sched.airline">${mine.map(c => `<option value="${c}" ${c === f.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
         <label class="f">Aircraft</label><select data-f="sched.type">${types.map(t => `<option value="${t}" ${t === f.type ? "selected" : ""}>${acName(t)}</option>`).join("")}</select>
+        ${f.type ? `<p class="hint">${seatOf(f.type, career())}, year ${career().year}: ${fmtMoney(rateFor(f.type))} an hour.</p>` : ""}
         <label class="f">Departure</label><input type="text" data-f="sched.dep" value="${esc(f.dep || "")}" placeholder="DFW, JFK">
         <label class="f">Arrival</label><input type="text" data-f="sched.arr" value="${esc(f.arr || "")}" placeholder="DFW, JFK">
         <div class="checks" style="margin-top:14px">
@@ -312,14 +338,14 @@ view.leaderboard = () => {
   return page("Leaderboard", "", `<div class="card"><header>Pilots<span class="sp"></span><span class="acts">${tab("hours", "Hours")}${tab("flights", "Flights")}${tab("avgLanding", "Landing rate")}</span></header>${table([
     { h: "#", cell: r => `<span class="mono">${rows.indexOf(r) + 1}</span>` },
     { h: "Pilot", cell: r => esc(r.name) + (r.me ? ' <span class="tag warn">YOU</span>' : "") },
-    { h: "Rank", cell: r => rankFor(r.hours, RANKS).rank.name }, { h: "Base", cell: r => apt(r.base) },
+    { h: "Pay year", cell: r => `Year ${payYear(r.hours)}` }, { h: "Base", cell: r => apt(r.base) },
     { h: "Flights", cls: "r", cell: r => r.flights }, { h: "Hours", cls: "r", cell: r => r.hours.toFixed(1) },
     { h: "Avg landing", cls: "r", cell: r => `${r.avgLanding} fpm` },
   ], rows, { rowCls: r => (r.me ? "next" : "") })}</div>`);
 };
 
 view.community = () => page("Community", "Tropo pilots.", `<div class="grid g4">${PILOTS.map(p => `
-  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${rankFor(p.hours, RANKS).rank.name}</div></div></div>
+  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">Pay year ${payYear(p.hours)}</div></div></div>
   <dl class="kv" style="margin:14px 0 0"><dt>Base</dt><dd>${p.base}</dd><dt>Hours</dt><dd>${p.hours.toFixed(1)}</dd><dt>Flights</dt><dd>${p.flights}</dd></dl></div></div>`).join("")}</div>`);
 
 view.map = () => page("Live Map", "", `<div class="card"><div class="map tall" id="map"></div></div>
@@ -414,7 +440,7 @@ view.airline = code => {
   const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
   return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     <div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
-      <div class="muted" style="font-size:12px">${mine ? "Add hubs and type ratings below." : `Includes the ${a.hubs[0]} hub and the ${acName(a.types[0])} rating.`}</div></div>
+      <div class="muted" style="font-size:12px">${mine ? "Add hubs below. Type ratings are yours at every airline." : `Includes the ${a.hubs[0]} hub. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
       <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : buyBtn("buy-airline", "", a.value, "Buy airline")}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Hubs</header>${table([
@@ -422,9 +448,10 @@ view.airline = code => {
         { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, HUB_PRICE) : `<span class="price">${fmtMoney(HUB_PRICE)}</span>` },
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
-        { h: "Aircraft", cell: t => `<span class="code">${t}</span> ${acName(t)}` }, { h: "Pay / h", cls: "r", cell: t => `<span class="mono">${fmtMoney(RATE[AIRCRAFT[t].cat])}</span>` },
-        { h: "", cls: "r", cell: t => rated(code, t) ? '<span class="tag teal">Rated</span>' : mine ? buyBtn("buy-type", t, RATING_PRICE) : `<span class="price">${fmtMoney(RATING_PRICE)}</span>` },
-      ], a.types)}</div>
+        { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => GROUP_OF[t] === g).map(acName).join(", ")}</div>` },
+        { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(rateFor(g.types[0]))}</span>` },
+        { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>' : buyBtn("buy-rating", g.id, g.rating) },
+      ], groupsOf(a))}</div>
     </div>`);
 };
 
@@ -433,7 +460,7 @@ view.dispatcher = () => {
   const mineAl = Object.keys(st.owned);
   if (!mineAl.length) return page("Dispatcher", "", `<div class="card"><div class="empty">You need an airline first. Buy one in <a href="#/upgrades" style="color:var(--dawn)">Career Upgrades</a>.</div></div>`);
   if (!mineAl.includes(d.airline)) d.airline = mineAl[0];
-  const types = st.owned[d.airline]?.types || [];
+  const types = flyable(d.airline);
   if (!types.includes(d.type)) d.type = types[0];
   d.dep = (d.dep || st.location).trim().toUpperCase();
   d.arr = (d.arr || "").trim().toUpperCase();
@@ -477,34 +504,43 @@ view.airfare = () => {
 
 view.assets = () => {
   const codes = Object.keys(st.owned);
-  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * HUB_PRICE + (st.owned[c].types.length - 1) * RATING_PRICE, 0);
-  return page("Career Assets", `${codes.length} airlines &middot; purchase value <b class="price">${fmtMoney(worth)}</b>`, `<div class="grid g2">${codes.map(c => `
-    <div class="card"><header><a href="#/airline/${c}">${alBadge(c, true)}</a><span class="sp"></span><a class="btn sm" href="#/airline/${c}">Add hubs / ratings</a></header><div class="body">
-      <div class="muted" style="font-size:12px">Hubs</div><div class="hubs">${st.owned[c].hubs.map(h => `<span class="hub ${h === st.location ? "here" : ""}">${h}</span>`).join("")}</div>
-      <div class="muted" style="font-size:12px;margin-top:14px">Type ratings</div><div class="hubs">${st.owned[c].types.map(t => `<span class="hub locked" title="${acName(t)}">${t}</span>`).join("")}</div>
-    </div></div>`).join("")}</div>`);
+  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * HUB_PRICE, 0) + st.ratings.reduce((s, id) => s + GROUP[id].rating, 0);
+  const c = career();
+  return page("Career Assets", `${codes.length} airlines &middot; ${st.ratings.length} type ratings &middot; purchase value <b class="price">${fmtMoney(worth)}</b>`, `
+    <div class="grid g2">${codes.map(code => `
+    <div class="card"><header><a href="#/airline/${code}">${alBadge(code, true)}</a><span class="sp"></span><a class="btn sm" href="#/airline/${code}">Add hubs</a></header><div class="body">
+      <div class="muted" style="font-size:12px">Hubs</div><div class="hubs">${st.owned[code].hubs.map(h => `<span class="hub ${h === st.location ? "here" : ""}">${h}</span>`).join("")}</div>
+      <div class="muted" style="font-size:12px;margin-top:14px">Aircraft you can fly here</div><div class="hubs">${flyable(code).map(t => `<span class="hub locked" title="${acName(t)}">${t}</span>`).join("") || '<span class="muted">None yet: you hold no rating for its aircraft.</span>'}</div>
+    </div></div>`).join("")}</div>
+    <div class="card" style="margin-top:16px"><header>Type ratings<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Yours for good, at every airline you own</span></header>${table([
+      { h: "Rating", cell: g => `<b>${esc(g.name)}</b> <span class="muted">${esc(g.aircraft)}</span>` },
+      { h: "Tier", cell: g => g.tier },
+      { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(payRate(g.top, c.tiers[g.tier].captain ? "Captain" : "First Officer", c.year))}</span>` },
+      { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>'
+        : `<button class="btn sm pri" data-act="buy-rating" data-id="${g.id}" ${st.balance < g.rating ? 'disabled title="Not enough balance"' : ""}>Buy ${fmtMoney(g.rating)}</button>` },
+    ], PAY_GROUPS)}</div>`);
 };
 
-view.pay = () => page("Pay Scales", "Pay is per block hour, set by the aircraft's category.", `<div class="card">${table([
-  { h: "Category", cell: p => `<b>${p.cat}</b>` }, { h: "Aircraft", cell: p => `<span class="muted">${p.note}</span>` },
-  { h: "Per hour", cls: "r", cell: p => `<span class="price">${fmtMoney(p.rate)}</span>` },
-  { h: "2 h flight", cls: "r", cell: p => `<span class="mono">${fmtMoney(p.rate * 2)}</span>` },
-], PAY_SCALES)}</div>`);
-
-view.tracker = () => page("Tropo Tracker", "The desktop app that records your flights and files them to your logbook.", `
-  <div class="grid g2" style="align-items:start">
-    <div class="card"><header>Download<span class="sp"></span><span class="tag warn">In development</span></header><div class="body">
-      <p style="margin-top:0" class="muted">The tracker is not built yet. This page is where the Windows installer and its manual will go.</p>
-      <button class="btn pri" disabled>Download for Windows</button>
-      <dl class="kv" style="margin:18px 0 0"><dt>Microsoft Flight Simulator 2020 / 2024</dt><dd>SimConnect</dd><dt>X-Plane 12</dt><dd>built-in web API (12.1.1+)</dd></dl>
-    </div></div>
-    <div class="card"><header>How a flight will work</header><div class="body"><ol class="steps">
-      <li><b>Bid</b> on a flight here (Schedules or Dispatcher).</li>
-      <li><b>Start the tracker</b> and sign in with your Tropo account. It shows your bids and checks you are parked at the departure airport.</li>
-      <li><b>Fly.</b> It records position, phase of flight, fuel, block and air time, and the landing rate at touchdown.</li>
-      <li><b>Park and shut down.</b> The flight is filed to your logbook, you are paid, and you now sit at the arrival airport.</li>
-    </ol></div></div>
-  </div>`);
+function payTable(seat, c) {
+  const years = Array.from({ length: PAY_YEARS }, (_, i) => i + 1);
+  return `<div class="card" style="margin-top:16px"><header>${seat}</header><div class="tbl-scroll"><table class="tbl pay"><thead><tr><th>Aircraft</th>${years.map(y => `<th class="r ${y === c.year ? "now" : ""}">${y}</th>`).join("")}</tr></thead><tbody>${
+    PAY_GROUPS.map(g => {
+      const mine = (c.tiers[g.tier].captain ? "Captain" : "First Officer") === seat;
+      return `<tr><td title="${esc(g.aircraft)}"><b>${esc(g.name)}</b></td>${years.map(y => `<td class="r ${y === c.year ? "now" : ""} ${y === c.year && mine ? "me" : ""}">${payRate(g.top, seat, y)}</td>`).join("")}</tr>`;
+    }).join("")}</tbody></table></div></div>`;
+}
+view.pay = () => {
+  const c = career(), s = pilotStats(st.flights);
+  return page("Pay Scales", "One global scale: dollars per block hour by aircraft, seat and pay year. It is the same at every airline, so your year and seat come with you when you buy another airline.", `
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><header>Pay year</header><div class="body"><div class="row"><b style="font-size:20px" class="mono">Year ${c.year}</b><span class="sp muted">${s.hours} hours flown</span></div>
+        <div class="bar"><i style="width:${c.year >= PAY_YEARS ? 100 : ((s.hours % HOURS_PER_PAY_YEAR) / HOURS_PER_PAY_YEAR) * 100}%"></i></div>
+        <p class="hint">You move up one year for every ${HOURS_PER_PAY_YEAR} hours flown, on any aircraft, up to year ${PAY_YEARS}.</p></div></div>
+      <div class="card"><header>Seat</header><div class="body">${Object.entries(c.tiers).map(([tier, t]) => `<div class="row" style="margin-bottom:8px"><b>${tier}</b><span class="tag ${t.captain ? "ok" : ""}" style="white-space:nowrap">${t.captain ? "Captain" : "First Officer"}</span><span class="sp mono muted">${t.flights} / ${t.need} flights</span></div>`).join("")}
+        <p class="hint">Each tier moves to Captain pay on its own, in any order: fly that many accepted flights in its aircraft. Hover an aircraft row to see what it covers.</p></div></div>
+    </div>
+    ${payTable("Captain", c)}${payTable("First Officer", c)}`);
+};
 
 /* ---------- account (Tropo's own sign-in, not VATSIM) ---------- */
 
@@ -596,7 +632,7 @@ function render() {
 const act = {
   bid(d) {
     const f = ui.sched, s = (legsCache[f.airline] || []).find(x => x.id === d.id && x.dep === d.dep && x.arr === d.arr);
-    if (!s || !rated(s.airline, f.type) || !fitsRange(f.type, s.distNm)) return;
+    if (!s || !owns(s.airline) || !flyable(s.airline).includes(f.type) || !fitsRange(f.type, s.distNm)) return;
     st.bids.push({ ...s, type: f.type, minutes: blockMinutes(s.distNm, AIRCRAFT[f.type].kt), uid: `b${Date.now()}` });
     toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
   },
@@ -612,12 +648,14 @@ const act = {
   fly(d) {
     const b = st.bids.find(x => x.uid === d.id);
     if (!b || b.dep !== st.location) return;
-    const landingRate = -Math.round(80 + Math.random() * 260), pay = payFor(b.type, b.minutes);
+    const before = career(), landingRate = -Math.round(80 + Math.random() * 260), pay = payFor(b.type, b.minutes, before);
     st.flights.push({ id: `f${Date.now()}`, flight: b.flight, airline: b.airline, dep: b.dep, arr: b.arr, type: b.type, distNm: b.distNm, minutes: b.minutes, landingRate, ts: Date.now(), status: "Accepted", pay });
     st.bids = st.bids.filter(x => x !== b);
     st.location = b.arr;
     charge(pay, `Flight pay ${b.flight} ${b.dep}-${b.arr}`);
-    toast(`${b.flight} filed: ${landingRate} fpm, paid ${fmtMoney(pay)}. You are now at ${b.arr}.`);
+    const after = career(), tier = GROUP_OF[b.type]?.tier;
+    const news = (after.tiers[tier]?.captain && !before.tiers[tier]?.captain ? ` You are now a ${tier} Captain.` : "") + (after.year > before.year ? ` You moved up to pay year ${after.year}.` : "");
+    toast(`${b.flight} filed: ${landingRate} fpm, paid ${fmtMoney(pay)}. You are now at ${b.arr}.${news}`);
   },
   jump(d) {
     const to = AIRPORTS[d.to];
@@ -632,7 +670,7 @@ const act = {
   "buy-airline"(d) {
     const a = AL[d.code];
     if (!a || owns(a.code) || st.balance < a.value) return;
-    st.owned[a.code] = { hubs: [a.hubs[0]], types: [a.types[0]] };
+    st.owned[a.code] = { hubs: [a.hubs[0]] };
     charge(-a.value, `Airline ${a.name}`);
     toast(`You now own ${a.name}`);
   },
@@ -641,10 +679,12 @@ const act = {
     st.owned[d.code].hubs.push(d.id);
     charge(-HUB_PRICE, `Hub ${d.id} (${AL[d.code].name})`);
   },
-  "buy-type"(d) {
-    if (!owns(d.code) || rated(d.code, d.id) || !AL[d.code].types.includes(d.id) || st.balance < RATING_PRICE) return;
-    st.owned[d.code].types.push(d.id);
-    charge(-RATING_PRICE, `Type rating ${d.id} (${AL[d.code].name})`);
+  "buy-rating"(d) {
+    const g = GROUP[d.id];
+    if (!g || st.ratings.includes(g.id) || st.balance < g.rating) return;
+    st.ratings.push(g.id);
+    charge(-g.rating, `Type rating ${g.name}`);
+    toast(`${g.name} rating added. It is good at every airline you own.`);
   },
   "auth-mode"(d) { ui.authMode = d.m; ui.msg = {}; },
   signout() { Auth.logout().then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },

@@ -13,7 +13,7 @@
 // a SkyWest flight is SKW, whoever sold the ticket). The source has no departure
 // times and no aircraft per flight; fleets come from its aircraft list (a partial
 // sample) plus tropo/data-src/fleets.json, a hand-kept list that fills the gaps. The source keeps
-// routes of airlines that have closed: tropo/data-src/exclude.json lists the ones to leave out.
+// routes of airlines that have closed, and some military operators: tropo/data-src/exclude.json lists the ones to leave out.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

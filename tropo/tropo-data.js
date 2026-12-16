@@ -5,24 +5,32 @@
  * scripts/build-tropo-data.mjs.
  */
 
-// Pay category -> hourly rate (USD per block hour).
-export const PAY_SCALES = [
-  { cat: "Light", rate: 26, note: "Piston singles and twins" },
-  { cat: "Turboprop", rate: 34, note: "ATR 72, Dash 8" },
-  { cat: "Regional jet", rate: 46, note: "E175, CRJ-900" },
-  { cat: "Business jet", rate: 58, note: "Global Express, Citation" },
-  { cat: "Narrowbody", rate: 64, note: "A320 family, 737, 717, A220, 757" },
-  { cat: "Widebody", rate: 96, note: "767, 777, 787, 747, A330, A350, A380" },
+// The global pay scale: one row per aircraft group, the same at every airline.
+//   top    Captain year-20 rate (USD per block hour); every other rate comes from it (payRate in tropo-core.js)
+//   tier   which Captain upgrade its flights count toward (CAPTAIN_FLIGHTS in tropo-core.js)
+//   rating price of the group's type rating. A rating belongs to the pilot: it is good at every airline they own.
+//          PLACEHOLDER prices, not agreed yet.
+const G = (id, name, aircraft, top, tier, rating, types) => ({ id, name, aircraft, top, tier, rating, types: types.split(" ") });
+export const PAY_GROUPS = [
+  G("vlw", "Very large widebody", "A380, 747, An-124", 500, "Widebody", 35000, "A388 B744 B748 A124"),
+  G("wide", "Widebody", "777, 787, A350, A330, A340, 767-400, MD-11", 485, "Widebody", 30000, "B772 B77L B773 B77W B788 B789 B78X A359 A35K A332 A333 A338 A339 A337 A342 A343 A345 A346 B764 MD11 DC10 IL96 IL76"),
+  G("b757", "757 / 767 / A300", "757, 767-200/300, A300, A310", 405, "Narrowbody", 20000, "B752 B753 B762 B763 A306 A310"),
+  G("a320", "A320 family", "A318, A319, A320, A321 and neo", 390, "Narrowbody", 12500, "A318 A319 A19N A320 A20N A321 A21N"),
+  G("b737", "737 family", "737-300 to -900 and MAX", 390, "Narrowbody", 12500, "B733 B734 B735 B736 B737 B738 B739 B37M B38M B39M B3XM"),
+  G("md80", "MD-80 / C919", "MD-82/83/88/90, C919", 375, "Narrowbody", 12000, "MD82 MD83 MD88 MD90 C919"),
+  G("a220", "A220", "A220-100/300", 370, "Narrowbody", 11000, "BCS1 BCS3"),
+  G("b717", "717 / Fokker 100", "717-200, Fokker 100", 345, "Narrowbody", 10000, "B712 F100"),
+  G("ejet", "E-Jet E190/E195", "E190, E195 and E2", 290, "Narrowbody", 9000, "E190 E195 E290 E295"),
+  G("rjl", "Large regional jet", "CRJ-700/900/1000, E170, E175, Superjet, ARJ21", 250, "Regional", 7500, "CRJ7 CRJ9 CRJX E170 E75L E75S SU95 AJ27"),
+  G("rjs", "Small regional jet", "CRJ-100/200, ERJ-135/145, BAe 146, Avro RJ, Fokker 70", 200, "Regional", 6000, "CRJ1 CRJ2 E135 E145 B461 B462 B463 RJ85 RJ1H F70 J328"),
+  G("tpl", "Large turboprop", "ATR 72, Dash 8-400, Saab 2000, Fokker 50", 165, "Regional", 5000, "AT72 AT73 AT75 AT76 DH8D SB20 F50"),
+  G("tps", "Small turboprop", "ATR 42, Dash 8-100/200/300, Saab 340, Brasilia, Beech 1900", 140, "Regional", 4000, "AT43 AT45 AT46 DH8A DH8B DH8C SF34 E120 B190 JS41"),
+  G("comm", "Commuter", "Caravan, Twin Otter, PC-12, King Air, Tecnam P2012", 100, "Regional", 3000, "C208 DHC6 PC12 BE20 P212"),
+  G("bizl", "Large business jet", "Global, Gulfstream, Falcon 900/7X, Legacy, Challenger 600", 260, "Regional", 12000, "GLEX GL5T GL7T GLF4 GLF5 GLF6 GA5C GA7C F900 FA7X E35L CL60"),
+  G("bizs", "Light / midsize business jet", "Citation, Phenom, Praetor, Learjet, Challenger 300/350, PC-24", 190, "Regional", 7500, "C56X C680 C68A C700 C750 C25B E55P E545 E550 LJ45 LJ60 CL30 CL35 GALX G280 F2TH PC24 H25B"),
 ];
 
 export const HUB_PRICE = 450;      // an extra hub at an owned airline
-export const RATING_PRICE = 600;   // an extra type rating at an owned airline
-
-export const RANKS = [
-  { name: "Cadet", hours: 0 }, { name: "Second Officer", hours: 25 }, { name: "First Officer", hours: 100 },
-  { name: "Senior First Officer", hours: 300 }, { name: "Captain", hours: 600 }, { name: "Senior Captain", hours: 1200 },
-  { name: "Training Captain", hours: 2500 },
-];
 
 // Other pilots (leaderboard, community, live map). Invented names.
 export const PILOTS = [
@@ -58,10 +66,8 @@ export const SEED_FLIGHTS = [
   ["AAL1128", "KMIA", "KJFK", "A321", 23, -192], ["DAL44", "KJFK", "LOWW", "B763", 30, -224], ["DAL45", "LOWW", "KJFK", "B763", 33, -341],
   ["DAL870", "KATL", "KLAX", "B752", 40, -176], ["DAL871", "KLAX", "KSFO", "B739", 41, -203],
 ];
-export const SEED_OWNED = {
-  DAL: { hubs: ["KATL"], types: ["B712", "A321", "B739", "B752", "B763"] },
-  AAL: { hubs: ["KCLT", "KMIA"], types: ["A319", "A321"] },
-};
+export const SEED_OWNED = { DAL: { hubs: ["KATL"] }, AAL: { hubs: ["KCLT", "KMIA"] } };
+export const SEED_RATINGS = ["b717", "a320", "b737", "b757"];   // PAY_GROUPS ids
 
 // Sample traffic for the Live Map until the tracker reports real positions: [pilot index, flight, dep, arr, type]
 export const LIVE_SAMPLE = [

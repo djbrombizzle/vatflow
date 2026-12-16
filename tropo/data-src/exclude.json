@@ -15,5 +15,7 @@
   "TCX": "Thomas Cook Airlines, closed 2019",
   "BEE": "Flybe, closed 2023",
   "WOW": "WOW air, closed 2019",
-  "JAI": "Jet Airways, closed 2019"
+  "JAI": "Jet Airways, closed 2019",
+  "RFR": "Royal Air Force: military, not an airline",
+  "RRR": "Royal Air Force: military, not an airline"
 }
