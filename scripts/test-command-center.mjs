@@ -258,6 +258,10 @@ t("advisories: numbering and formats", () => {
 });
 
 t("FSM colouring keys and arrived flights", () => {
+  assert.equal(normApt("YYZ"), "CYYZ");
+  assert.equal(normApt("PHL"), "KPHL");
+  assert.equal(normApt("ZNY"), "ZNY");
+  assert.equal(normApt("EGLL"), "EGLL");
   assert.equal(departureFixOf("DEEZZ5 CANDR J60 PSB", "KLGA"), "DEEZZ");
   assert.equal(departureFixOf("KLGA DCT WHITE J209 SBY", "KLGA"), "WHITE");
   assert.equal(departureFixOf("J60 PSB", "KLGA"), "PSB");
