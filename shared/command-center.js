@@ -324,6 +324,16 @@ const DESCENT_FT_PER_NM = 318; // 3 degrees
  * When a flight (or prefile) takes off: airborne → null; on the ground →
  * filed time if still ahead, else now + taxi.
  */
+/**
+ * The proposed wheels-up time from the flight plan alone: the P-time, plus 10
+ * minutes taxi for a prefile (as departureTime). A fixed reference for an
+ * EDCT's delay: it does not move as the clock runs.
+ */
+export function proposedWheelsUp(f, now) {
+  const filed = hhmmToMs(f.deptime, now);
+  return filed == null ? null : filed + (f.prefile ? 10 * 60e3 : 0);
+}
+
 export function departureTime(f, now, taxiMin = 15) {
   if (f.air) return null;
   const filed = hhmmToMs(f.deptime, now);
@@ -577,8 +587,10 @@ export function arrivalDelay(etas, aar, now, windowMin = 120) {
  * arrivals: [{cs, dep, eta, etd, active, depCenter?, depDistNm?}]
  * opts: {aar, start, end, now, scope:{mode:'all'|'centers'|'distance', centers:[...], distanceNm}}
  *
- * Arrival slots run every 60/aar minutes from `start`. Flights are taken in
- * ETA order. Exempt flights (airborne, outside the scope, or departing within
+ * Arrival slots run every 60/aar minutes from `start`; each slot covers the
+ * time up to the next one. A flight whose own slot is free keeps its ETA (no
+ * delay, so an airport under its rate delays nobody); otherwise it gets the
+ * next free slot. Flights are taken in ETA order. Exempt flights (airborne, outside the scope, or departing within
  * `exemptDepMin` minutes) keep their ETA and use the first free slot at or after
  * it. Controlled flights get the first free slot at or after their ETA. Their
  * delay moves the departure: EDCT = ETD + delay. Flights with an ETA outside
@@ -596,10 +608,11 @@ export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all"
         : true;
   const used = new Set();
   const slotAtOrAfter = (t) => {
-    let k = Math.max(0, Math.ceil((t - start) / gap - 1e-9));
+    const own = Math.max(0, Math.floor((t - start) / gap + 1e-9));
+    let k = own;
     while (used.has(k)) k++;
     used.add(k);
-    return start + k * gap;
+    return k === own ? t : start + k * gap;
   };
   // Exempt flights first: they are where they are.
   const isExempt = (a) => a.active || !inScope(a) || (a.etd != null && a.etd - now < exemptDepMin * 60e3);
