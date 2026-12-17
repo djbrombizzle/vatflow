@@ -290,7 +290,7 @@ export const COMMAND_CENTER_HELP = {
       title: "Monitor/Alert",
       items: [
         "Each flight is flown forward along its filed route for 2 hours (climb and descent included). Sectors are counted per 15 minutes; airports count arrivals against AAR/4.",
-        "<b>Red</b>: active (airborne) flights alone exceed the MAP. <b>Yellow</b>: active plus proposed (not yet departed) flights do. <b>Green</b>: traffic, but under the MAP. Red and yellow sectors are hatched on the map; green ones show for the strata ticked under Alerts (high sectors by default). A legend sits in the lower right while alerts are on.",
+        "<b>Red</b>: active (airborne) flights alone exceed the MAP. <b>Yellow</b>: active plus proposed (not yet departed) flights do. <b>Green</b>: traffic, but under the MAP. Red and yellow sectors are hatched on the map; green ones show for the strata ticked under Alerts (high sectors by default); sectors of those strata with no traffic in the alert window show as a plain outline, so none look missing. A legend sits in the lower right while alerts are on.",
         "The Monitor/Alert list shows alerts only; tick <b>All elements</b> to list the green ones too. With a default MAP of 10 aircraft per 15 minutes most VATSIM sectors stay green: lower it under Alerts → Set default MAP, or per element in its Alert Graph.",
         "Click an element for its Alert Graph (red active, yellow proposed, MAP line) and timeline. Click a time box for its flights. Each element's MAP can be changed; the sector default is under Alerts.",
       ],
