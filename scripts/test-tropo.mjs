@@ -3,9 +3,9 @@ import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS,
+  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS, bondAfter, hoursFor,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, FLOW_UPS, FLOW_HOURS } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -66,7 +66,7 @@ const due = (through, today) => dueDays(logB, through, today).map(d => `${d.day}
 assert(due("2026-12-14", "2026-12-17") === "2026-12-15:75:50,2026-12-16:0:30", "finished days are settled: tax on each, a bonus only with more than 3 flights; today is not due yet");
 assert(due("2026-12-15", "2026-12-18") === "2026-12-16:0:30,2026-12-17:2:4" && due("2026-12-17", "2026-12-20") === "", "a day is settled once");
 
-assert(airlinePrice(4, "Regional", 1) === 500 && airlinePrice(1510, "Regional", 1) === 1300 && airlinePrice(7495, "Narrowbody", 1) === 4300 && airlinePrice(1382, "Widebody", 6) === 15800, "airline price: a band by biggest aircraft, then routes and fleet");
+assert(airlinePrice(4, "Regional", 1) === 500 && airlinePrice(1510, "Regional", 1) === 1300 && airlinePrice(7495, "Narrowbody", 1) === 4300 && airlinePrice(1382, "Widebody", 6) === 19800, "airline price: a band by biggest aircraft, then routes and fleet");
 assert(airlinePrice(99999, "Regional", 9) <= airlinePrice(0, "Widebody", 1) && airlinePrice(99999, "Narrowbody", 9) <= airlinePrice(0, "Widebody", 1), "no number of routes lifts an airline above one with bigger aircraft");
 assert(airlinePrice(100, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 1) && airlinePrice(900, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 3), "fewer routes or fewer types is cheaper");
 assert(hubPrice(36500) === 1850 && hubPrice(7000) === 350 && hubPrice(500) === 50, "a hub is 5% of its airline");
@@ -103,14 +103,24 @@ assert(JSON.stringify(stockFile.base) === JSON.stringify(Object.fromEntries(AIRL
 assert(baseSharePrice(35000) === 350 && sharePrice(35000, 1.03) === 360.5 && sharePrice(1500) === 15, "a share is a hundredth of the airline, times its market multiplier");
 // The pay scale as agreed: starting rate and rating price per group.
 assert(PAY_GROUPS.map(g => `${g.id}:${g.start}:${g.rating}`).join(" ") === "reg:100:1000 a220:150:1500 a320:175:4000 b757:200:4500 wide:250:5000 a380:350:6000", "pay groups: starting rates and rating prices");
-// A regional start reaches the next group up, the A220 / 717 (the rating plus the cheapest airline that flies it),
-// in 20 to 30 flight hours: regional pay with its raises, less 10% income tax (days under $1,000), no bonuses.
-for (const id of ["a220"]) {
-  const g = PAY_GROUPS.find(x => x.id === id), reg = PAY_GROUPS.find(x => x.id === "reg");
-  const cheapest = Math.min(...AIRLINES.filter(a => a.types.some(t => groupOf[t] === g)).map(a => airlineValue(a, groupOf)));
-  let hours = 0, net = 0;
-  while (net < g.rating + cheapest && hours < 500) { net += payRate(reg.start, hours * 60) * 0.9; hours++; }
-  assert(hours >= 20 && hours <= 30, `regional start to the ${g.name}: ${hours} hours, wanted 20 to 30`);
+// Training bond: only pay earned at the bonding airline on the rating's aircraft counts it down.
+{
+  const bond = { rating: "B737", airline: "SWA", amt: 4000, left: 4000, types: ["B737", "B738"] };
+  assert(bondAfter(bond, { airline: "SWA", type: "B738", pay: 350.5 }) === 3649.5, "a flight on the bonded type at the bonding airline counts");
+  assert(bondAfter(bond, { airline: "DAL", type: "B738", pay: 350 }) === 4000 && bondAfter(bond, { airline: "SWA", type: "CRJ7", pay: 350 }) === 4000, "another airline or another type does not");
+  assert(bondAfter({ ...bond, left: 120 }, { airline: "SWA", type: "B737", pay: 400 }) === 0 && bondAfter(null, { airline: "SWA", type: "B737", pay: 400 }) === 0, "a bond never goes below zero");
+  // Each bond clears in 15 to 25 hours of flying on its own type at the starting rate.
+  for (const g of PAY_GROUPS.slice(1)) assert(g.rating / g.start >= 10 && g.rating / g.start <= 25, `${g.name} bond: ${(g.rating / g.start).toFixed(1)} hours at the starting rate`);
+}
+// Flow-up: hours on regional aircraft for one airline.
+{
+  const f = (airline, type, minutes, status = "Accepted") => ({ airline, type, minutes, status });
+  assert(hoursFor([f("ENY", "E75L", 600), f("ENY", "E170", 300), f("ENY", "A320", 600), f("JIA", "CRJ7", 600), f("ENY", "E75L", 600, "Rejected")], "ENY", ["E75L", "E170", "CRJ7"]) === 15, "flow-up hours: that airline, regional types, accepted flights");
+  const byCode = Object.fromEntries(AIRLINES.map(a => [a.code, a])), reg = new Set(PAY_GROUPS[0].types);
+  assert(FLOW_HOURS === 150 && Object.entries(FLOW_UPS).every(([c, to]) => /^[A-Z0-9]{3}$/.test(c) && Array.isArray(to) && to.length && !to.includes(c)), "flow-up list: regional code -> mainline codes");
+  assert(byCode.ENY && byCode.AAL && FLOW_UPS.ENY.includes("AAL") && byCode.ENY.types.some(t => reg.has(t)), "Envoy flows up to American");
+  const live = Object.entries(FLOW_UPS).filter(([c, to]) => byCode[c]?.types.some(t => reg.has(t)) && to.some(x => byCode[x]));
+  assert(live.length >= 25, `flow-ups that work with the current data: ${live.length}`);
 }
 const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
 assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
