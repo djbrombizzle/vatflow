@@ -2052,6 +2052,9 @@ function renderOis() {
   for (const a of localActive("gs")) gsRows.push({ apt: a.apt, time: zTime(a.until), fac: (a.facilities || []).join("/"), reason: a.reason || "" });
   const delays = airportStatuses().filter((s) => s.delay.maxMin > 15 || s.color === "orange");
   const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
+  // Only FCAs in force: the inactive ones are just a count in the header.
+  const activeFcaList = R.fcas.filter((f) => f.enabled);
+  const offFcas = R.fcas.length - activeFcaList.length;
   const table = (title, head, rows) => `<div style="margin-bottom:6px"><div class="oishd">${title}</div><table class="grid ois"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${head.length}" class="muted">NONE</td></tr>`}</tbody></table></div>`;
   b.innerHTML = `<div style="display:grid;grid-template-columns:120px 1fr;gap:6px">
     <div style="text-align:center;font:bold 11px var(--ui)">VATFLOW<br>OIS<br>SYSTEM<div style="font:bold 13px var(--mono);margin-top:10px">${CC.mmddyyyy(now)}</div><div style="font:bold 22px var(--mono);margin-top:6px">${new Date(now).toISOString().slice(11, 19)}</div><div class="small muted" style="margin-top:8px">Hub ${R.hubState === "ok" ? "connected" : "offline"}<br>Refreshes with the feed</div><div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><button class="btn" id="oisEdct">EDCT list (GDP)</button><button class="btn" id="oisCfr">CFR list (FCA)</button></div></div>
@@ -2060,7 +2063,7 @@ function renderOis() {
     ${table("GROUND STOPS", ["ARPT", "TIME", "FACILITIES", "REASON"], gsRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.time}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td></tr>`))}
     ${table("DELAY INFO", ["ARPT", "A/D", "DD", "TIME", "REASON"], delays.map((s) => `<tr><td><b>${esc(s.icao.replace(/^K/, ""))}</b></td><td>A</td><td class="num">+${s.delay.maxMin}</td><td>${CC.fmtZ(now)}</td><td>${esc(s.reason)}</td></tr>`))}
     ${table("RESTRICTIONS (NTML)", ["REQ", "PROV", "RESTRICTION", "START", "STOP"], restr.map((r) => `<tr><td>${esc(r.requesting)}</td><td>${esc(r.providing)}</td><td>${esc(r.restriction)}</td><td>${esc(r.start || "")}</td><td>${esc(r.stop || "")}</td></tr>`))}
-    ${table("FLOW CONSTRAINED AREAS (CFR TIMES ISSUED IN IDST)", ["FCA", "STATUS", "CFR RELEASES"], R.fcas.map((f) => `<tr><td>${esc(f.name || f.id)}</td><td>${f.enabled ? "ACTIVE" : "OFF"}</td><td class="num">${Object.keys(f.releases || {}).length || 0}</td></tr>`))}
+    ${table(`FLOW CONSTRAINED AREAS (CFR TIMES ISSUED IN IDST)${offFcas ? ` \u00b7 ${offFcas} OFF NOT SHOWN` : ""}`, ["FCA", "STATUS", "CFR RELEASES"], activeFcaList.map((f) => `<tr><td>${esc(f.name || f.id)}</td><td>ACTIVE</td><td class="num">${Object.keys(f.releases || {}).length || 0}</td></tr>`))}
     </div></div>`;
   $("#oisEdct", b).onclick = () => openRelList("edct");
   $("#oisCfr", b).onclick = () => openRelList("cfr");
