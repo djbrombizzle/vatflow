@@ -783,7 +783,8 @@ function buildStripList(fca, s) {
       : "";
 
     if (c.phase === "gnd") {
-      const wheelsUp = groundWheelsUpMs(c);
+      // A CFR time shows only once a release is issued (RDY): never a projection, so it can't pass for an EDCT.
+      const wheelsUp = c.frozen ? groundWheelsUpMs(c) : null;
       const edct = wheelsUp ? fmtZulu(wheelsUp) : "—";
       const gsLabel = (c.p.gs || 0) >= 20 ? `${Math.round(c.p.gs)}kt` : "depart";
       const held = c.delay >= 30;
@@ -809,9 +810,9 @@ function buildStripList(fca, s) {
         `<div><div class="cs"><span class="ph gnd">${frozen ? "RLSD" : "CFR"}</span> ${escapeHtml(c.p.callsign)} ` +
         `<span style="color:var(--muted);font-weight:400">${escapeHtml(c.p.type || "")}</span></div>` +
         `<div class="info">${escapeHtml(c.p.dep || "????")} → ${escapeHtml(c.p.arr || "????")} · FL${fl} · ${gsLabel} · ` +
-        `${Math.round(c.dist)}nm to line · cross ${fmtZulu(c.ctaMs)}${winTxt}</div>${gapLine}</div>` +
-        `<div class="eta"><div class="big" style="color:${frozen ? "#56d364" : held ? delayColor(c.delay) : "var(--text)"}">${edct}</div>` +
-        `<div class="dl ${cls}">${frozen ? "released" : held ? "hold +" + fmtClock(c.delay) : "no delay"}</div></div>` +
+        `${Math.round(c.dist)}nm to line${frozen ? ` · cross ${fmtZulu(c.ctaMs)}` : ""}${winTxt}</div>${gapLine}</div>` +
+        `<div class="eta"><div class="big" style="color:${frozen ? "#56d364" : "var(--muted)"}" title="${frozen ? "CFR release time" : "No CFR issued: a time appears only after RDY in IDST"}">${edct}</div>` +
+        `<div class="dl ${cls}">${frozen ? "released" : "not issued" + (held ? " · hold +" + fmtClock(c.delay) : "")}</div></div>` +
         `<div style="display:flex;flex-direction:column;align-items:center">${rmBtn}${rdyBtn}</div>`;
     } else {
       strip.innerHTML =

@@ -7,7 +7,7 @@ import {
   groundStopAdvisory, hhmmToMs, isMilitary, modelGdp, nextAdvisoryNumber, nextTelcon, normApt, normFlight,
   opsPlanAdvisory, parseFilterSpec, pathLengthNm, pointAlong, pointInRing, predictTrack, rerouteAdvisory,
   searchCdrs, searchPlays, sectorLoads, segmentsCross, trimPathFrom, OEP35, fmtZ, ddhhmm,
-  departureFixOf, carrierOf, hasArrived,
+  departureFixOf, carrierOf, hasArrived, releaseCompliance,
 } from "../shared/command-center.js";
 import { parsePlay } from "./build-playbook-data.mjs";
 
@@ -269,6 +269,17 @@ t("FSM colouring keys and arrived flights", () => {
   assert.ok(!hasArrived({ air: true, lat: 33.65, lon: -84.42 }, lga, atl));
   assert.ok(!hasArrived({ air: false, lat: 40.78, lon: -73.87 }, lga, atl), "still at the departure field");
   assert.ok(!hasArrived({ air: false, lat: 33.65, lon: -84.42 }, atl, atl), "same field both ends: not arrived");
+});
+
+t("release compliance: EDCT and CFR windows", () => {
+  const T = NOW + 30 * MIN;
+  assert.equal(releaseCompliance({ t: T, now: NOW }).code, "WAITING");
+  assert.equal(releaseCompliance({ t: T, now: T - 4 * MIN }).code, "DUE");
+  assert.equal(releaseCompliance({ t: T, now: T + 6 * MIN }).code, "PAST");
+  assert.equal(releaseCompliance({ t: T, now: T, air: true, wheelsUp: T + 4 * MIN }).code, "COMPLIANT");
+  assert.equal(releaseCompliance({ t: T, now: T, air: true, wheelsUp: T + 4 * MIN, earlyMin: 2, lateMin: 1 }).code, "LATE", "CFR window is -2/+1");
+  assert.equal(releaseCompliance({ t: T, now: T, air: true, wheelsUp: T - 3 * MIN, earlyMin: 2, lateMin: 1 }).code, "EARLY");
+  assert.equal(releaseCompliance({ t: T, now: T, air: true }).code, "AIRBORNE");
 });
 
 console.log(`\n${passed} passed`);

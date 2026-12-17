@@ -515,6 +515,25 @@ export function hasArrived(f, depLL, arrLL, radiusNm = 8) {
 }
 
 /**
+ * Release-time compliance for an EDCT (GDP, FAA window -5/+5 min) or a CFR
+ * (FCA call for release, VATFLOW window -2/+1 min). `wheelsUp` is when the
+ * flight was seen getting airborne (null if not seen). Returns
+ * {code, text}: WAITING, DUE, PAST, COMPLIANT, EARLY, LATE, AIRBORNE.
+ */
+export function releaseCompliance({ t, now, air = false, wheelsUp = null, earlyMin = 5, lateMin = 5 }) {
+  const lo = t - earlyMin * 60e3, hi = t + lateMin * 60e3;
+  if (air || wheelsUp != null) {
+    if (wheelsUp == null) return { code: "AIRBORNE", text: "airborne (departure not seen)" };
+    if (wheelsUp < lo) return { code: "EARLY", text: `early ${Math.round((t - wheelsUp) / 60e3)} min` };
+    if (wheelsUp > hi) return { code: "LATE", text: `late ${Math.round((wheelsUp - t) / 60e3)} min` };
+    return { code: "COMPLIANT", text: "departed in window" };
+  }
+  if (now < lo) return { code: "WAITING", text: `in ${Math.round((t - now) / 60e3)} min` };
+  if (now <= hi) return { code: "DUE", text: "window open" };
+  return { code: "PAST", text: `window passed ${Math.round((now - hi) / 60e3)} min ago` };
+}
+
+/**
  * Count arrivals into bins: [{t, total, byKey:{key: n}, flights:[...]}].
  * `arrivals`: [{eta, key, ...}].
  */
