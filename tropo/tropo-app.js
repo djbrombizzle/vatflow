@@ -301,7 +301,9 @@ function liveTraffic(now = Date.now()) {
 
 /* ---------- views ---------- */
 
-const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, fare: {}, lb: "hours" };
+const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, fare: {}, buy: {}, lb: "hours" };
+/** The hub that comes free with an airline: the one picked on its page, else its first. */
+const freeHub = a => (a.hubs.includes(ui.buy[a.code]) ? ui.buy[a.code] : a.hubs[0]);
 const view = {};
 
 view.dashboard = () => {
@@ -422,19 +424,27 @@ view.schedules = () => {
   const f = ui.sched, mine = Object.keys(st.owned);
   const head = "Real flights, listed under the airline that operates them. You see the airlines you own; pick an aircraft you are rated on, then bid.";
   if (!mine.length) return page("Schedules", head, `<div class="card"><div class="empty">You don't own an airline yet. Buy one in <a href="#/upgrades" style="color:var(--dawn)">Career Upgrades</a> to see its flights.</div></div>`);
-  if (!mine.includes(f.airline)) f.airline = mine[0];
-  const types = flyable(f.airline);
-  if (!types.includes(f.type)) f.type = types[0];
-  const all = types.length ? legsOf(f.airline) : [];
+  // "" is All: every airline you own, or every aircraft you are rated on.
+  if (f.airline && !mine.includes(f.airline)) f.airline = "";
+  const lines = f.airline ? [f.airline] : mine;
+  const types = [...new Set(lines.flatMap(flyable))].sort();
+  if (f.type && !types.includes(f.type)) f.type = "";
+  const who = f.airline ? esc(AL[f.airline].name) : "Your airlines", what = f.type ? `the ${acName(f.type)}` : "your aircraft";
+  const loaded = lines.map(c => [c, legsOf(c)]);
+  // The aircraft the pilot can fly a flight on, best paid first.
+  const fits = s => (f.type ? [f.type] : flyable(s.airline)).filter(t => flyable(s.airline).includes(t) && fitsRange(t, s.distNm))
+    .sort((x, y) => rateFor(y) - rateFor(x) || AIRCRAFT[y].kt - AIRCRAFT[x].kt);
   let body;
-  if (!types.length) body = `<div class="empty">You hold no type rating for an aircraft ${esc(AL[f.airline].name)} flies. Get one on <a href="#/airline/${f.airline}" style="color:var(--dawn)">its page</a>.</div>`;
-  else if (!all) body = '<div class="empty">Loading flights&hellip;</div>';
+  if (!types.length) body = `<div class="empty">You hold no type rating for an aircraft ${f.airline ? esc(AL[f.airline].name) + " flies" : "your airlines fly"}. Get one in <a href="#/upgrades" style="color:var(--dawn)">Career Upgrades</a>.</div>`;
+  else if (loaded.some(([, l]) => !l)) body = '<div class="empty">Loading flights&hellip;</div>';
   else {
-    // One row per city pair: its flight numbers are chosen when bidding. Imported flights come with their
-    // real aircraft, so each is its own row, shown whatever aircraft is picked, as long as the pilot is rated on it.
-    const typeOf = s => s.type || f.type;
-    let rows = [...filterFlights(importsOf(f.airline, all), { dep: f.dep, arr: f.arr }).filter(s => rated(s.type)).map(s => ({ ...s, key: s.id, flights: [s] })),
-      ...groupPairs(filterFlights(all, { dep: f.dep, arr: f.arr }).filter(s => fitsRange(f.type, s.distNm)))];
+    // One row per airline and city pair: its flight numbers (and, with All aircraft, its aircraft) are chosen when
+    // bidding. Imported flights come with their real aircraft, so each is its own row, as long as the pilot is rated on it.
+    const want = { dep: f.dep, arr: f.arr };
+    let rows = loaded.flatMap(([c, all]) => [
+      ...filterFlights(importsOf(c, all), want).filter(s => rated(s.type) && (!f.type || s.type === f.type)).map(s => ({ ...s, key: s.id, flights: [s], types: [s.type] })),
+      ...groupPairs(filterFlights(all, want)).map(s => ({ ...s, key: `${c}:${s.key}`, types: fits(s) })).filter(s => s.types.length)]);
+    const typeOf = s => s.types[0];
     if (f.here) rows = rows.filter(s => s.dep === st.location);
     const c = career(), bidIds = new Set(st.bids.map(b => b.id + b.dep)), block = s => blockMinutes(s.distNm, AIRCRAFT[typeOf(s)].kt);
     const open = s => s.flights.filter(x => !bidIds.has(x.id + x.dep));   // flight numbers not bid yet
@@ -447,10 +457,12 @@ view.schedules = () => {
     const bidCell = s => {
       const left = open(s);
       if (!left.length) return '<span class="tag teal">Bid</span>';
-      if (s.flights.length === 1) return `<button class="btn sm pri" data-act="bid" data-id="${left[0].id}" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button>`;
-      if (f.pick !== s.key) return `<button class="btn sm pri" data-act="bid-pick" data-pair="${s.key}" title="Choose one of ${left.length} flight numbers">Bid</button>`;
+      const where = `data-airline="${s.airline}" data-dep="${s.dep}" data-arr="${s.arr}"`;
+      if (s.flights.length === 1 && s.types.length === 1) return `<button class="btn sm pri" data-act="bid" data-id="${left[0].id}" data-type="${s.types[0]}" ${where}>Bid</button>`;
+      if (f.pick !== s.key) return `<button class="btn sm pri" data-act="bid-pick" data-pair="${s.key}" title="Choose the flight number${s.types.length > 1 ? " and aircraft" : ""}">Bid</button>`;
       return `<select id="schedNum" aria-label="Flight number ${s.dep} to ${s.arr}">${left.map(x => `<option value="${x.id}">${esc(x.flight)}</option>`).join("")}</select>
-        <button class="btn sm pri" data-act="bid-num" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button><button class="btn sm ghost" data-act="bid-pick" data-pair="">Cancel</button>`;
+        <select id="schedType" aria-label="Aircraft" ${s.types.length > 1 ? "" : "hidden"}>${s.types.map(t => `<option value="${t}">${acName(t)}</option>`).join("")}</select>
+        <button class="btn sm pri" data-act="bid-num" ${where}>Bid</button><button class="btn sm ghost" data-act="bid-pick" data-pair="">Cancel</button>`;
     };
     body = table([
       { h: "Flights", sort: "flights", cell: s => s.imp
@@ -460,20 +472,21 @@ view.schedules = () => {
       { h: "Dep", sort: "dep", cell: s => `${apt(s.dep)} <span class="muted">${aptCity(s.dep)}</span>` },
       { h: "Arr", sort: "arr", cell: s => `${apt(s.arr)} <span class="muted">${aptCity(s.arr)}</span>` },
       { h: "Distance", sort: "dist", cls: "r", cell: s => `${s.distNm} nm` },
+      ...(f.type ? [] : [{ h: "Aircraft", cell: s => `<span class="code" title="${s.types.map(acName).join(", ")}">${typeOf(s)}</span>${s.types.length > 1 ? ` <span class="muted">+${s.types.length - 1}</span>` : ""}` }]),
       { h: "Block", sort: "block", cls: "r", cell: s => fmtDuration(block(s)) },
       { h: "Pay", sort: "pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(typeOf(s), block(s), c))}</span>` },
       { h: "", cls: "r", cell: s => `<span class="acts">${f.pick === s.key ? "" : `<a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware">FlightAware</a>`}${bidCell(s)}</span>` },
     ], p.rows, { sort: { key: "sched", ...sort }, empty: f.here && !f.dep
-      ? `${esc(AL[f.airline].name)} has no flights the ${acName(f.type)} can fly from ${st.location}. Untick "Departing ${st.location}" to see the whole network, or reposition with <a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>.`
+      ? `${who} ${f.airline ? "has" : "have"} no flights ${what} can fly from ${st.location}. Untick "Departing ${st.location}" to see the whole network, or reposition with <a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>.`
       : "No flights match these filters." }) + pager(p, "sched");
   }
   return page("Schedules", head, `
     ${importCard()}
     <div class="split">
       <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="sched">Reset</button></header><div class="body">
-        <label class="f">Airline</label><select data-f="sched.airline">${mine.map(c => `<option value="${c}" ${c === f.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
-        <label class="f">Aircraft</label><select data-f="sched.type">${types.map(t => `<option value="${t}" ${t === f.type ? "selected" : ""}>${acName(t)}</option>`).join("")}</select>
-        ${f.type ? `<p class="hint">Your pay on this aircraft: ${fmtMoney(rateFor(f.type))} an hour.</p>` : ""}
+        <label class="f">Airline</label><select data-f="sched.airline"><option value="">All my airlines</option>${mine.map(c => `<option value="${c}" ${c === f.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
+        <label class="f">Aircraft</label><select data-f="sched.type"><option value="">All my aircraft</option>${types.map(t => `<option value="${t}" ${t === f.type ? "selected" : ""}>${acName(t)}</option>`).join("")}</select>
+        <p class="hint">${f.type ? `Your pay on this aircraft: ${fmtMoney(rateFor(f.type))} an hour.` : "Each route shows your best-paid aircraft for it. Choose the aircraft when you bid."}</p>
         <label class="f">Departure</label><input type="text" data-f="sched.dep" value="${esc(f.dep || "")}" placeholder="DFW, JFK">
         <label class="f">Arrival</label><input type="text" data-f="sched.arr" value="${esc(f.arr || "")}" placeholder="DFW, JFK">
         <div class="checks" style="margin-top:14px">
@@ -636,12 +649,13 @@ view.airline = code => {
   const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
   return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     <div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
-      <div class="muted" style="font-size:12px">${mine ? "Add hubs below. Type ratings are yours at every airline." : `Includes the ${a.hubs[0]} hub; more hubs are ${fmtMoney(a.hubValue)} each. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
-      <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : buyBtn("buy-airline", "", a.value, "Buy airline")}</span></div></div>
+      <div class="muted" style="font-size:12px">${mine ? "Add hubs below. Type ratings are yours at every airline." : `Includes one hub of your choice, free; more hubs are ${fmtMoney(a.hubValue)} each. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
+      <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Free hub</label>
+        <select id="buyHub" style="width:auto" data-f="buy.${code}">${a.hubs.map(h => `<option value="${h}" ${h === freeHub(a) ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>${buyBtn("buy-airline", "", a.value, "Buy airline")}</span>`}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Hubs</header>${table([
         { h: "Airport", cell: h => `${apt(h)} <span class="muted">${aptCity(h)}</span>` },
-        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, a.hubValue) : `<span class="price">${fmtMoney(a.hubValue)}</span>` },
+        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, a.hubValue) : h === freeHub(a) ? '<span class="tag teal">Free with the airline</span>' : `<span class="price">${fmtMoney(a.hubValue)}</span>` },
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
         { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => GROUP_OF[t] === g).map(acName).join(", ")}</div>` },
@@ -850,12 +864,12 @@ const act = {
   },
   // Bid on a route with several flight numbers: open (or close) the flight-number choice on that row.
   "bid-pick"(d) { ui.sched.pick = d.pair || null; },
-  "bid-num"(d) { const id = $("#schedNum")?.value; if (id) act.bid({ id, dep: d.dep, arr: d.arr }); },
+  "bid-num"(d) { const id = $("#schedNum")?.value; if (id) act.bid({ ...d, id, type: $("#schedType")?.value }); },
   bid(d) {
-    const f = ui.sched, s = [...IMPORTS, ...(legsCache[f.airline] || [])].find(x => x.id === d.id && x.dep === d.dep && x.arr === d.arr);
+    const f = ui.sched, s = [...IMPORTS, ...(legsCache[d.airline] || [])].find(x => x.id === d.id && x.airline === d.airline && x.dep === d.dep && x.arr === d.arr);
     if (!s || !owns(s.airline)) return;
-    // An imported flight is flown on its real aircraft; any other on the aircraft picked in the filters.
-    const type = s.imp ? s.type : f.type;
+    // An imported flight is flown on its real aircraft; any other on the aircraft chosen for the bid.
+    const type = s.imp ? s.type : d.type;
     if (s.imp ? !rated(type) : !flyable(s.airline).includes(type) || !fitsRange(type, s.distNm)) return;
     st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type, minutes: blockMinutes(s.distNm, AIRCRAFT[type].kt), uid: `b${Date.now()}` });
     f.pick = null;
@@ -921,9 +935,10 @@ const act = {
   "buy-airline"(d) {
     const a = AL[d.code];
     if (!a || owns(a.code) || st.balance < a.value) return;
-    st.owned[a.code] = { hubs: [a.hubs[0]] };
-    charge(-a.value, `Airline ${a.name}`);
-    toast(`You now own ${a.name}`);
+    const hub = freeHub(a);
+    st.owned[a.code] = { hubs: [hub] };
+    charge(-a.value, `Airline ${a.name} with the ${hub} hub`);
+    toast(`You now own ${a.name}, with a hub at ${hub}`);
   },
   "buy-hub"(d) {
     if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id) || st.balance < AL[d.code].hubValue) return;
