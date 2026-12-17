@@ -58,3 +58,31 @@ export const LIVE_SAMPLE = [
   [0, "UAL617", "KDEN", "KORD", "B738"], [1, "BAW117", "EGLL", "KJFK", "B77W"], [3, "ACA854", "CYYZ", "EGLL", "B789"],
   [4, "DAL1588", "KATL", "KMIA", "A321"], [8, "QFA12", "KLAX", "YSSY", "A388"],
 ];
+
+// FlightStats (IATA) equipment code -> aircraft types it can mean, likeliest first. Used for flights
+// pilots import: the hub reports the real flight's equipment code, the site turns it into a type
+// (equipType in tropo-core.js). A code that is not here cannot be imported, so add to it as codes turn up.
+export const EQUIP = {
+  388: "A388", 380: "A388", 744: "B744", 747: "B744 B748", "74H": "B748", 748: "B748", "74Y": "B744", "74N": "B748",
+  772: "B772", "77L": "B77L", 773: "B773", "77W": "B77W", 777: "B77W B772 B773 B77L", "77X": "B77L", "77F": "B77L",
+  788: "B788", 789: "B789", 781: "B78X", 787: "B789 B788 B78X",
+  359: "A359", 351: "A35K", 350: "A359 A35K",
+  332: "A332", 333: "A333", 338: "A338", 339: "A339", 330: "A333 A332 A339 A338", "33X": "A332",
+  342: "A342", 343: "A343", 345: "A345", 346: "A346", 340: "A343 A346 A342 A345",
+  762: "B762", 763: "B763", 764: "B764", 767: "B763 B764 B762", "76W": "B763", "76F": "B763", "76X": "B763", "76Y": "B763",
+  752: "B752", 753: "B753", 757: "B752 B753", "75W": "B752", "75F": "B752", "75T": "B753",
+  AB6: "A306", ABY: "A306", 310: "A310", 313: "A310", M11: "MD11", M1F: "MD11", D10: "DC10",
+  318: "A318", 319: "A319", "31N": "A19N", 320: "A320", "32A": "A320", "32N": "A20N", 321: "A321", "32B": "A321", "32Q": "A21N", "32S": "A320 A321 A319",
+  733: "B733", 734: "B734", 735: "B735", 736: "B736", "73G": "B737", "73W": "B737", 738: "B738", "73H": "B738", 739: "B739", "73J": "B739",
+  737: "B738 B737 B739", "7M7": "B37M", "7M8": "B38M", "7M9": "B39M", "7MJ": "B3XM",
+  M80: "MD82 MD83 MD88", M82: "MD82", M83: "MD83", M88: "MD88", M90: "MD90", 919: "C919",
+  221: "BCS1", CS1: "BCS1", 223: "BCS3", CS3: "BCS3", 717: "B712", 100: "F100", F70: "F70",
+  E90: "E190", E95: "E195", 290: "E290", 295: "E295", E70: "E170", E75: "E75L E75S", E7W: "E75L", EMJ: "E190 E75L E195 E170",
+  CR1: "CRJ1", CR2: "CRJ2", CR7: "CRJ7", CR9: "CRJ9", CRK: "CRJX", CRJ: "CRJ9 CRJ7 CRJ2",
+  ER3: "E135", ER4: "E145", ERD: "E145", ERJ: "E145 E135",
+  141: "B461", 142: "B462", 143: "B463", 146: "B462 B463 B461", AR8: "RJ85", AR1: "RJ1H", SU9: "SU95",
+  AT4: "AT45 AT46 AT43", AT5: "AT45", AT7: "AT76 AT75 AT72", ATR: "AT76 AT75 AT72 AT45",
+  DH1: "DH8A", DH2: "DH8B", DH3: "DH8C", DH4: "DH8D", DH8: "DH8D DH8C DH8B DH8A",
+  SF3: "SF34", S20: "SB20", F50: "F50", EM2: "E120", BEH: "B190", BE1: "B190", J41: "JS41",
+  CNC: "C208", DHT: "DHC6", PL2: "PC12",
+};

@@ -2,10 +2,10 @@
 import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payYear, payRate, captainProgress, PAY_YEARS, CAPTAIN_FLIGHTS,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, LIVE_SAMPLE } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, LIVE_SAMPLE, EQUIP } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -101,5 +101,17 @@ assert(!routes("DAL").KATL.KMIA.split(" ").some(n => /^9\d\d\d$/.test(n)), "posi
 assert(LIVE_SAMPLE.every(([, , dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "live map sample uses known airports and types");
 const starters = AIRLINES.filter(a => starterAirline(airlineCategory(a, AIRCRAFT), [...new Set(a.types.map(t => groupOf[t].id))]));
 assert(starters.length > 100 && starters.every(a => a.hubs.length && starterRatings(a.types.map(t => groupOf[t].id)).length), "plenty of starting airlines, each with a hub and a rating to start on");
+
+// Imported flights (FlightAware link, checked by vatflow-hub against FlightStats).
+const knownType = t => !!AIRCRAFT[t] && !!groupOf[t];
+assert(equipType("32B", EQUIP, ["A321", "B739"], knownType) === "A321" && equipType("E75", EQUIP, ["E75S"], knownType) === "E75S", "equipment code to the airline's own type");
+assert(equipType("777", EQUIP, ["A320"], knownType) === "B77W" && equipType("ZZZ", EQUIP, ["A320"], knownType) === null && equipType("32B", EQUIP, [], () => false) === null, "else the likeliest known type; unknown codes give nothing");
+const allGroupTypes = new Set(PAY_GROUPS.flatMap(g => g.types));
+assert(Object.values(EQUIP).every(v => v.split(" ").every(t => allGroupTypes.has(t))), "every equipment code names aircraft on the pay scale");
+assert(liveImports([{ ts: Date.parse("2026-12-16T00:00:00Z") }, { ts: Date.parse("2026-12-18T00:00:00Z") }], "2026-12-17T00:00:00Z").length === 1 && liveImports([{ ts: 5 }], "").length === 1, "an import lasts until the schedule is rebuilt after it");
+const built = load("airlines").builtAt, codes = load("codes");
+assert(!Number.isNaN(Date.parse(built)), "the schedule data says when it was built");
+assert(AIRLINES.every(a => Array.isArray(codes.airlines[a.code])) && codes.airlines.DAL[0] === "DL" && codes.airlines.SKW[0] === "OO", "ticket codes for the hub: airlines");
+assert(codes.airports.ATL === "KATL" && codes.airports.LHR === "EGLL" && Object.values(codes.airports).every(c => AIRPORTS[c]), "ticket codes for the hub: airports");
 
 console.log(`tropo: ${passed} assertions passed`);

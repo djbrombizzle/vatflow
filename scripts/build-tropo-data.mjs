@@ -6,6 +6,7 @@
 // With no path it clones the repository into a temp folder. Writes:
 //   tropo/data/airlines.json       every airline with flights: name, hubs, fleet, flights (legs) and routes (pairs)
 //   tropo/data/airports.json       every airport those flights use
+//   tropo/data/codes.json          ticket (IATA) codes of those airlines and airports, for vatflow-hub
 //   tropo/data/aircraft.json       every aircraft type in a fleet: name, pay category, cruise speed, range
 //   tropo/data/routes/<CODE>.json  that airline's flights: { dep: { arr: "flight numbers" } }
 //
@@ -129,7 +130,7 @@ for (const f of csvFiles(path.join(src, "airports", "schema-01"))) {
   for (const r of readCsv(f)) {
     const lat = Number(r.Latitude), lon = Number(r.Longitude);
     if (!r.Code || !Number.isFinite(lat) || !Number.isFinite(lon) || (!lat && !lon)) continue;
-    airports[r.Code] = { code: r.ICAO || r.Code, name: r.Name, city: r.Location, country: r.CountryISO2, lat, lon };
+    airports[r.Code] = { code: r.ICAO || r.Code, iata: r.IATA, name: r.Name, city: r.Location, country: r.CountryISO2, lat, lon };
   }
 }
 const airlineRows = Object.fromEntries(readCsv(path.join(src, "airlines", "schema-01", "airlines.csv")).map(r => [r.Code, r]));
@@ -243,7 +244,16 @@ for (const code of Object.keys(byAirline).sort()) {
 }
 
 const stamp = execFileSync("git", ["-C", src, "log", "-1", "--format=%cs"], { encoding: "utf8" }).trim();
-fs.writeFileSync(path.join(OUT, "airlines.json"), JSON.stringify({ source: "github.com/vradarserver/standing-data (CC0)", asOf: stamp, airlines }));
+// builtAt: when this build ran. Flights pilots import (FlightAware link, checked by the hub) stay on the
+// schedule until a build newer than the import is published.
+fs.writeFileSync(path.join(OUT, "airlines.json"), JSON.stringify({ source: "github.com/vradarserver/standing-data (CC0)", asOf: stamp, builtAt: new Date().toISOString(), airlines }));
+// Ticket (IATA) codes, read by vatflow-hub to check an imported flight against FlightStats:
+// airlines: callsign code -> [IATA code, name]; airports: IATA -> ICAO.
+const iataOf = code => (/^[A-Z0-9]{2}$/.test(airlineRows[code]?.IATA || "") ? airlineRows[code].IATA : "");
+fs.writeFileSync(path.join(OUT, "codes.json"), JSON.stringify({
+  airlines: Object.fromEntries(airlines.map(a => [a.code, [iataOf(a.code), a.name]])),
+  airports: Object.fromEntries([...usedAirports].sort().filter(c => /^[A-Z0-9]{3}$/.test(byIcao[c].iata || "")).map(c => [byIcao[c].iata, c])),
+}));
 // icao: [name, city, country, lat, lon]
 fs.writeFileSync(path.join(OUT, "airports.json"), JSON.stringify(Object.fromEntries([...usedAirports].sort().map(c => {
   const a = byIcao[c];

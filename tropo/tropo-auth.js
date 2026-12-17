@@ -17,11 +17,11 @@ function setPilot(p) {
   window.dispatchEvent(new CustomEvent("tropo-auth-changed", { detail: { pilot } }));
 }
 
-/** Calls a /tropo/auth route. Resolves {ok, status, ...body}; never throws. */
-async function call(method, route, body) {
+/** Calls a hub route under /tropo/ (e.g. "schedule/imports") with the pilot's token. Resolves {ok, status, ...body}; never throws. */
+export async function api(method, route, body) {
   try {
     const token = getToken();
-    const res = await fetch(`${getAccessApiBase()}/tropo/auth/${route}`, {
+    const res = await fetch(`${getAccessApiBase()}/tropo/${route}`, {
       method,
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -32,6 +32,8 @@ async function call(method, route, body) {
     return { ok: false, status: 0, error: "Can't reach the Tropo server. Check your connection and try again." };
   }
 }
+
+const call = (method, route, body) => api(method, `auth/${route}`, body);
 
 function signedIn(r) {
   if (r.ok) { setToken(r.token); setPilot(r.pilot); }
