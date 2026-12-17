@@ -21,9 +21,9 @@ export const PAY_GROUPS = [
   G("a320", "A320 / 737", "A318 to A321 and neo, 737-300 to -900 and MAX", 175, "Narrowbody", 4000,
     "A318 A319 A19N A320 A20N A321 A21N B733 B734 B735 B736 B737 B738 B739 B37M B38M B39M B3XM"),
   G("b757", "757 / 767 / A300 / A310", "757, 767, A300, A310", 200, "Narrowbody", 4500, "B752 B753 B762 B763 B764 A306 A310"),
-  G("wide", "Widebody", "A330, A340, A350, 747, 777, 787, MD-11", 225, "Widebody", 5000,
+  G("wide", "Widebody", "A330, A340, A350, 747, 777, 787, MD-11", 250, "Widebody", 5000,
     "B772 B77L B773 B77W B788 B789 B78X A359 A35K A332 A333 A338 A339 A337 A342 A343 A345 A346 B744 B748 MD11 DC10 IL96 IL76 A124"),
-  G("a380", "A380", "A380", 250, "Widebody", 6000, "A388"),
+  G("a380", "A380", "A380", 350, "Widebody", 6000, "A388"),
 ];
 // Type ratings: bought one at a time, per aircraft family. A rating's pay group (and its price) is the
 // PAY_GROUPS entry that holds its aircraft, so the A320 and the 737 are two purchases on one pay scale.
@@ -122,6 +122,11 @@ export const EQUIP = {
   SF3: "SF34", S20: "SB20", F50: "F50", EM2: "E120", BEH: "B190", BE1: "B190", J41: "JS41",
   CNC: "C208", DHT: "DHC6", PL2: "PC12",
 };
+
+// A pilot who takes a regional airline as the free first airline starts at the lowest pay, so they get a
+// signing bonus. It is sized so the first step up (the A320 / 737 rating plus the cheapest airline that
+// flies it) takes 20 to 30 flight hours on the regional pay scale; scripts/test-tropo.mjs checks that.
+export const SIGNING_BONUS = 3500;
 
 // One-time credits for named pilots, e.g. test funds. Each is paid once per career, the first time a
 // signed-in pilot with that name (any letter case) has a career open; the career remembers the ids it was paid.
