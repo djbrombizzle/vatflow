@@ -2,7 +2,7 @@
  * Tropo virtual airline: site template (views, routing, demo state).
  *
  * Everything a pilot does here (bids, purchases, flights) is kept in this
- * browser (localStorage "tropo.state.v1") until the hub stores it. "Simulate
+ * browser (localStorage "tropo.state.v2") until the hub stores it. "Simulate
  * flight" stands in for the Tropo Tracker filing a PIREP.
  */
 import {
@@ -15,7 +15,8 @@ import {
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
-const LS = "tropo.state.v1";
+// "v2" since the launch reset (Dec 2026): careers kept in a browser from the test period are left behind.
+const LS = "tropo.state.v2";
 const GROUP = Object.fromEntries(PAY_GROUPS.map(g => [g.id, g]));
 const GROUP_OF = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));   // aircraft type -> its pay group
 // Type ratings are taken one by one; each sits in the pay group of its aircraft, and its training bond is that group's rating price.
@@ -726,7 +727,7 @@ view.start = () => {
       </div></div>
       <div class="card">${table([
         { h: "Name", cell: x => alBadge(x.code, true) },
-        { h: "Kind", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>${(FLOW_UPS[x.code] || []).some(c => AL[c]) ? ` <span class="tag teal" title="Fly ${FLOW_HOURS} hours here and ${FLOW_UPS[x.code].length === 1 ? `${esc(AL[FLOW_UPS[x.code][0]].name)} is yours free` : `${FLOW_UPS[x.code].filter(c => AL[c]).map(c => esc(AL[c].name)).join(", ")} sells to you at ${Math.round(FLOW_DISCOUNT * 100)}% off (one of them, once)`}">${FLOW_UPS[x.code].length === 1 ? "Flows to" : `${Math.round(FLOW_DISCOUNT * 100)}% off`} ${FLOW_UPS[x.code].filter(c => AL[c]).join(", ")}</span>` : ""}` },
+        { h: "Kind", cls: "wrap", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>${(FLOW_UPS[x.code] || []).some(c => AL[c]) ? ` <span class="tag teal" title="Fly ${FLOW_HOURS} hours here and ${FLOW_UPS[x.code].length === 1 ? `${esc(AL[FLOW_UPS[x.code][0]].name)} is yours free` : `${FLOW_UPS[x.code].filter(c => AL[c]).map(c => esc(AL[c].name)).join(", ")} sells to you at ${Math.round(FLOW_DISCOUNT * 100)}% off (one of them, once)`}">${FLOW_UPS[x.code].length === 1 ? "Flows to" : `${Math.round(FLOW_DISCOUNT * 100)}% off`} ${FLOW_UPS[x.code].filter(c => AL[c]).join(", ")}</span>` : ""}` },
         { h: "Region", cell: x => x.region },
         { h: "Flies", cell: x => `<span style="white-space:normal">${x.starterRatings.map(id => esc(RATING[id].name)).join(", ")}</span>` },
         { h: "Routes", cls: "r", cell: x => x.pairs.toLocaleString("en-US") },

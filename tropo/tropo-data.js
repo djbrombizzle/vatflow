@@ -149,5 +149,4 @@ export const FLOW_UPS = {
 // signed-in pilot with that name (any letter case) has a career open; the career remembers the ids it was paid.
 // A pilot name is not unique, so anyone who takes the name gets the credit too: remove an entry when it has done its job.
 export const GRANTS = [
-  { id: "test-funds-2026-12", pilot: "djbrombizzle", amt: 100000, desc: "Test funds" },
 ];
