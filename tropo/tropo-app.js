@@ -2,12 +2,12 @@
  * Tropo virtual airline: site template (views, routing, demo state).
  *
  * Everything a pilot does here (bids, purchases, flights) is kept in this
- * browser (localStorage "tropo.state.v2") until the hub stores it. "Simulate
- * flight" stands in for the Tropo Tracker filing a PIREP.
+ * browser (localStorage "tropo.state.v2") until the hub stores it. Flights are
+ * filed by TropoCARS only.
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, bondAfter, hoursFor, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
@@ -253,17 +253,6 @@ const ratingsOf = a => RATINGS.filter(r => a.types.some(t => RATING_OF[t] === r)
 
 /* ---------- training bond and flow-up ---------- */
 const REG_TYPES = PAY_GROUPS[0].types;   // the regional pay group
-/** Counts a filed flight toward the open training bond; clears it at zero. Returns a note for the pilot, or "". */
-function workOffBond(flight) {
-  const b = st.bond;
-  if (!b) return "";
-  const left = bondAfter(b, flight);
-  if (left === b.left) return "";
-  if (left > 0) { b.left = left; return ` ${fmtMoney(left)} left on your ${b.name} training bond.`; }
-  delete st.bond;
-  charge(0, `Training bond cleared: ${b.name} at ${AL[b.airline]?.name || b.airline}`);
-  return ` Your ${b.name} training bond is cleared: you can train on another type.`;
-}
 /** The training bond as a card (dashboard, airline page), or "" when there is none. */
 function bondCard() {
   const b = st.bond;
@@ -436,13 +425,12 @@ view.dashboard = () => {
   const recent = [...st.flights].sort((a, b) => b.ts - a.ts).slice(0, 5);
   const bids = table([
     { h: "Flight", cell: flightCell },
-    { h: "Leg", cell: b => `Leg ${st.bids.indexOf(b) + 1} of ${st.bids.length}` },
+    { h: "Leg", cls: "opt", cell: b => `Leg ${st.bids.indexOf(b) + 1} of ${st.bids.length}` },
     { h: "Dep", cell: b => apt(b.dep) + (b.dep === st.location ? ' <span class="tag warn" title="You are here">HERE</span>' : "") },
     { h: "Arr", cell: b => apt(b.arr) },
-    { h: "Aircraft", cell: b => acName(b.type) },
+    { h: "Aircraft", cls: "wrap", cell: b => acName(b.type) },
     { h: "", cls: "r", cell: b => `<span class="acts">
-        <button class="btn sm teal" data-act="fly" data-id="${b.uid}" ${b.dep === st.location ? "" : "disabled"} title="${b.dep === st.location ? "Stands in for the Tropo Tracker: completes this leg and files the flight" : `Get to ${b.dep} first (Purchase Airfare)`}">Simulate flight</button>
-        <button class="btn sm danger" data-act="unbid" data-id="${b.uid}">Remove</button></span>` },
+        <button class="btn sm danger" data-act="unbid" data-id="${b.uid}" title="Remove this bid" aria-label="Remove this bid"><span class="long">Remove</span><span class="short">&#x2715;</span></button></span>` },
   ], st.bids, { empty: 'No bids. Pick flights in <a href="#/schedules" style="color:var(--dawn)">Schedules</a> or build one in <a href="#/dispatcher" style="color:var(--dawn)">Dispatcher</a>.', rowCls: b => (b.dep === st.location ? "next" : "") });
   const flights = table([
     { h: "Flight", cell: flightCell }, { h: "Dep", cell: f => apt(f.dep) }, { h: "Arr", cell: f => apt(f.arr) },
@@ -1248,18 +1236,6 @@ const act = {
     st.bids.push({ id: flight, uid: `b${Date.now()}`, flight, airline: d.airline, dep: d.dep, arr: d.arr, type: d.type, distNm: Math.round(nm), minutes: blockMinutes(nm, AIRCRAFT[d.type].kt), airlineName: AL[d.airline]?.name, typeName: AIRCRAFT[d.type].name });
     toast(`${flight} added to your bids`);
     location.hash = "#/dashboard";
-  },
-  fly(d) {
-    const b = st.bids.find(x => x.uid === d.id);
-    if (!b || b.dep !== st.location) return;
-    const before = career(), landingRate = -Math.round(80 + Math.random() * 260), pay = payFor(b.type, b.minutes, before);
-    st.flights.push({ id: `f${Date.now()}`, flight: b.flight, airline: b.airline, dep: b.dep, arr: b.arr, type: b.type, distNm: b.distNm, minutes: b.minutes, landingRate, ts: Date.now(), status: "Accepted", pay });
-    st.bids = st.bids.filter(x => x !== b);
-    st.location = b.arr;
-    charge(pay, `Flight pay ${b.flight} ${b.dep}-${b.arr}`);
-    const g = GROUP_OF[b.type], now = g ? groupRate(g) : 0;
-    const news = (g && now > groupRate(g, before) ? ` Your ${g.name} pay is now ${fmtMoney(now)} an hour.` : "") + workOffBond({ airline: b.airline, type: b.type, pay });
-    toast(`${b.flight} filed: ${landingRate} fpm, paid ${fmtMoney(pay)}. You are now at ${b.arr}.${news}`);
   },
   jump(d) {
     const to = AIRPORTS[d.to];
