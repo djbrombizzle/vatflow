@@ -95,12 +95,6 @@ export const ACHIEVEMENTS = [
   { id: "a8", title: "Night Owl", desc: "Land between 0200 and 0500 local.", test: () => false },
 ];
 
-// Sample traffic for the Live Map until the tracker reports real positions: [pilot index, flight, dep, arr, type]
-export const LIVE_SAMPLE = [
-  [0, "UAL617", "KDEN", "KORD", "B738"], [1, "BAW117", "EGLL", "KJFK", "B77W"], [3, "ACA854", "CYYZ", "EGLL", "B789"],
-  [4, "DAL1588", "KATL", "KMIA", "A321"], [8, "QFA12", "KLAX", "YSSY", "A388"],
-];
-
 // FlightStats (IATA) equipment code -> aircraft types it can mean, likeliest first. Used for flights
 // pilots import: the hub reports the real flight's equipment code, the site turns it into a type
 // (equipType in tropo-core.js). A code that is not here cannot be imported, so add to it as codes turn up.

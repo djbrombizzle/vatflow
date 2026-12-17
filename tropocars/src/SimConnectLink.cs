@@ -101,6 +101,10 @@ namespace TropoCars
             AddDatum(s, "SIM ON GROUND", "Bool");
             AddDatum(s, "VERTICAL SPEED", "feet per minute");
             AddDatum(s, "GROUND VELOCITY", "knots");
+            AddDatum(s, "PLANE LATITUDE", "degrees");
+            AddDatum(s, "PLANE LONGITUDE", "degrees");
+            AddDatum(s, "PLANE ALTITUDE", "feet");
+            AddDatum(s, "PLANE HEADING DEGREES TRUE", "degrees");
 
             MemoryStream req = new MemoryStream();
             PutInt(req, RequestId); PutInt(req, DefineId);
@@ -129,7 +133,7 @@ namespace TropoCars
                     // group id, event id, data
                     if (BitConverter.ToInt32(body, 4) == PauseEventId) paused = BitConverter.ToInt32(body, 8) != 0;
                 }
-                else if (id == RecvSimObjectData && body.Length >= 28 + 24)
+                else if (id == RecvSimObjectData && body.Length >= 28 + 56)
                 {
                     // request id, object id, define id, flags, entry number, out of, define count, then the data
                     if (BitConverter.ToInt32(body, 0) != RequestId) continue;
@@ -138,6 +142,10 @@ namespace TropoCars
                     m.OnGround = BitConverter.ToDouble(body, 28) != 0;
                     m.VerticalSpeedFpm = BitConverter.ToDouble(body, 36);
                     m.GroundSpeedKt = BitConverter.ToDouble(body, 44);
+                    m.Lat = BitConverter.ToDouble(body, 52);
+                    m.Lon = BitConverter.ToDouble(body, 60);
+                    m.AltFt = BitConverter.ToDouble(body, 68);
+                    m.HeadingDeg = BitConverter.ToDouble(body, 76);
                     m.Paused = paused;
                     Action<SimSample> on = Sample;
                     if (on != null) on(m);
