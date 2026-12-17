@@ -862,12 +862,14 @@ view.friend = id => {
     ], flights, { empty: `${esc(p.name)} has not flown yet.` })}</div>`);
 };
 
-const CARS_RELEASES = "https://github.com/djbrombizzle/vatflow/releases";
+// TropoCARS.zip of the newest release (built by .github/workflows/tropocars.yml from tropocars/).
+const CARS_RELEASES = "https://github.com/djbrombizzle/vatflow/releases/latest/download/TropoCARS.zip";
 view.tracker = () => page("TropoCARS", "The desktop app that records your flights and files them to your logbook.", `
   <div class="grid g2" style="align-items:start">
     <div class="card"><header>Download</header><div class="body">
       <p style="margin-top:0" class="muted">A small Windows app. Unzip it anywhere and run TropoCARS.exe: there is nothing to install.</p>
-      <a class="btn pri" href="${CARS_RELEASES}" target="_blank" rel="noopener">Download for Windows</a>
+      <a class="btn pri" href="${CARS_RELEASES}">Download for Windows</a>
+      <p class="hint">Windows may show a "Windows protected your PC" notice the first time, because the app is not signed: choose More info, then Run anyway.</p>
       <dl class="kv" style="margin:18px 0 0"><dt>Microsoft Flight Simulator 2020 / 2024</dt><dd>SimConnect</dd><dt>X-Plane 12</dt><dd>built-in UDP data output</dd></dl>
     </div></div>
     <div class="card"><header>How a flight works</header><div class="body"><ol class="steps">
