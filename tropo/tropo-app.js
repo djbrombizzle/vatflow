@@ -8,7 +8,7 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
 import {
@@ -411,7 +411,7 @@ setInterval(() => { if (!document.hidden) loadLive(); }, 60000);
 
 /* ---------- views ---------- */
 
-const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, fare: {}, buy: {}, stocks: { page: 1 }, lb: "hours" };
+const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, fare: {}, buy: {}, stocks: { page: 1 }, stock: { range: "1M" }, lb: "hours" };
 /** The hub that comes free with an airline: the one picked on its page, else its first. */
 const freeHub = a => (a.hubs.includes(ui.buy[a.code]) ? ui.buy[a.code] : a.hubs[0]);
 const view = {};
@@ -777,7 +777,7 @@ view.airline = code => {
   if (!a) return page("Airline not found", "", '<a class="btn" href="#/upgrades">Back to Career Upgrades</a>');
   const mine = owns(code);
   const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
-  return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
+  return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/stock/${code}" style="color:var(--dawn)">Share price</a> &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     ${mine && st.bond?.airline === code ? bondCard() : ""}<div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
       <div class="muted" style="font-size:12px">${mine ? "Pick your crew base below; you can move it whenever you like. Type ratings are yours at every airline." : `You pick one crew base, and can move it whenever you like. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
       <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Crew base</label>
@@ -889,7 +889,7 @@ view.stocks = () => {
       <span class="acts" style="align-items:center"><label class="muted" style="font-size:12px"><input type="checkbox" data-f="stocks.mine" ${f.mine ? "checked" : ""}> Mine</label>
       <label class="muted" style="font-size:12px"><input type="checkbox" data-f="stocks.flown" ${f.flown ? "checked" : ""}> Flown this week</label>
       <input type="search" data-f="stocks.q" value="${esc(f.q || "")}" placeholder="Airline or code" style="max-width:200px"></span></header>${table([
-      { h: "Airline", sort: "name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>` },
+      { h: "Airline", sort: "name", cell: a => `<a href="#/stock/${a.code}" title="Price chart and figures">${alBadge(a.code, true)}</a>` },
       { h: "Price", sort: "price", cls: "r", cell: a => `<span class="mono">${fmtMoney(priceOf(a.code))}</span>` },
       { h: "Last day", sort: "day", cls: "r", cell: a => { const v = stockOf(a.code).d; return `<span class="mono ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}">${v ? pct(v) : "0.0%"}</span>`; } },
       { h: "Hours, 7 days", sort: "hours", cls: "r", cell: a => stockOf(a.code).h.toFixed(1) },
@@ -900,6 +900,150 @@ view.stocks = () => {
 };
 // Reloaded when the page opens, at most every 30 seconds (loading re-renders the page, which runs this again).
 view.stocks.after = () => { if (Date.now() - market.at > 30000) loadMarket(); };
+
+/* ---------- one airline's stock page ---------- */
+
+// The hub's page for one airline (/tropo/stocks/CODE): price history, flying hours, holders, pilots.
+const stockPage = { code: "", data: null, at: 0, failed: false };
+async function loadStock(code) {
+  stockPage.at = Date.now();
+  const r = await Auth.api("GET", `stocks/${code}`);
+  if (stockPage.code !== code) return;
+  stockPage.failed = !r.ok;
+  if (r.ok) stockPage.data = r;
+  if (location.hash === `#/stock/${code}`) render();
+}
+const STOCK_RANGES = [["1W", 7], ["1M", 30], ["3M", 90], ["All", 0]];
+const dayLabel = (day, year = false) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
+/** The chart's points for the chosen range: [{ day, v }] in dollars. "All" starts a week before the first price move, 30 days at least. */
+function stockSeries(a, d) {
+  const days = STOCK_RANGES.find(r => r[0] === ui.stock.range)?.[1]
+    || Math.max(30, d.history.length ? Math.round((Date.parse(d.day) - Date.parse(d.history.map(h => h[0]).sort()[0])) / 86400000) + 8 : 0);
+  return priceSeries(d.history, d.m, d.day, days).map(p => ({ day: p.day, v: sharePrice(a.value, p.m) }));
+}
+
+view.stock = code => {
+  const a = AL[code];
+  if (!a) return page("Airline not found", "", '<a class="btn" href="#/stocks">Back to the Stock Market</a>');
+  if (stockPage.code !== code) Object.assign(stockPage, { code, data: null, at: 0, failed: false });
+  const d = stockPage.data, back = '<a href="#/stocks" style="color:var(--dawn)">Stock Market</a>';
+  if (!d) return page(`${alBadge(code)} ${esc(a.name)}`, back, `<div class="card"><div class="empty">${stockPage.failed ? "This airline's market page could not be loaded. Try again in a minute." : "Loading the market&hellip;"}</div></div>`);
+  const R = d.rules, price = sharePrice(a.value, d.m), base = sharePrice(a.value, 1), prev = sharePrice(a.value, d.m / (1 + d.d));
+  const move = Math.round((price - prev) * 100) / 100, since = d.m - 1, pts = stockSeries(a, d);
+  const hi = Math.max(...pts.map(p => p.v)), lo = Math.min(...pts.map(p => p.v)), first = pts[0].v, rangeMove = first ? price / first - 1 : 0;
+  const arrow = v => (v > 0 ? "&#9650;" : v < 0 ? "&#9660;" : ""), tone = v => (v > 0 ? "pos" : v < 0 ? "neg" : "muted");
+  const pos = d.mine?.pos?.[code], worth = pos ? pos.n * price : 0, gain = pos ? worth - pos.cost : 0;
+  const changed = pts.filter((p, i) => i === 0 || p.v !== pts[i - 1].v || i === pts.length - 1);
+  const maxH = Math.max(1, ...d.hours.map(h => h[1]));
+  const kv = rows => `<dl class="kv stock-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const tab = r => `<button class="btn sm ${ui.stock.range === r ? "pri" : ""}" data-act="stock-range" data-r="${r}" aria-pressed="${ui.stock.range === r}">${r}</button>`;
+  return page(`${alBadge(code)} ${esc(a.name)}`, `<span class="mono">TROPO: ${esc(code)}</span> &middot; ${a.category} &middot; ${a.region} &middot; ${back}`, `
+    <div class="card stock-head"><div class="body">
+      <div class="stock-quote"><b class="mono">${fmtMoney(price)}</b>
+        <span class="mono ${tone(move)}">${arrow(move)} ${move > 0 ? "+" : move < 0 ? "-" : ""}${fmtMoney(Math.abs(move))} (${d.d ? pct(d.d) : "0.0%"})</span><span class="muted">last trading day</span></div>
+      <p class="hint" style="margin:4px 0 0">Closing price for ${dayLabel(d.day, true)} (UTC). Prices move once a day, at 0000Z.</p>
+      <div class="row" style="margin-top:14px"><span class="muted" style="font-size:12px">${ui.stock.range === "All" ? "Since" : "From"} ${dayLabel(pts[0].day, true)}: <span class="mono ${tone(rangeMove)}">${arrow(rangeMove)} ${pct(rangeMove)}</span></span>
+        <span class="sp acts" role="group" aria-label="Chart range">${STOCK_RANGES.map(r => tab(r[0])).join("")}</span></div>
+      <div class="stock-chart" id="stockChart"></div>
+      ${d.history.length ? "" : '<p class="hint">This share has not moved yet. A price changes only when pilots fly more, or fewer, hours for the airline than the week before.</p>'}
+      <details class="stock-table"><summary>Price history as a table</summary>${table([
+        { h: "Day (UTC)", cell: p => dayLabel(p.day, true) }, { h: "Closing price", cls: "r", cell: p => `<span class="mono">${fmtMoney(p.v)}</span>` },
+      ], [...changed].reverse())}<p class="hint" style="padding:0 12px 12px">The first and last day of the range, and each day the price changed.</p></details>
+    </div></div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">
+      <div class="card"><header>Key figures</header><div class="body">${kv([
+        ["Previous close", fmtMoney(prev)], ["High in range", fmtMoney(hi)], ["Low in range", fmtMoney(lo)],
+        ["Listing price", fmtMoney(base)], ["Since listing", `<span class="${tone(since)}">${arrow(since)} ${pct(since)}</span>`],
+        ["Company value", fmtMoney(Math.round(a.value * d.m))], ["Dividend a share", `${fmtMoney(Math.round(price * R.dividend * 100) / 100)} per day flown`],
+        ["Held by", `${d.holders} ${d.holders === 1 ? "pilot" : "pilots"}, ${d.shares.toLocaleString("en-US")} ${d.shares === 1 ? "share" : "shares"}`],
+        ["Most one pilot can hold", `${R.sharesMax} shares`],
+      ])}</div></div>
+      <div class="card"><header>Your shares<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Balance ${fmtMoney(st.balance)}</span></header><div class="body">
+        ${kv([["Shares", `${pos?.n || 0} of ${R.sharesMax}`], ["Worth now", fmtMoney(worth)], ["Paid", fmtMoney(pos?.cost || 0)],
+          ["Gain", `<span class="${tone(gain)}">${arrow(gain)} ${gain < 0 ? "-" : ""}${fmtMoney(Math.abs(gain))}</span>`]])}
+        <form data-form="stock-trade" class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap">
+          <input type="hidden" name="airline" value="${code}">
+          <input type="number" name="shares" min="1" max="${R.sharesMax}" step="1" required placeholder="Shares" aria-label="Shares" style="width:110px">
+          <button class="btn pri" type="submit" name="side" value="buy">Buy</button>
+          <button class="btn" type="submit" name="side" value="sell" ${pos ? "" : "disabled"}>Sell</button></form>
+        ${formMsg("stock-trade")}
+        <p class="hint">Every trade has a ${R.fee * 100}% fee, and ${R.gainsTax * 100}% of the profit on a sale goes in tax.</p></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">
+      <div class="card"><header>Flying that moves the price<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Hours a day, last 14 days</span></header><div class="body">
+        <div class="stock-hours" role="img" aria-label="Hours flown for ${esc(a.name)} on each of the last 14 days">${d.hours.map(([day, h]) =>
+          `<div class="col" title="${dayLabel(day)}: ${h.toFixed(1)} h"><i style="height:${h ? Math.max(4, (h / maxH) * 100) : 0}%"></i></div>`).join("")}</div>
+        <div class="row muted" style="font-size:11px;margin-top:6px"><span>${dayLabel(d.hours[0][0])}</span><span class="sp">${dayLabel(d.hours[13][0])}</span></div>
+        ${kv([["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
+        <p class="hint">More hours this week than last pushes the price up, by up to ${R.dailyCap * 100}% a day; fewer pulls it down. Only flights filed by TropoCARS count.</p></div></div>
+      <div class="card"><header>About ${esc(a.name)}<span class="sp"></span><a class="btn sm" href="#/airline/${code}">Airline page</a></header><div class="body">${kv([
+        ["Pilots flying for it", d.pilots.toLocaleString("en-US")], ["Flights filed", d.flights.toLocaleString("en-US")], ["Hours flown", `${d.flownHours.toLocaleString("en-US")} h`],
+        ["Kind", `${a.category}, ${a.region}`], ["Price to buy the airline", fmtMoney(a.value)],
+        ["Routes", `${a.pairs.toLocaleString("en-US")} (${a.legs.toLocaleString("en-US")} flights)`], ["Longest route", `${a.longest.toLocaleString("en-US")} nm`],
+        ["Crew bases", a.hubs.map(h => `<span title="${aptTitle(h)}">${esc(h)}</span>`).join(", ")],
+        ["Fleet", `<span style="font-family:var(--ui);white-space:normal">${a.types.map(acName).join(", ")}</span>`],
+      ])}</div></div>
+    </div>`);
+};
+view.stock.after = code => {
+  const a = AL[code], d = stockPage.data;
+  if (!a) return;
+  if (d && stockPage.code === code) drawStockChart($("#stockChart"), stockSeries(a, d), sharePrice(a.value, 1));
+  if (Date.now() - stockPage.at > 30000) loadStock(code);
+};
+/**
+ * Draws a share's price line into `box`: one series, a dashed line at the listing price when it is in view,
+ * a crosshair with a readout on hover, touch or the arrow keys. Sized to the box, so it is redrawn on resize.
+ */
+function drawStockChart(box, pts, base) {
+  if (!box || !pts.length) return;
+  const W = Math.max(280, box.clientWidth), H = 300, M = { t: 14, r: 64, b: 26, l: 10 }, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
+  const pad = Math.max((hi - lo) * 0.12, hi * 0.01);
+  lo -= pad; hi += pad;
+  const x = i => M.l + (pts.length > 1 ? (i / (pts.length - 1)) * pw : pw / 2), y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(" ");
+  const ticks = niceTicks(lo, hi, 6), cents = hi - lo < 4, money = v => (cents ? fmtMoney(v) : `$${Math.round(v).toLocaleString("en-US")}`);
+  const every = Math.max(1, Math.ceil(pts.length / Math.max(2, Math.floor(pw / 120)))), last = pts.length - 1;
+  const xl = pts.map((p, i) => i).filter(i => (last - i) % every === 0);
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" tabindex="0" role="img" aria-label="Share price from ${dayLabel(pts[0].day, true)} to ${dayLabel(pts[last].day, true)}: ${fmtMoney(pts[0].v)} to ${fmtMoney(pts[last].v)}. Use the arrow keys to read each day.">
+    ${ticks.map(t => `<line class="grid" x1="${M.l}" x2="${M.l + pw}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="ax" x="${M.l + pw + 8}" y="${(y(t) + 4).toFixed(1)}">${money(t)}</text>`).join("")}
+    ${xl.map(i => `<text class="ax" x="${x(i).toFixed(1)}" y="${H - 7}" text-anchor="${i === last ? "end" : "middle"}">${dayLabel(pts[i].day)}</text>`).join("")}
+    ${base > lo && base < hi ? `<line class="ref" x1="${M.l}" x2="${M.l + pw}" y1="${y(base).toFixed(1)}" y2="${y(base).toFixed(1)}"/><text class="ax ref-l" x="${M.l + 4}" y="${(y(base) - 5).toFixed(1)}">Listing price ${fmtMoney(base)}</text>` : ""}
+    <path class="area" d="${line} L${x(last).toFixed(1)} ${M.t + ph} L${x(0).toFixed(1)} ${M.t + ph} Z"/>
+    <path class="line" d="${line}"/>
+    <circle class="dot" cx="${x(last).toFixed(1)}" cy="${y(pts[last].v).toFixed(1)}" r="4"/>
+    <g class="cross off"><line class="hair" y1="${M.t}" y2="${M.t + ph}"/><circle class="dot" r="4.5"/></g>
+  </svg><div class="tip" hidden><b></b><span></span></div>`;
+  const svg = box.querySelector("svg"), cross = box.querySelector(".cross"), tip = box.querySelector(".tip");
+  let at = -1;
+  const show = i => {
+    at = Math.max(0, Math.min(last, i));
+    const px = x(at), py = y(pts[at].v);
+    cross.classList.remove("off");
+    cross.querySelector(".hair").setAttribute("x1", px); cross.querySelector(".hair").setAttribute("x2", px);
+    cross.querySelector(".dot").setAttribute("cx", px); cross.querySelector(".dot").setAttribute("cy", py);
+    tip.querySelector("b").textContent = fmtMoney(pts[at].v);
+    tip.querySelector("span").textContent = dayLabel(pts[at].day, true);
+    tip.hidden = false;
+    const tw = tip.offsetWidth, left = px + 12 + tw > W - M.r ? px - 12 - tw : px + 12;
+    tip.style.left = `${Math.max(0, left)}px`;
+    tip.style.top = `${Math.max(0, py - 44)}px`;
+  };
+  const hide = () => { at = -1; cross.classList.add("off"); tip.hidden = true; };
+  svg.addEventListener("pointermove", e => { const r = svg.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) * (W / r.width) - M.l) / pw * last)); });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("focus", () => { if (at < 0) show(last); });
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, Home: -last, End: last }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    show((at < 0 ? last : at) + step);
+  });
+}
+let stockResize = 0;
+window.addEventListener("resize", () => { clearTimeout(stockResize); stockResize = setTimeout(() => { if (location.hash.startsWith("#/stock/")) view.stock.after(location.hash.split("/")[2]); }, 150); });
 
 /* ---------- profile and Pilot Shop ---------- */
 
@@ -1294,7 +1438,7 @@ let authChecked = false;
 const guest = () => !Auth.getPilot() && (authChecked || !Auth.hasToken());
 
 function renderShell(cur) {
-  const on = cur === "airline" ? "upgrades" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
+  const on = cur === "airline" ? "upgrades" : cur === "stock" ? "stocks" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
   $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
     `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? `<span class="count" data-live ${live.flights.length ? "" : "hidden"}>${live.flights.length}</span>` : ""}</a>`).join("")).join("") +
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
@@ -1325,7 +1469,7 @@ function render() {
   renderShell(v);
   $("#main").innerHTML = view[v](arg);
   $("#side").classList.remove("open");
-  view[v].after?.();
+  view[v].after?.(arg);
 }
 
 /* ---------- actions ---------- */
@@ -1409,6 +1553,7 @@ const act = {
     st.owned[d.code].hubs = [d.id];
     toast(`Your ${AL[d.code].name} crew base is now ${d.id}`);
   },
+  "stock-range"(d) { ui.stock.range = d.r; },
   "stock-pick"(d) { ui.stocks.pick = d.code; ui.msg = {}; window.scrollTo({ top: 0, behavior: "smooth" }); },
   "stock-collect"() {
     hubChange("stocks/collect", {}).then(r => { if (r.ok) { market.data.mine = r.mine; toast("Dividends collected"); } else toast(r.error || "Could not collect."); render(); });
@@ -1544,7 +1689,7 @@ submit["friend-send"] = async f => {
 submit["stock-trade"] = async f => {
   const n = Math.round(Number(f.shares)), sell = f.side === "sell";
   const r = await hubChange("stocks/trade", { airline: f.airline, shares: sell ? -n : n });
-  if (r.ok) { market.data.mine = r.mine; toast(`${sell ? "Sold" : "Bought"} ${n} ${f.airline} ${n === 1 ? "share" : "shares"}`); }
+  if (r.ok) { if (market.data) market.data.mine = r.mine; if (stockPage.data) stockPage.data.mine = r.mine; stockPage.at = 0; toast(`${sell ? "Sold" : "Bought"} ${n} ${f.airline} ${n === 1 ? "share" : "shares"}`); }
   return { ...r, done: r.ok ? st.tx[0]?.desc + "." : "" };
 };
 submit["wager-offer"] = async f => {

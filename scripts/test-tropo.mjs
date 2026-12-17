@@ -4,7 +4,7 @@ import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS, bondAfter, hoursFor,
- FLIGHT_BONUS, flightBonuses, payFile as payFileOf,
+ FLIGHT_BONUS, flightBonuses, payFile as payFileOf, priceSeries, niceTicks,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT } from "../tropo/tropo-data.js";
 
@@ -104,6 +104,14 @@ assert(Object.values(OLD_RATINGS).flat().every(id => RATINGS.some(r => r.id === 
 const payFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/pay.json", import.meta.url), "utf8"));
 assert(JSON.stringify(payFile) === JSON.stringify(payFileOf(PAY_GROUPS, AIRLINES)), "tropo/data/pay.json matches the pay scale, bonuses and cargo airlines (rebuild it after changing them)");
 assert(new Set(PROFILE_ITEMS.map(i => i.id)).size === PROFILE_ITEMS.length && PROFILE_ITEMS.every(i => ["title", "banner", "badge"].includes(i.kind) && i.price > 0 && i.name && (i.kind === "title" || i.look)), "Pilot Shop items: unique ids, a kind, a price and a look");
+// A stock chart's series: the multiplier holds between the days it changed, and was 1 before the first change.
+{
+  const ser = priceSeries([["2026-12-10", 1.02], ["2026-12-12", 1.05]], 1.05, "2026-12-13", 6);
+  assert(ser.map(p => p.m).join() === "1,1,1.02,1.02,1.05,1.05" && ser[0].day === "2026-12-08" && ser[5].day === "2026-12-13", "price series: forward filled, one point a day");
+  assert(priceSeries([], 1.2, "2026-12-13", 3).map(p => p.m).join() === "1.2,1.2,1.2", "no history: flat at the current price");
+  assert(priceSeries([["2026-11-01", 0.9]], 0.9, "2026-12-13", 2).map(p => p.m).join() === "0.9,0.9", "a change before the window carries in");
+  assert(niceTicks(171, 179).join() === "172,174,176,178" && niceTicks(0, 100).join() === "0,25,50,75,100" && niceTicks(5, 5).join() === "5", "round axis ticks");
+}
 // stocks.json is what vatflow-hub prices shares from: a hundredth of each airline's purchase price.
 const stockFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/stocks.json", import.meta.url), "utf8"));
 assert(JSON.stringify(stockFile.base) === JSON.stringify(Object.fromEntries(AIRLINES.map(a => [a.code, baseSharePrice(airlineValue(a, groupOf))]))), "tropo/data/stocks.json matches the airline prices (rebuild it after changing prices)");
