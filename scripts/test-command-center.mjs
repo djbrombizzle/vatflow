@@ -7,7 +7,7 @@ import {
   groundStopAdvisory, hhmmToMs, isMilitary, modelGdp, nextAdvisoryNumber, nextTelcon, normApt, normFlight,
   opsPlanAdvisory, parseFilterSpec, pathLengthNm, pointAlong, pointInRing, predictTrack, rerouteAdvisory,
   searchCdrs, searchPlays, sectorLoads, segmentsCross, trimPathFrom, OEP35, fmtZ, ddhhmm,
-  departureFixOf, carrierOf, hasArrived, releaseCompliance,
+  departureFixOf, carrierOf, hasArrived, releaseCompliance, proposedWheelsUp,
 } from "../shared/command-center.js";
 import { parsePlay } from "./build-playbook-data.mjs";
 
@@ -175,6 +175,23 @@ t("GDP by ration-by-schedule", () => {
   // Outside the program window: not touched.
   const o = modelGdp(arrivals, { aar: 30, start: NOW + 120 * MIN, end: NOW + 180 * MIN, now: NOW });
   assert.equal(o.flights.length, 0);
+});
+
+t("GDP under its rate delays nobody (no slot rounding)", () => {
+  // AAR 30: slots every 2 minutes. Spread-out arrivals in odd minutes keep their ETAs.
+  const arrivals = [3, 11, 25, 41].map((m, i) => ({ cs: "X" + i, eta: NOW + 60 * MIN + m * MIN + 17e3, etd: NOW + 20 * MIN }));
+  const m = modelGdp(arrivals, { aar: 30, start: NOW + 60 * MIN, end: NOW + 120 * MIN, now: NOW });
+  assert.deepEqual(m.flights.map((f) => f.delayMin), [0, 0, 0, 0]);
+  assert.ok(m.flights.every((f) => f.cta === f.eta && f.edct === f.etd));
+  // Two in the same slot: the second waits for the next slot.
+  const two = modelGdp([{ cs: "A", eta: NOW + 61 * MIN, etd: NOW }, { cs: "B", eta: NOW + 61.5 * MIN, etd: NOW }], { aar: 30, start: NOW + 60 * MIN, end: NOW + 120 * MIN, now: NOW });
+  assert.deepEqual(two.flights.map((f) => [f.cs, f.cta]), [["A", NOW + 61 * MIN], ["B", NOW + 62 * MIN]]);
+});
+
+t("proposed wheels-up: P-time, plus 10 minutes for a prefile", () => {
+  assert.equal(proposedWheelsUp({ deptime: "2359", prefile: true }, NOW), hhmmToMs("2359", NOW) + 10 * MIN);
+  assert.equal(proposedWheelsUp({ deptime: "1830" }, NOW), hhmmToMs("1830", NOW));
+  assert.equal(proposedWheelsUp({ deptime: "" }, NOW), null);
 });
 
 t("airport status colours follow the legend", () => {

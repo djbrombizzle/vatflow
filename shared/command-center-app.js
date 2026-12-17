@@ -1015,7 +1015,7 @@ function edctsByAirport() {
     const f = R.byCs.get(cs);
     if (!f || !e.t) continue;
     const apt = CC.normApt(f.arr);
-    const etd = CC.hhmmToMs(f.deptime, Date.now());
+    const etd = CC.proposedWheelsUp(f, Date.now());
     (out[apt] ||= []).push({ cs, edct: +e.t, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null });
   }
   return out;
@@ -2025,9 +2025,10 @@ function issueGdpAdvisory(proposed) {
   const now = Date.now();
   // Controlled flights not yet airborne get their EDCT; an actual GDP publishes them to all of VATFLOW.
   const edcts = {};
-  for (const r of md.m.flights) if (!r.exempt && !r.active && r.edct != null) edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
+  // A flight the program doesn't delay keeps its own departure time: no EDCT for it.
+  for (const r of md.m.flights) if (!r.exempt && !r.active && r.edct != null && r.delayMin >= 1) edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
   const n = Object.keys(edcts).length;
-  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n} EDCT${n === 1 ? "" : "s"} will be published, and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
+  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n} EDCT${n === 1 ? "" : "s"} will be published (controlled flights with a delay; the rest keep their own departure times), and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
   const num = CC.nextAdvisoryNumber(advisories(), now);
   const text = CC.gdpAdvisory(md.m, { num, airport: md.apt, artcc: md.o.artcc, now, aar: md.o.aar, start: md.o.start, end: md.o.end, scopeText: md.o.scopeText, reason: md.o.reason, proposed, remarks: proposed ? "MODELLED IN VATFLOW COMMAND CENTER" : "" });
   addAdvisory({ num, kind: "gdp", proposed, apt: md.apt, until: md.o.end, title: `${md.apt.replace(/^K/, "")} ${proposed ? "PROPOSED " : ""}GDP`, text,
@@ -2053,7 +2054,7 @@ function edctRows(now) {
     if (!e || !e.t) continue;
     const cs = String(e.cs || k).toUpperCase();
     const f = R.byCs.get(cs);
-    const etd = f ? CC.hhmmToMs(f.deptime, now) : null;
+    const etd = f ? CC.proposedWheelsUp(f, now) : null;
     const apt = e.gdp || advisories().find((a) => a.kind === "gdp" && !a.proposed && advRunning(a, now) && a.edcts && +a.edcts[cs] === +e.t)?.apt;
     rows.push({ cs, f, t: +e.t, etd, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null, src: apt ? `GDP ${apt.replace(/^K/, "")}` : "GDP", win: [5, 5] });
   }
@@ -2109,7 +2110,7 @@ function renderRelList() {
     <table class="grid"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
     ${body_ || `<tr><td colspan="8" class="muted">${tab === "edct" ? "No EDCTs: no ground delay program has EDCTs on the VATFLOW hub." : "No CFR times in any active FCA."}</td></tr>`}</tbody></table>
     <div class="hint">${tab === "edct"
-      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the EDCT against the filed departure time (P-time). FCA release times are not EDCTs: see the CFR tab."
+      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the EDCT against the proposed wheels-up time (the P-time, plus 10 minutes taxi for a prefile), the same estimate the GDP model delays. FCA release times are not EDCTs: see the CFR tab."
       : "<b>CFR</b>: Call For Release times from VATFLOW FCAs. They are issued in <a href=\"idst.html\" target=\"_blank\">IDST</a>; this list only shows them. Window: 2 minutes before to 1 minute after. CFR is not a ground delay program and these are not EDCTs."}
       Compliance is judged when the aircraft is first seen airborne while this page is open.</div>`;
   setTitle("relList", tab === "edct" ? "EDCT List \u2014 Ground Delay Programs" : "CFR List \u2014 FCA Call For Release (issued in IDST)");
