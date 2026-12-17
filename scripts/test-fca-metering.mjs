@@ -17,6 +17,8 @@ import {
   seedAirports,
   markReady,
   clearReady,
+  swapReleases,
+  previewSwap,
   getRelease,
   mergeRemoteFca,
   mergeReleaseClears,
@@ -808,6 +810,52 @@ assert(!fcaTouchesPctDepartures({ origins:["KBOS"], dests:["KJFK"] }), "non-PCT 
   assert(slow.releaseClears.DAL1 > T + 60000, "tombstone outranks the release despite clock skew");
   const pruned = mergeReleaseClears({ OLD1: T - RELEASE_CLEAR_KEEP_MS - 1, NEW1: T - 1000 }, null, T);
   assert(!("OLD1" in pruned) && pruned.NEW1 === T - 1000, "old tombstones are pruned");
+}
+
+// Slot swap: two issued releases trade crossing slots; each release follows its own transit time.
+{
+  const f = { id: "swap1", releases: {
+    AAA1: { ctaMs: fixedNow + 40 * 60000, edctMs: fixedNow + 20 * 60000, transitSec: 1200, assignedMs: fixedNow - 5000 },
+    BBB2: { ctaMs: fixedNow + 50 * 60000, edctMs: fixedNow + 40 * 60000, transitSec: 600, assignedMs: fixedNow - 4000, readyMs: fixedNow + 30 * 60000 },
+  } };
+  const r = swapReleases(f, "AAA1", "BBB2", fixedNow);
+  assert(r.ok, "swap succeeds");
+  assert(getRelease(f, "AAA1").ctaMs === fixedNow + 50 * 60000 && getRelease(f, "BBB2").ctaMs === fixedNow + 40 * 60000, "swap trades the CTAs");
+  assert(getRelease(f, "AAA1").edctMs === fixedNow + 30 * 60000, "A's release = its new CTA minus its own transit");
+  assert(getRelease(f, "BBB2").edctMs === fixedNow + 30 * 60000, "B's release = its new CTA minus its own transit");
+  assert(getRelease(f, "AAA1").assignedMs > fixedNow - 5000 && getRelease(f, "AAA1").swappedWith === "BBB2", "swap is stamped newer and marked");
+  const back = swapReleases(f, "AAA1", "BBB2", fixedNow);
+  assert(back.ok && getRelease(f, "AAA1").edctMs === fixedNow + 20 * 60000, "swapping back restores the times");
+  // B's ready time is 30 min out: an earlier slot that would release it at +25 is refused and nothing changes.
+  f.releases.BBB2.readyMs = fixedNow + 45 * 60000;
+  const before = JSON.stringify(f.releases);
+  const no = swapReleases(f, "AAA1", "BBB2", fixedNow);
+  assert(!no.ok && /ready time/.test(no.error) && JSON.stringify(f.releases) === before, "a slot before the ready time is refused and nothing changes");
+  const pv = previewSwap(f, "AAA1", "BBB2", fixedNow);
+  assert(pv && !pv.ok && pv.b.edctMs === fixedNow + 30 * 60000 && JSON.stringify(f.releases) === before, "previewSwap reports the refusal and the would-be times without changing anything");
+  assert(!swapReleases(f, "AAA1", "NONE", fixedNow).ok, "swap needs two issued releases");
+  // Sub-second transit: swapping twice gives back the exact original times.
+  const h = { releases: {
+    S1: { ctaMs: fixedNow + 40 * 60000 + 400, edctMs: fixedNow + 25 * 60000 - 100, transitSec: 900, assignedMs: 1 },
+    S2: { ctaMs: fixedNow + 45 * 60000 + 700, edctMs: fixedNow + 35 * 60000 + 300, transitSec: 600, assignedMs: 1 },
+  } };
+  const orig = { s1: h.releases.S1.edctMs, s2: h.releases.S2.edctMs };
+  swapReleases(h, "S1", "S2", fixedNow); swapReleases(h, "S1", "S2", fixedNow);
+  assert(h.releases.S1.edctMs === orig.s1 && h.releases.S2.edctMs === orig.s2, "swap and swap back restore the exact release times");
+  const past = { releases: {
+    P1: { ctaMs: fixedNow + 5 * 60000, edctMs: fixedNow - 10 * 60000, transitSec: 900 }, // P2 would need wheels-up 10 min ago
+    P2: { ctaMs: fixedNow + 60 * 60000, edctMs: fixedNow + 45 * 60000, transitSec: 900 },
+  } };
+  assert(!swapReleases(past, "P1", "P2", fixedNow).ok, "a slot whose release is already past is refused");
+  // A merged stale copy can't undo the swap.
+  const g = { id: "swap2", releases: {
+    X1: { ctaMs: fixedNow + 40 * 60000, edctMs: fixedNow + 30 * 60000, transitSec: 600, assignedMs: fixedNow - 9000 },
+    Y2: { ctaMs: fixedNow + 50 * 60000, edctMs: fixedNow + 40 * 60000, transitSec: 600, assignedMs: fixedNow - 8000 },
+  } };
+  const stale = JSON.parse(JSON.stringify(g));
+  swapReleases(g, "X1", "Y2", fixedNow);
+  const m = mergeRemoteFca(g, stale);
+  assert(m.releases.X1.ctaMs === fixedNow + 50 * 60000 && m.releases.Y2.ctaMs === fixedNow + 40 * 60000, "merge with a stale copy keeps the swap");
 }
 
 console.log(`test-fca-metering: all ${passed} assertions passed`);

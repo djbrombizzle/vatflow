@@ -94,6 +94,45 @@ export function flightPay(minutes, ratePerHour) {
   return Math.round((minutes / 60) * ratePerHour * 100) / 100;
 }
 
+/**
+ * The parts of a METAR a pilot looks at first, for the flight briefing page. Returns null for text that is not
+ * a METAR, else { icao, time ("172051Z"), wind, vis, sky, ceilingFt (lowest broken or overcast layer, or null),
+ * visSm (statute miles, or null), temp, altimeter, category }, each a short plain sentence part or "".
+ * category is the US flight category from ceiling and visibility: VFR, MVFR, IFR or LIFR ("" if neither is given).
+ */
+export function parseMetar(raw) {
+  const text = String(raw || "").trim().replace(/^(METAR|SPECI)\s+/, ""), body = text.split(/\s(?:RMK|TEMPO|BECMG)\b/)[0];
+  const m = /^([A-Z0-9]{4})\s+(\d{6}Z)\b/.exec(body);
+  if (!m) return null;
+  const w = /\b(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)\b/.exec(body);
+  const unit = w && (w[4] === "MPS" ? "m/s" : "kt");
+  const wind = !w ? "" : +w[2] === 0 ? "Calm" : `${w[1] === "VRB" ? "Variable" : `${w[1]}\u00B0`} at ${+w[2]} ${unit}${w[3] ? `, gusting ${+w[3]}` : ""}`;
+  // Visibility: statute miles ("10SM", "1 1/2SM", "3/4SM", "M1/4SM"), or metres as four digits ("9999" is 10 km or more).
+  let visSm = null, vis = "";
+  const sm = /(?:^|\s)(M)?(?:(\d+)\s)?(\d+)(?:\/(\d+))?SM\b/.exec(body), met = /\s(\d{4})(?:NDV)?\s/.exec(body.slice(m[0].length - 1) + " ");
+  if (/\bCAVOK\b/.test(body)) { visSm = 10; vis = "10 km or more"; }
+  else if (sm) {
+    visSm = sm[4] ? (+(sm[2] || 0)) + +sm[3] / +sm[4] : +sm[3];
+    vis = `${sm[1] ? "Less than " : ""}${sm[2] ? `${sm[2]} ` : ""}${sm[3]}${sm[4] ? `/${sm[4]}` : ""} SM`;
+  } else if (met) {
+    const metres = +met[1];
+    visSm = metres >= 9999 ? 10 : metres / 1609.344;
+    vis = metres >= 9999 ? "10 km or more" : metres >= 5000 ? `${Math.round(metres / 1000)} km` : `${metres} m`;
+  }
+  const COVER = { FEW: "Few", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", VV: "Sky obscured, vertical visibility" };
+  const layers = [...body.matchAll(/\b(FEW|SCT|BKN|OVC|VV)(\d{3})(CB|TCU)?\b/g)].map(l => ({ cover: l[1], ft: +l[2] * 100, cb: l[3] || "" }));
+  const ceil = layers.filter(l => ["BKN", "OVC", "VV"].includes(l.cover)).map(l => l.ft), ceilingFt = ceil.length ? Math.min(...ceil) : null;
+  const clear = /\b(CAVOK|SKC|CLR|NSC|NCD)\b/.test(body);
+  const sky = layers.length ? layers.map(l => `${COVER[l.cover]} ${l.ft.toLocaleString("en-US")} ft${l.cb ? ` (${l.cb})` : ""}`).join(", ") : clear ? "Clear" : "";
+  const t = /\s(M?\d{2})\/(M?\d{2})?(?=\s|$)/.exec(body), c = v => (v == null ? null : (v[0] === "M" ? -1 : 1) * +v.replace("M", ""));
+  const temp = t ? `${c(t[1])}\u00B0C${t[2] ? `, dew point ${c(t[2])}\u00B0C` : ""}` : "";
+  const a = /\bA(\d{4})\b/.exec(body), q = /\bQ(\d{4})\b/.exec(body);
+  const altimeter = a ? `${a[1].slice(0, 2)}.${a[1].slice(2)} inHg` : q ? `${+q[1]} hPa` : "";
+  const cl = ceilingFt ?? Infinity, v = visSm ?? Infinity;
+  const category = ceilingFt == null && visSm == null && !clear ? "" : cl < 500 || v < 1 ? "LIFR" : cl < 1000 || v < 3 ? "IFR" : cl <= 3000 || v <= 5 ? "MVFR" : "VFR";
+  return { icao: m[1], time: m[2], wind, vis, sky, ceilingFt, visSm, temp, altimeter, category };
+}
+
 /** Jumpseat / airfare price between two airports. */
 export function airfare(nm) {
   return Math.round((25 + nm * 0.06) * 100) / 100;
@@ -242,6 +281,25 @@ export function typeMinutes(flights, groupOf) {
   return out;
 }
 
+// Flight bonuses, paid with each flight and never taxed: a dollar amount per flight hour (international: the
+// flight ends in another country than it started in; otherwise domestic), and on a cargo airline's flight
+// half an hour of pay at the pilot's rate (the red eye bonus). vatflow-hub pays them from pay.json.
+export const FLIGHT_BONUS = { intl: 5, dom: 3, cargoHours: 0.5 };
+/** Bonuses for one flight: { route, redEye, total } in dollars. rate: the pilot's hourly pay on the aircraft. */
+export function flightBonuses({ minutes, rate, intl, cargo }) {
+  const cents = n => Math.round(n * 100) / 100;
+  const route = cents((Math.max(0, minutes) / 60) * (intl ? FLIGHT_BONUS.intl : FLIGHT_BONUS.dom));
+  const redEye = cargo ? cents(rate * FLIGHT_BONUS.cargoHours) : 0;
+  return { route, redEye, total: cents(route + redEye) };
+}
+/** What tropo/data/pay.json holds for vatflow-hub: the pay scale, the flight bonuses and the cargo airlines. */
+export function payFile(groups, airlines) {
+  return {
+    step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: groups.map(g => ({ id: g.id, start: g.start, types: g.types })),
+    bonus: FLIGHT_BONUS, cargo: airlines.filter(a => a.cargo).map(a => a.code).sort(),
+  };
+}
+
 // Sector bonus: on a day (UTC) with more than 3 flights, 5% of that day's flight pay for every flight over 3.
 // It is paid when the day ends, at 0000Z, and is worked out on the day's pay before tax.
 export const BONUS_AFTER = 3, BONUS_PER_FLIGHT = 0.05;
@@ -284,6 +342,29 @@ export function airlineValue(a, groupOf) {
 }
 /** Base share price: a hundredth of the airline's purchase price. The hub multiplies it by the airline's market multiplier. */
 export const SHARES_PER_AIRLINE = 100;
+/**
+ * An airline's daily multipliers for a chart: one { day, m } for each of the `days` days ending on `endDay`.
+ * history: [[day, m]], a point for each day the multiplier changed (the hub's /tropo/stocks/CODE). It holds
+ * between points and was 1 before the first; with no history at all it has always been `current`.
+ */
+export function priceSeries(history, current, endDay, days) {
+  const hist = [...(history || [])].sort((a, b) => (a[0] < b[0] ? -1 : 1)), end = Date.parse(`${endDay}T00:00:00Z`), out = [];
+  let i = 0, m = hist.length ? 1 : current;
+  for (let n = days - 1; n >= 0; n--) {
+    const day = new Date(end - n * 86400000).toISOString().slice(0, 10);
+    while (i < hist.length && hist[i][0] <= day) m = hist[i++][1];
+    out.push({ day, m });
+  }
+  return out;
+}
+/** Round axis values covering lo..hi: about `count` ticks on a 1, 2, 2.5 or 5 step. */
+export function niceTicks(lo, hi, count = 4) {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / count, pow = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * pow).find(s => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
+}
 export const baseSharePrice = value => Math.round(value / SHARES_PER_AIRLINE * 100) / 100;
 export const sharePrice = (value, mult = 1) => Math.round(baseSharePrice(value) * mult * 100) / 100;
 

@@ -55,7 +55,7 @@ export const FCA_HELP = {
       title: "Sequence panel",
       items: [
         "Airborne aircraft are ordered by <b>nm to the crossing</b> (closest first).",
-        "Connected ground departures get a <b>release</b> (wheels-up time) from FCA spacing.",
+        "Ground departures in an FCA show <b>no time</b> until a CFR release is issued (RDY): before that the strip says NOT ISSUED, with an estimated hold. A CFR comes from when the pilot is ready, not from the filed departure time, so it is never an EDCT (EDCTs belong to a ground delay program).",
         "Ground strips show <b>gap in minutes</b> behind the previous aircraft at the FCA crossing.",
         "<b>⠿ Drag</b> a strip to reorder when you can edit this FCA — times recompute for everyone.",
         "Reorder syncs via the shared FCA order (editors only — controllers issue times in <b>IDST</b>).",
@@ -166,6 +166,7 @@ export const FCA_OVERVIEW_HELP = {
         "Toggle <b>STRIPS</b> in the top bar to show or hide the right-hand column.",
         "Each active FCA for the selected ARTCC gets its own strip stack (air + CFR).",
         "<b>CFR strips</b> only include departures inside the selected ARTCC airspace (ZDC hides ZMA/ZJX ground traffic).",
+        "A CFR strip shows a time only once its release is issued; until then it shows — and NOT ISSUED (with an estimated hold). CFR times are not EDCTs.",
         "<b>RDY</b> / <b>SET</b> (HHMMz) issue CFR releases when signed in — same engine as IDST / Builder.",
         "Drag strips to reorder when you have ARTCC editor access for that program’s owning ARTCC.",
         "Use SHOW ALL / AIR ONLY / CFR ONLY to filter the lists without changing the schedule.",
@@ -242,7 +243,8 @@ export const IDST_HELP = {
       title: "Flights to Work",
       items: [
         "<b>Unscheduled</b> — needs RDY; advisory hold only (not a clearance).",
-        "<b>Released</b> — frozen CFR after RDY (green time is speakable).",
+        "<b>Released</b> — frozen CFR after RDY (green time is speakable). Before RDY no CFR time or crossing time is shown, only the estimated hold.",
+        "<b>Swap slots</b>: two released aircraft in the same FCA can trade slots. Select one and pick the other under <b>Swap slot</b>, or drag one released row onto the other. Each takes the other's crossing slot at the line and gets a new CFR time from its own taxi and flight time, so the FCA spacing doesn't change. A swap that would put either release in the past or before its ready time (ART) is greyed out. Swapped times show ⇄; give both pilots their new times.",
         "Select a row to open flight detail and issue/cancel.",
       ],
     },
@@ -267,6 +269,63 @@ export const IDST_HELP = {
     },
   ],
   footer: "For VATSIM simulation only — not for real-world ATC.",
+};
+
+export const COMMAND_CENTER_HELP = {
+  title: "Command Center — Help",
+  intro: "A national view of VATSIM traffic in the style of the FAA Air Traffic Control System Command Center (ATCSCC): the Traffic Situation Display (TSD), Monitor/Alert, the Flight Schedule Monitor, OIS, advisories, the National Playbook, CDRs and FEA/FCA. It reads the VATSIM feed, VATFLOW programs and FCAs. It never changes them. Keep the two release systems apart: an <b>EDCT</b> (Expect Departure Clearance Time) comes from a ground delay program (GDP); an FCA <b>CFR</b> (Call For Release) time is issued in IDST. FCAs are drawn on the map for situational awareness only. Ground stops and rates come from Airport TMU. Advisories, FEAs, filters and window positions stay in this browser.",
+  sections: [
+    {
+      title: "Traffic Situation Display",
+      open: true,
+      items: [
+        "Every airborne VATSIM flight, drawn with the TSD aircraft symbol along its heading. Hover for a data block, click for <b>Flight Information</b> and its route.",
+        "<b>Flights</b> menu or the <b>Flight Count</b> window: type <b>PHL</b> (arrivals and departures), <b>ARR EWR</b>, <b>DEP ZNY</b>, <b>FROM DFW TO PHL</b> or <b>MIL</b>. Each filter gets a colour; Actv counts its airborne flights and Visib the ones on screen.",
+        "<b>Display</b>: TSD (light blue), ETMS (grey) or CCSD (black) colours, and preset views (CONUS, Northeast, North Atlantic, Pacific, Caribbean, Polar). The zoom panel on the right sets the width of the display in miles.",
+        "<b>Maps</b>: ARTCC boundaries, high/low/ultra-high sectors, TRACONs (partial), military and special use airspace, the 35 primary airports and airport status dots.",
+        "<b>Weather</b>: the NEXRAD radar mosaic (Iowa Environmental Mesonet) and convective SIGMETs drawn like CCFP boxes (tops, movement).",
+      ],
+    },
+    {
+      title: "Monitor/Alert",
+      items: [
+        "Each flight is flown forward along its filed route for 2 hours (climb and descent included). Sectors are counted per 15 minutes; airports count arrivals against AAR/4.",
+        "<b>Red</b>: active (airborne) flights alone exceed the MAP. <b>Yellow</b>: active plus proposed (not yet departed) flights do. <b>Green</b>: traffic, but under the MAP. Red and yellow sectors are hatched on the map; green ones show for the strata ticked under Alerts (high sectors by default); sectors of those strata with no traffic in the alert window show as a plain outline, so none look missing. A legend sits in the lower right while alerts are on.",
+        "The Monitor/Alert list shows alerts only; tick <b>All elements</b> to list the green ones too. With a default MAP of 10 aircraft per 15 minutes most VATSIM sectors stay green: lower it under Alerts → Set default MAP, or per element in its Alert Graph.",
+        "Click an element for its Alert Graph (red active, yellow proposed, MAP line) and timeline. Click a time box for its flights. Each element's MAP can be changed; the sector default is under Alerts.",
+        "Map cluttered? Tick <b>Hide Sectors</b> under the zoom buttons (also under Maps and Alerts) to hide every sector outline and the Monitor/Alert shading at once. Alerts keep counting and the list still works; untick it to get your sector layers back as they were.",
+      ],
+    },
+    {
+      title: "Flight Schedule Monitor (FSM)",
+      items: [
+        "Pick an airport (or click it on the map). The time line shows four hours (from the hour before now while <b>Track Time</b> is on, with an orange arrow at the current time; ◀ ▶ page through hours). Each flight sits at its ETA: ◆ active, ■ proposed, ● controlled, ▲ departure, ◇ arrived. The header shows arrivals/AAR per hour.",
+        "Menus as in the FAA FSM: <b>File</b> (airport, refresh), <b>Color</b> (arrival/departure fix, departure center, carrier, aircraft type, flight status), <b>Graph</b> (arrivals, departures, stacked or side by side, CNX, 60 or 15-minute bars, scale to demand or AAR), <b>Reports</b> (flight list, counts by key and carrier, CNX, GDP delays), <b>Util</b> (taxi time, time line), <b>Alert</b> (Monitor/Alert for the airport) and <b>To ETMS</b> (filter or center the TSD on the airport). Untick a colour key to hide those flights.",
+        "<b>Proposed flights</b> (■) are VATSIM prefiles and pilots still on the ground, from anywhere in the world into a North American field, so overseas prefiles for an evening event show before they depart. A prefile's ETD is its filed time plus 10 minutes (now, if that has passed); its ETA flies the filed route at the filed speed. Page the time line forward with ▶ to see later hours. Type 3-letter codes as K or C fields: ATL is KATL, YYZ is CYYZ.",
+        "<b>Taxi (min)</b> is added between gate departure and wheels-up for flights still on the ground. <b>CNX</b> lists flights that left the network or had their prefile removed (TO) or changed destination (DV) while the page was open; with a GDP model, <b>Open Slots</b> shows the slots they left in their colour. Slot substitution is not modelled (Subs: OFF). Delay and cancel codes that VATSIM can't supply stay grey.",
+        "<b>GDP modelling</b> (ration by schedule): set a rate, start, end and scope (all, 1st tier centers, or distance). Each proposed flight gets the first free arrival slot at or after its ETA and its departure moves by the same delay. Airborne and out-of-scope flights are exempt.",
+        "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory (it is modelled again from the current feed first). Modelling sends nothing. A proposed GDP is an advisory only. An <b>actual</b> GDP publishes an EDCT for every controlled flight not yet airborne to all of VATFLOW (Command Center, Airport TMU and the pilot pages); a new GDP for the same airport replaces the running one, and cancelling it, deleting it or its end time passing takes the EDCTs off again. FCA call-for-release (CFR) times are a different system, issued in IDST.",
+      ],
+    },
+    {
+      title: "OIS, Airport Status and advisories",
+      items: [
+        "<b>OIS</b>: ground delay programs (airports with GDP EDCTs on the VATFLOW hub and GDP advisories), ground stops, delay info, restrictions (NTML) and FCAs with their CFR release counts.",
+        "<b>EDCT list</b> (Tools or OIS): every aircraft with a GDP EDCT, with its delay and compliance (5 minutes either side). The <b>CFR</b> tab lists FCA call-for-release times separately (read only, issued in IDST; window 2 minutes early to 1 minute late). Data blocks show EDCT or CFR, never one as the other.",
+        "<b>Airport Status</b> uses the fly.faa.gov legend: green 15 minutes or less, yellow 16 to 45, red over 45, orange when traffic is held at its departure point (ground stop or GDP), blue closed.",
+        "<b>Advisories</b>: ATCSCC-format operations plan (built from what is going on, next planning telcon every 2 hours), CDM ground stop, GDP, reroute (Playbook or CDR) and free text. Numbered per UTC day. Copy one to post it.",
+        "<b>Advisories are shared</b>: everyone who opens the Command Center sees the same list, live. Anyone can read them; issuing, cancelling or deleting one needs you signed in with VATSIM on a whitelisted VATFLOW account (the same TMU access as Airport TMU), and a GDP or ground stop must be for an airport in your ARTCC scope. An actual ground stop also shows across VATFLOW until it is cancelled or ends.",
+      ],
+    },
+    {
+      title: "Playbook, CDRs and FEA/FCA",
+      items: [
+        "<b>National Playbook</b>: the FAA severe weather plays (refreshed with <code>node scripts/build-playbook-data.mjs</code>). Draw a play on the TSD, filter its flights or issue a reroute advisory.",
+        "<b>CDR tool</b>: query the FAA coded departure routes by code, origin, destination, departure fix, route or remarks; send rows to the map.",
+        "<b>FEA</b>: draw a line or an area (FEA/FCA menu, double-click or Enter to finish), set an altitude band and a rate, and see the flights predicted to cross it per 15 minutes. <b>Model AFP</b> meters them like an airspace flow program. VATFLOW FCAs are listed too.",
+      ],
+    },
+  ],
 };
 
 export const TMU_TOOLS_HELP = {

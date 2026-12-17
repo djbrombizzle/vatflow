@@ -301,6 +301,15 @@
   .rdy-btn.on:hover { color: var(--red); border-color: var(--red); }
   .rdy-btn:disabled { opacity: 0.4; cursor: not-allowed; }
   .detail-hint { font-size: 9px; color: var(--muted-2); line-height: 1.45; margin-top: 10px; }
+  /* Slot swap between released aircraft */
+  .swap-box { margin: 10px 0; padding: 8px; border: 1px dashed var(--line-2); border-radius: 5px; }
+  .swap-box select { flex: 1; min-width: 0; font: 11px var(--mono); background: #0d1218; color: var(--text); border: 1px solid var(--line-2); border-radius: 4px; padding: 4px; }
+  .swap-msg { font-size: 10px; margin-top: 6px; line-height: 1.4; }
+  .swap-msg.ok { color: #56d364; } .swap-msg.err { color: var(--red); }
+  .swap-mark { color: var(--cyan); font-weight: 400; margin-left: 4px; }
+  tr.flight-row[draggable="true"] td.cell-acid { cursor: grab; }
+  tr.flight-row.drop-ok { box-shadow: inset 0 0 0 2px var(--cyan); background: rgba(91, 168, 201, 0.12); }
+  tr.flight-row.dragging { opacity: 0.45; }
 </style>
 </head>
 <body class="idst-page">
@@ -386,7 +395,7 @@ import { initVatflowAuth, canFullControl, canUseFcaRdy, isSignedIn, getSession, 
 import { mountHelp, IDST_HELP } from "./shared/vatflow-help.js";
 import {
   loadAirports, getAirport, fmtZulu, fpFields, computeTowerDepartures,
-  markReady, clearReady, isReady, mergeRemoteFca, COMPLIANCE_EARLY_MS, COMPLIANCE_LATE_MS,
+  markReady, clearReady, isReady, swapReleases, previewSwap, mergeRemoteFca, COMPLIANCE_EARLY_MS, COMPLIANCE_LATE_MS,
   setTaxiEstimator,
 } from "./shared/fca-metering.js";
 import { countQueueAhead, estimateTaxiSec, sidBase, sidFromRoute } from "./shared/taxi-estimate.js";
@@ -647,14 +656,22 @@ function renderChips() {
     : `<span class="chip-empty">No ARTCCs — e.g. ZDC, ZNY</span>`;
 }
 
+function releaseOf(d) {
+  const fca = state.fcas.find(f => f.id === d.fcaId);
+  return fca && fca.releases ? fca.releases[d.callsign] || null : null;
+}
 function rowHtml(d, selected) {
   const frozen = !!d.frozen;
   const hold = Math.round(d.delayMin || 0);
+  const rel = frozen ? releaseOf(d) : null;
+  const swapMark = rel && rel.swappedWith
+    ? `<span class="swap-mark" title="Slot swapped with ${escapeHtml(rel.swappedWith)} at ${fmtZulu(rel.swappedMs)}">⇄</span>` : "";
   const holdCell = frozen
-    ? `<span class="cell-frozen">${fmtZulu(d.edctMs)}</span>`
+    ? `<span class="cell-frozen">${fmtZulu(d.edctMs)}</span>${swapMark}`
     : (hold > 1 ? `<span class="cell-hold">+${hold}m</span>` : `<span class="cell-ok">—</span>`);
   const fcaStyle = d.fcaColor ? `style="color:${d.fcaColor};border-color:${d.fcaColor}66"` : "";
-  return `<tr class="flight-row${selected ? " selected" : ""}" data-cs="${escapeHtml(d.callsign)}">` +
+  const drag = frozen && canReady() ? ` draggable="true" title="Drag onto another released aircraft in ${escapeHtml(d.fcaName || "this FCA")} to swap slots"` : "";
+  return `<tr class="flight-row${selected ? " selected" : ""}" data-cs="${escapeHtml(d.callsign)}" data-fca="${escapeHtml(d.fcaId || "")}" data-frozen="${frozen ? 1 : 0}"${drag}>` +
     `<td class="cell-acid">${escapeHtml(d.callsign)}</td>` +
     `<td>${escapeHtml(d.dep || "????")}</td>` +
     `<td>${escapeHtml(d.arr || "????")}</td>` +
@@ -708,9 +725,9 @@ function renderDetail(d) {
     `<div class="detail-grid">` +
     `<div class="detail-kv"><span class="k">PROGRAM</span><span class="v">${escapeHtml(d.fcaName || d.fcaId || "")}</span></div>` +
     `<div class="detail-kv"><span class="k">NM TO LINE</span><span class="v">${Math.round(d.dist || 0)}</span></div>` +
-    `<div class="detail-kv"><span class="k">CROSS (CTA)</span><span class="v cell-muted">${fmtZulu(d.ctaMs)}</span></div>` +
+    `<div class="detail-kv"><span class="k">CROSS (CTA)</span><span class="v cell-muted">${frozen ? fmtZulu(d.ctaMs) : "—"}</span></div>` +
     `<div class="detail-kv"><span class="k">EST HOLD</span><span class="v${hold > 1 && !frozen ? " hold" : ""}">${frozen ? "released" : (hold > 1 ? "+" + hold + "m" : "none")}</span></div>` +
-    `<div class="detail-kv"><span class="k">CFR / EDCT</span><span class="v${frozen ? " big" : ""}">${frozen ? fmtZulu(d.edctMs) : "—"}</span></div>` +
+    `<div class="detail-kv"><span class="k">CFR</span><span class="v${frozen ? " big" : ""}">${frozen ? fmtZulu(d.edctMs) : "—"}</span></div>` +
     `<div class="detail-kv"><span class="k">WINDOW</span><span class="v">${win}</span></div>` +
     estRow +
     readyFloorLbl +
@@ -728,6 +745,7 @@ function renderDetail(d) {
       `title="Earliest wheels-up — release at or after this time">` +
       `<button type="button" class="art-set-btn" id="artSetBtn"${rdyDisabled}>SET</button>` +
       `</div>`) +
+    (frozen ? swapBoxHtml(d, rel) : "") +
     `<button type="button" class="rdy-btn${frozen ? " on" : ""}" id="rdyBtn"${rdyDisabled}>` +
     (frozen ? "CANCEL RELEASE (RLSD ✕)" : "RDY — ISSUE NOW") +
     `</button>` +
@@ -749,6 +767,11 @@ function renderDetail(d) {
       issueRelease(d, { requireArt: true });
     });
   }
+  const swapBtn = document.getElementById("swapBtn");
+  if (swapBtn) swapBtn.onclick = () => {
+    const other = document.getElementById("swapSel").value;
+    if (other) swapSlots(d.fcaId, d.callsign, other);
+  };
   const setBtn = document.getElementById("artSetBtn");
   if (setBtn) setBtn.onclick = () => issueRelease(d, { requireArt: true });
   const btn = document.getElementById("rdyBtn");
@@ -1205,6 +1228,72 @@ function flashArtError(art, artEl) {
   }
 }
 
+/* ============================================================
+   SLOT SWAP
+   Two released aircraft in the same FCA trade crossing slots. Each one's new
+   CFR time follows from its own transit time (shared/fca-metering.js
+   swapReleases), so the FCA's spacing at the line is unchanged.
+   ============================================================ */
+function swapBoxHtml(d, rel) {
+  const fca = state.fcas.find(f => f.id === d.fcaId);
+  const partners = (state.lastReleased || []).filter(x => x.fcaId === d.fcaId && x.callsign !== d.callsign);
+  const msg = state.swapMsg && state.swapMsg.cs === d.callsign
+    ? `<div class="swap-msg ${state.swapMsg.ok ? "ok" : "err"}">${escapeHtml(state.swapMsg.text)}</div>` : "";
+  const swapped = rel && rel.swappedWith
+    ? `<div class="swap-msg">⇄ Swapped with ${escapeHtml(rel.swappedWith)} at ${fmtZulu(rel.swappedMs)}.</div>` : "";
+  if (!partners.length) {
+    return `<div class="swap-box"><span class="art-label">Swap slot</span>` +
+      `<div class="detail-hint" style="margin-top:4px">No other released aircraft in ${escapeHtml(d.fcaName || "this FCA")} in your scope to swap with.</div>${swapped}${msg}</div>`;
+  }
+  const now = Date.now();
+  const pvs = partners.map(x => ({ x, pv: fca && previewSwap(fca, d.callsign, x.callsign, now) }));
+  const firstOk = pvs.find(o => o.pv && o.pv.ok);
+  const opts = pvs.map(({ x, pv }) => {
+    const txt = !pv ? x.callsign
+      : pv.ok ? `${x.callsign} (CFR ${fmtZulu(x.edctMs)}) → ${d.callsign} ${fmtZulu(pv.a.edctMs)}, ${x.callsign} ${fmtZulu(pv.b.edctMs)}`
+      : `${x.callsign} (CFR ${fmtZulu(x.edctMs)}) — not possible: ${pv.error.split(":")[0].replace(" can't take that slot", " can't make it")}`;
+    const sel = firstOk && firstOk.x === x ? " selected" : "";
+    return `<option value="${escapeHtml(x.callsign)}"${pv && pv.ok ? "" : " disabled"}${sel}>${escapeHtml(txt)}</option>`;
+  }).join("");
+  const dis = canReady() && firstOk ? "" : " disabled";
+  const none = firstOk ? "" : `<option value="" selected>No slot ${escapeHtml(d.callsign)} can make right now</option>`;
+  return `<div class="swap-box"><span class="art-label">Swap slot with another released aircraft (same FCA)</span>` +
+    `<div class="art-row"><select id="swapSel" data-keep="idst-swap"${dis}>${none}${opts}</select>` +
+    `<button type="button" class="art-set-btn" id="swapBtn"${dis}>SWAP</button></div>` +
+    `<div class="detail-hint" style="margin-top:4px">Each aircraft takes the other's slot at the line; its new CFR time follows from its own taxi and flight time. Or drag one released row onto another.</div>` +
+    `${swapped}${msg}</div>`;
+}
+function swapSlots(fcaId, csA, csB) {
+  if (!canReady()) return;
+  const fca = state.fcas.find(f => f.id === fcaId);
+  if (!fca) return;
+  const pv = previewSwap(fca, csA, csB, Date.now());
+  if (!pv) return;
+  state.selectedCs = csA;
+  if (!pv.ok) {
+    // Say why before asking anything: nothing to confirm.
+    state.swapMsg = { cs: csA, ok: false, text: pv.error };
+    scheduleRender();
+    return;
+  }
+  const ok = window.confirm(
+    `Swap CFR slots in ${fca.name || "this FCA"}?\n\n` +
+    `${csA}: ${fmtZulu(pv.a.old)} → ${fmtZulu(pv.a.edctMs)}\n` +
+    `${csB}: ${fmtZulu(pv.b.old)} → ${fmtZulu(pv.b.edctMs)}\n\n` +
+    `Give both pilots their new release times.`);
+  if (!ok) return;
+  const r = swapReleases(fca, csA, csB, Date.now());
+  if (!r.ok) {
+    state.swapMsg = { cs: csA, ok: false, text: r.error };
+  } else {
+    state.swapMsg = { cs: csA, ok: true, text: `Swapped. ${csA} CFR ${fmtZulu(r.a.edctMs)} · ${csB} CFR ${fmtZulu(r.b.edctMs)}. Tell both pilots.` };
+    resetTaxiTick();
+    cloudPush(fca);
+  }
+  state.selectedCs = csA;
+  scheduleRender();
+}
+
 function cancelRelease(d) {
   if (!canReady()) return;
   const fca = state.fcas.find(f => f.id === d.fcaId);
@@ -1279,6 +1368,7 @@ function renderBody() {
   const result = computeResult();
   const unscheduled = result.departures.filter(d => !d.frozen);
   const released = result.departures.filter(d => d.frozen);
+  state.lastReleased = released;
   document.getElementById("statUnsched").textContent = String(unscheduled.length);
   document.getElementById("statReleased").textContent = String(released.length);
   document.getElementById("statMetered").textContent = String(result.metered);
@@ -1308,6 +1398,7 @@ function render() {
 }
 
 function scheduleRender() {
+  if (state.dragCs) { state.renderAfterDrag = true; return; }  // don't rebuild the table under a drag
   if (VFRefresh.deferWhileTyping(render)) return;
   render();
 }
@@ -1319,6 +1410,47 @@ document.getElementById("flightsBody").addEventListener("click", e => {
   state.selectedCs = tr.getAttribute("data-cs");
   scheduleRender();
 });
+
+/* drag a released row onto another released row of the same FCA to swap slots */
+(function wireSwapDrag() {
+  const body = document.getElementById("flightsBody");
+  const rowOf = e => e.target.closest && e.target.closest("tr.flight-row[data-cs]");
+  const canDrop = tr => tr && state.dragCs && tr.dataset.frozen === "1" &&
+    tr.dataset.fca === state.dragFca && tr.dataset.cs !== state.dragCs;
+  const clearMarks = () => body.querySelectorAll(".drop-ok, .dragging").forEach(x => x.classList.remove("drop-ok", "dragging"));
+  body.addEventListener("dragstart", e => {
+    const tr = rowOf(e);
+    if (!tr || tr.getAttribute("draggable") !== "true") return;
+    state.dragCs = tr.dataset.cs;
+    state.dragFca = tr.dataset.fca;
+    tr.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", tr.dataset.cs); } catch (_) {}
+  });
+  body.addEventListener("dragover", e => {
+    const tr = rowOf(e);
+    if (!canDrop(tr)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    body.querySelectorAll(".drop-ok").forEach(x => { if (x !== tr) x.classList.remove("drop-ok"); });
+    tr.classList.add("drop-ok");
+  });
+  body.addEventListener("dragleave", e => { const tr = rowOf(e); if (tr) tr.classList.remove("drop-ok"); });
+  body.addEventListener("drop", e => {
+    const tr = rowOf(e);
+    if (!canDrop(tr)) return;
+    e.preventDefault();
+    const a = state.dragCs, fcaId = state.dragFca, b = tr.dataset.cs;
+    state.dragCs = state.dragFca = null;
+    clearMarks();
+    swapSlots(fcaId, a, b);
+  });
+  body.addEventListener("dragend", () => {
+    state.dragCs = state.dragFca = null;
+    clearMarks();
+    if (state.renderAfterDrag) { state.renderAfterDrag = false; scheduleRender(); }
+  });
+})();
 
 document.getElementById("scopePanel").addEventListener("click", e => {
   const t = e.target;

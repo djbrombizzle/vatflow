@@ -842,6 +842,60 @@ export function markReady(fca, callsign, pilots, nowMs, opts) {
   return rel;
 }
 
+/**
+ * Slot swap preview: what two issued CFR releases in the same FCA would become
+ * if they traded crossing slots (CTA). Each new release time follows from that
+ * aircraft's own transit (release = new CTA - transit), so the set of slots at
+ * the line, and with it the FCA spacing, stays the same. Not possible when
+ * either new release would be in the past or before that aircraft's ready
+ * time (ART floor). Changes nothing.
+ * Returns {ok, error?, a: {cs, old, edctMs, ctaMs}, b: {...}} or null.
+ */
+export function previewSwap(fca, csA, csB, nowMs) {
+  nowMs = nowMs != null ? nowMs : Date.now();
+  const rels = fca && fca.releases;
+  const a = rels && rels[csA], b = rels && rels[csB];
+  if (!a || !b || csA === csB || a.ctaMs == null || b.ctaMs == null) return null;
+  // Transit from the record's own CTA - release (exact; transitSec is rounded), so swapping back restores the times.
+  const transitMs = r => (r.edctMs != null && isFinite(r.edctMs) ? r.ctaMs - r.edctMs : (r.transitSec || 0) * 1000);
+  const side = (cs, r, cta) => ({ cs, old: r.edctMs, ctaMs: cta, edctMs: Math.round(cta - transitMs(r)), readyMs: r.readyMs });
+  const out = { ok: true, a: side(csA, a, b.ctaMs), b: side(csB, b, a.ctaMs) };
+  for (const x of [out.a, out.b]) {
+    if (x.readyMs != null && isFinite(x.readyMs) && x.edctMs < x.readyMs - 1000) {
+      return { ...out, ok: false, error: `${x.cs} can't take that slot: its release would be ${fmtZulu(x.edctMs)}, before its ready time ${fmtZulu(x.readyMs)}.` };
+    }
+    if (x.edctMs < nowMs - 1000) {
+      return { ...out, ok: false, error: `${x.cs} can't take that slot: its release would be ${fmtZulu(x.edctMs)}, already past.` };
+    }
+  }
+  return out;
+}
+
+/**
+ * Slot swap: apply previewSwap. Returns {ok: true, a, b} with the new release
+ * records, or {ok: false, error} (nothing changed).
+ */
+export function swapReleases(fca, csA, csB, nowMs) {
+  nowMs = nowMs != null ? nowMs : Date.now();
+  const pv = previewSwap(fca, csA, csB, nowMs);
+  if (!pv) return { ok: false, error: "Both aircraft need an issued CFR in the same FCA." };
+  if (!pv.ok) return { ok: false, error: pv.error };
+  const rels = fca.releases;
+  const a = rels[csA], b = rels[csB];
+  const na = { ...a, ctaMs: pv.a.ctaMs, edctMs: pv.a.edctMs };
+  const nb = { ...b, ctaMs: pv.b.ctaMs, edctMs: pv.b.edctMs };
+  // Later than both old records and any cancel, so every client's merge keeps the swap.
+  const clears = (fca.releaseClears && typeof fca.releaseClears === "object") ? fca.releaseClears : {};
+  const stamp = (r, cs) => Math.max(nowMs, (r.assignedMs || 0) + 1, (clears[cs] || 0) + 1);
+  na.assignedMs = stamp(a, csA);
+  nb.assignedMs = stamp(b, csB);
+  na.swappedWith = csB; nb.swappedWith = csA;
+  na.swappedMs = nb.swappedMs = nowMs;
+  rels[csA] = na;
+  rels[csB] = nb;
+  return { ok: true, a: na, b: nb };
+}
+
 /** How long a cancelled release's tombstone is kept (longer than any client keeps a stale copy in use). */
 export const RELEASE_CLEAR_KEEP_MS = 24 * 3600000;
 
