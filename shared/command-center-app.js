@@ -98,7 +98,7 @@ const R = {
   sectors: { LOW: [], HIGH: [], UTA: [] }, sectorById: new Map(), sectorGeo: {},
   plays: null, cdrIndex: null, cdr: {}, cdrRows: [], cdrSel: -1,
   sigmets: [], sel: null, hover: null, highlight: null,
-  hist: new Map(), landed: [], cnx: [], wm: null, fsmRpt: "flights",
+  hist: new Map(), landed: [], cnx: [], wheelsUp: new Map(), relTab: "edct", wm: null, fsmRpt: "flights",
   alertSel: null, fsmModel: null, fsmSel: null, advSel: null, advMode: null, playSel: null, feaSel: null,
   navReady: false, lastNow: Date.now(), viewStack: [],
 };
@@ -612,6 +612,8 @@ function drawAircraft() {
     const lines = [`${f.cs} ${f.type || ""}`, `${String(Math.round(f.alt / 100)).padStart(3, "0")} ${f.gs}`, `${f.dep || "----"} ${f.arr || "----"}`];
     const edct = edctFor(f.cs);
     if (edct) lines.push(`EDCT ${zTime(edct)}`);
+    const cfr = !edct && cfrFor(f.cs);
+    if (cfr) lines.push(`CFR ${zTime(cfr.t)}`);
     ctx.fillStyle = s.block;
     ctx.strokeStyle = s.block;
     ctx.beginPath();
@@ -901,14 +903,23 @@ function connectHub() {
   };
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
 }
+/** EDCT from a ground delay program (VATFLOW hub). FCA release times are not EDCTs: see cfrFor. */
 function edctFor(cs) {
   for (const k in R.hub.edcts) {
     const e = R.hub.edcts[k];
     if (e && String(e.cs || k).toUpperCase() === cs) return +e.t || null;
   }
+  return null;
+}
+/**
+ * Call For Release time from an active FCA, issued in IDST (read only here):
+ * {t: release (wheels-up) time, cta, fca}. The FCA store keeps it as edctMs.
+ */
+function cfrFor(cs) {
   for (const f of R.fcas) {
+    if (!f.enabled) continue;
     const r = f.releases && f.releases[cs];
-    if (r && (r.edct || r.t)) return +(r.edct || r.t);
+    if (r && isFinite(r.edctMs)) return { t: +r.edctMs, cta: isFinite(r.ctaMs) ? +r.ctaMs : null, fca: f.name || f.id };
   }
   return null;
 }
@@ -1022,12 +1033,15 @@ function menuDefs() {
       lay("fca", "Show VATFLOW FCAs", () => { drawFcas(); if (isOpen("fea")) renderFea(); }),
       lay("fcaOff", "Include inactive FCAs", () => { drawFcas(); if (isOpen("fea")) renderFea(); }),
       { sep: 1 },
-      { label: "Open FCA Builder \u2197", act: () => window.open("FCA-builderv02.html", "_blank") },
-      { label: "Open IDST \u2197", act: () => window.open("idst.html", "_blank") },
+      { label: "CFR list (FCA release times, read only)", act: () => openRelList("cfr") },
+      { sep: 1 },
+      { label: "Open IDST: issue CFR times \u2197", act: () => window.open("idst.html", "_blank") },
+      { label: "Open FCA Builder: define FCAs \u2197", act: () => window.open("FCA-builderv02.html", "_blank") },
     ] },
     { label: "Tools", items: [
       { label: "Flight Schedule Monitor (FSM)", act: () => openFsm(S.fsmApt) },
       { label: "OIS (programs and ground stops)", act: () => openWin("ois") },
+      { label: "EDCT list (GDP)", act: () => openRelList("edct") },
       { label: "Airport Status", act: () => openWin("status") },
       { label: "Advisories", act: () => openWin("adv") },
       { sep: 1 },
@@ -1116,6 +1130,7 @@ const WIN = {
   alerts: { title: "Monitor/Alert", w: 330, h: 330, pos: [8, 8], render: () => renderAlerts() },
   alertGraph: { title: "Alert Graph", w: 380, pos: [8, 350], render: () => renderAlertGraph() },
   fsm: { title: "Flight Schedule Monitor", w: 960, h: 680, pos: [60, 20], render: () => renderFsm() },
+  relList: { title: "EDCT List", w: 760, h: 420, pos: [140, 60], render: () => renderRelList() },
   fsmRpt: { title: "FSM Reports", w: 640, h: 380, pos: [200, 120], render: () => renderFsmReport() },
   ois: { title: "OIS \u2014 Operational Information System", w: 720, h: 520, pos: [120, 30], render: () => renderOis() },
   status: { title: "Airport Status", w: 430, h: 480, pos: [200, 40], render: () => renderStatus() },
@@ -1386,15 +1401,17 @@ function renderFinfo() {
   const eta = R.etas.get(f.cs);
   const etd = f.air ? null : CC.departureTime(f, now);
   const edct = edctFor(f.cs);
+  const cfr = cfrFor(f.cs);
   const path = R.paths.get(f.cs);
   const ete = eta && (etd || now) ? Math.round((eta - (etd || now)) / 60e3) : null;
   const status = f.air ? "Active" : f.prefile ? "Proposed (prefile)" : "Proposed (on ground)";
   b.innerHTML = `<div style="font:12px/1.45 var(--mono)">
     <div><b>Flight Id: ${esc(f.cs)}</b> &nbsp; ${esc(f.type)}</div>
-    <div>Status: ${status}${edct ? " &middot; <b>EDCT</b>" : ""}</div>
+    <div>Status: ${status}${edct ? " &middot; <b>EDCT (GDP)</b>" : ""}${cfr ? " &middot; <b>CFR (FCA)</b>" : ""}</div>
     <div>Orig: ${esc(f.dep || "----")} (${esc(artccOf(f.dep) || "---")}) &nbsp; Dest: ${esc(f.arr || "----")} (${esc(artccOf(f.arr) || "---")})</div>
     <div>ETD: ${etd ? zTime(etd) : f.air ? "airborne" : "--"} &nbsp; ETE: ${ete != null ? `${Math.floor(ete / 60)}:${String(ete % 60).padStart(2, "0")}` : "--"} &nbsp; ETA: ${zTime(eta)}</div>
-    <div>CTD/EDCT: ${edct ? zTime(edct) : "--"}</div>
+    <div>EDCT (GDP): ${edct ? zTime(edct) : "--"}</div>
+    <div>CFR (FCA release): ${cfr ? `${zTime(cfr.t)} &middot; ${esc(cfr.fca)} &middot; issued in IDST` : "--"}</div>
     <div>Alt: ${f.air ? String(Math.round(f.alt / 100)).padStart(3, "0") : "---"} &nbsp; Filed: ${String(Math.round(f.fpAlt / 100)).padStart(3, "0")} &nbsp; GS: ${f.gs || "--"} &nbsp; TAS: ${f.tas || "--"}</div>
     <div>Arr fix: ${esc(CC.arrivalFixOf(f.route, f.arr))} &nbsp; Sector: ${esc(R.sectorNow.get(f.cs) || "--")}</div>
     <div class="sunk" style="padding:3px;margin-top:3px;max-height:90px;overflow:auto;white-space:normal">${esc(f.route || "(no route)")}</div>
@@ -1413,7 +1430,7 @@ const FSM_COLOR_MODES = [
   ["type", "Aircraft Type"],
   ["status", "Flight Status"],
 ];
-const FSM_STATUS_COLORS = { ACTIVE: "#e00000", PROPOSED: "#0018e0", CONTROLLED: "#00b000", EXEMPT: "#d8d800", ARRIVED: "#708090", DEPARTURE: "#e07000" };
+const FSM_STATUS_COLORS = { CFR: "#00c8c8", ACTIVE: "#e00000", PROPOSED: "#0018e0", CONTROLLED: "#00b000", EXEMPT: "#d8d800", ARRIVED: "#708090", DEPARTURE: "#e07000" };
 const TAXI_DEF = 15;
 
 function openFsm(icao) {
@@ -1433,6 +1450,7 @@ function trackFsmHistory(now) {
     const arr = CC.normApt(f.arr);
     const prev = R.hist.get(f.cs);
     if (prev && prev.arr && prev.arr !== arr && !prev.done) R.cnx.push({ cs: f.cs, apt: prev.arr, t: prev.eta || now, at: now, code: "DV", f: prev.f });
+    if (prev && !prev.air && f.air) R.wheelsUp.set(f.cs, now);
     if (prev && prev.air && f.arrived && !prev.done) R.landed.push({ cs: f.cs, apt: arr, t: now, f: prev.f });
     R.hist.set(f.cs, { arr, air: f.air, eta: R.etas.get(f.cs) || null, f, done: f.arrived || (prev && prev.done && prev.arr === arr), at: now });
   }
@@ -1449,6 +1467,7 @@ function trackFsmHistory(now) {
   const keep = now - 6 * 3600e3;
   R.landed = R.landed.filter((x) => x.t > keep);
   R.cnx = R.cnx.filter((x) => x.at > keep);
+  for (const [cs, t] of R.wheelsUp) if (t < keep) R.wheelsUp.delete(cs);
 }
 
 /** Arrivals and departures for the FSM airport: [{cs, f, kind, t, eta, etd, active, ...}] */
@@ -1462,7 +1481,7 @@ function fsmItems(apt) {
     const isDep = !f.air && CC.normApt(f.dep) === apt;
     if (!isArr && !isDep) continue;
     const etd = f.air ? null : CC.departureTime(f, now, F.taxi);
-    const base = { cs: f.cs, f, active: f.air, etd, dep: f.dep, arr: f.arr, edct: edctFor(f.cs) };
+    const base = { cs: f.cs, f, active: f.air, etd, dep: f.dep, arr: f.arr, edct: edctFor(f.cs), cfr: cfrFor(f.cs) };
     if (isArr) {
       const eta0 = R.etas.get(f.cs);
       if (eta0) {
@@ -1484,6 +1503,7 @@ function fsmStatusOf(it, ctaBy) {
   const r = ctaBy.get(it.cs);
   if ((r && !r.exempt && r.delayMin > 0) || it.edct) return "CONTROLLED";
   if (r && r.exempt) return "EXEMPT";
+  if (it.cfr && !it.active) return "CFR";
   return it.active ? "ACTIVE" : "PROPOSED";
 }
 function fsmKeyOf(it, ctaBy) {
@@ -1730,7 +1750,7 @@ function renderFsm() {
   let info;
   if (sel) {
     const f = sel.f;
-    const status = sel.kind === "done" ? "Arrived" : sel.kind === "cnx" ? (sel.code === "DV" ? "Diverted / amended" : "Timed out") : sel.kind === "dep" ? (sel.edct ? "Controlled" : "Scheduled departure") : fsmStatusOf(sel, ctaBy) === "CONTROLLED" ? "Controlled" : selR?.exempt ? "Exempt" : sel.active ? "Active" : "Proposed";
+    const status = sel.kind === "done" ? "Arrived" : sel.kind === "cnx" ? (sel.code === "DV" ? "Diverted / amended" : "Timed out") : sel.kind === "dep" ? (sel.edct ? "Controlled (EDCT)" : sel.cfr ? "Call for release (FCA)" : "Scheduled departure") : fsmStatusOf(sel, ctaBy) === "CONTROLLED" ? "Controlled" : selR?.exempt ? "Exempt" : sel.active ? "Active" : "Proposed";
     const ete = sel.eta && (sel.etd || sel.active) ? Math.round((sel.eta - (sel.etd || now)) / 60e3) : null;
     const isGdp = !!(selR && !selR.exempt && selR.delayMin > 0) || !!sel.edct;
     info = `<div class="fiRow"><b>Flight Id: ${esc(sel.cs)}</b><span>${esc(f.type || "")}</span><button class="btn" id="fsmDet">Flt Details</button></div>
@@ -1739,7 +1759,8 @@ function renderFsm() {
       <span>ETD: ${zTime(sel.etd)}</span><span>ETA: ${zTime(sel.eta)}</span>
       <span>ETE: ${ete != null ? `${Math.floor(ete / 60)}:${String(ete % 60).padStart(2, "0")}` : "---"}</span><span>Fix: ${esc(sel.kind === "dep" ? CC.departureFixOf(f.route, CC.normApt(f.dep)) : CC.arrivalFixOf(f.route, CC.normApt(f.arr)))}</span>
       <span>CTD: ${zTime(selR && !selR.exempt ? selR.edct : sel.edct)}</span><span>CTA: ${zTime(selR && !selR.exempt ? selR.cta : null)}</span></div>
-      <div>Delay: ${selR ? `<b>${selR.delayMin}</b> min ` : ""}${code("AL", false, "Airline delay (not available on VATSIM)")}${code("GDP", isGdp, "Ground delay program (modelled here) or EDCT from an FCA")}${code("FA", false, "Flow action (not used)")}${code("GS", gsSet.has(apt), "Ground stop at this airport")}${code("TO", false, "Timed out")}</div>
+      ${sel.cfr ? `<div>CFR: <b>${zTime(sel.cfr.t)}</b> (${esc(sel.cfr.fca)}, issued in IDST; not an EDCT)</div>` : ""}
+      <div>Delay: ${selR ? `<b>${selR.delayMin}</b> min ` : ""}${code("AL", false, "Airline delay (not available on VATSIM)")}${code("GDP", isGdp, "Ground delay program: an EDCT, or controlled in the model here")}${code("FA", false, "Flow action (not used)")}${code("GS", gsSet.has(apt), "Ground stop at this airport")}${code("TO", false, "Timed out")}</div>
       <div>Cancel: ${code("SI", false, "Substitution (not used)")}${code("FX", false, "Cancelled by the operator (not available)")}${code("RZ", false, "Flight plan removed (not available)")}${code("RS", false, "Rescheduled (not used)")}${code("TO", sel.code === "TO", "Timed out: left the network or prefile removed")}${code("DV", sel.code === "DV", "Diverted: destination changed")}${code("ID", false, "Callsign changed (not detectable)")}</div>`;
   } else {
     info = `<div class="fiRow"><b>Flight Id: NONE</b><span>--/--/--</span><span>--:--Z</span><button class="btn" disabled>Flt Details</button></div>
@@ -1790,7 +1811,7 @@ function renderFsm() {
           ${model ? `<div class="small" style="margin:3px 0"><b>Controlled ${model.m.controlled}</b> &middot; Exempt ${model.m.exempt} &middot; <b>Max ${model.m.maxDelayMin}</b> &middot; Avg ${model.m.avgDelayMin} &middot; Total ${model.m.totalDelayMin} min &middot; Unused slots ${model.m.openSlots.length} &middot; Scope: ${esc(model.o.scopeText)}</div>
             <div style="max-height:150px;overflow:auto"><table class="grid"><thead><tr><th>ACID</th><th>ORIG</th><th>ETD</th><th>EDCT</th><th>ETA</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
             ${model.m.flights.map((r) => `<tr data-cs="${esc(r.cs)}"><td>${esc(r.cs)}</td><td>${esc(r.dep)}</td><td>${zTime(r.etd)}</td><td>${r.exempt ? (r.active ? "AIR" : "EXEMPT") : zTime(r.edct)}</td><td>${zTime(r.eta)}</td><td>${zTime(r.cta)}</td><td class="num">${r.delayMin}</td></tr>`).join("")}</tbody></table></div>
-            <div class="row"><button class="btn" id="gProp">Proposed GDP advisory</button><button class="btn" id="gAct">Actual GDP advisory</button><a href="FCA-builderv02.html" target="_blank" class="small">Issue EDCTs from an FCA \u2197</a></div>` : `<div class="hint">Model a program rate over a window: proposed flights get the first free arrival slot at or after their ETA, and their departure moves by the same delay. Airborne flights and flights outside the scope are exempt. Nothing is sent: EDCTs are issued from an FCA.</div>`}
+            <div class="row"><button class="btn" id="gProp">Proposed GDP advisory</button><button class="btn" id="gAct">Actual GDP advisory</button><span class="small muted">Model only: nothing is sent.</span></div>` : `<div class="hint">Model a program rate over a window: proposed flights get the first free arrival slot at or after their ETA, and their departure moves by the same delay. Airborne flights and flights outside the scope are exempt. Nothing is sent: this is a model. FCA call-for-release (CFR) times are a separate system, issued in IDST.</div>`}
         </div>
       </div>
     </div>`;
@@ -1851,8 +1872,8 @@ function renderFsmReport() {
   const tabs = [["flights", "Flight List"], ["keys", "Count by Key"], ["carrier", "Carriers"], ["cnx", "CNX"], ["gdp", "GDP Delays"]];
   let html;
   if (kind === "flights") {
-    html = `<table class="grid"><thead><tr><th>ACID</th><th>TYPE</th><th>A/D</th><th>ORIG</th><th>DEST</th><th>ETD</th><th>ETA</th><th>KEY</th><th>STATUS</th><th>CTD</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
-      ${items.map((x) => { const r = ctaBy.get(x.cs); const ctl = r && !r.exempt; return `<tr data-cs="${esc(x.cs)}"><td><b>${esc(x.cs)}</b></td><td>${esc(x.f.type)}</td><td>${x.kind === "dep" ? "D" : "A"}</td><td>${esc(x.f.dep)}</td><td>${esc(x.f.arr)}</td><td>${zTime(x.etd)}</td><td>${zTime(x.eta)}</td><td>${esc(x.key)}</td><td>${fsmStatusOf(x, ctaBy)}</td><td>${zTime(ctl ? r.edct : x.edct)}</td><td>${zTime(ctl ? r.cta : null)}</td><td class="num">${ctl ? r.delayMin : ""}</td></tr>`; }).join("") || '<tr><td colspan="12" class="muted">No flights</td></tr>'}</tbody></table>`;
+    html = `<table class="grid"><thead><tr><th>ACID</th><th>TYPE</th><th>A/D</th><th>ORIG</th><th>DEST</th><th>ETD</th><th>ETA</th><th>KEY</th><th>STATUS</th><th>CTD</th><th>CTA</th><th>DLA</th><th>CFR</th></tr></thead><tbody>
+      ${items.map((x) => { const r = ctaBy.get(x.cs); const ctl = r && !r.exempt; return `<tr data-cs="${esc(x.cs)}"><td><b>${esc(x.cs)}</b></td><td>${esc(x.f.type)}</td><td>${x.kind === "dep" ? "D" : "A"}</td><td>${esc(x.f.dep)}</td><td>${esc(x.f.arr)}</td><td>${zTime(x.etd)}</td><td>${zTime(x.eta)}</td><td>${esc(x.key)}</td><td>${fsmStatusOf(x, ctaBy)}</td><td>${zTime(ctl ? r.edct : x.edct)}</td><td>${zTime(ctl ? r.cta : null)}</td><td class="num">${ctl ? r.delayMin : ""}</td><td>${x.cfr ? zTime(x.cfr.t) : ""}</td></tr>`; }).join("") || '<tr><td colspan="13" class="muted">No flights</td></tr>'}</tbody></table>`;
   } else if (kind === "keys" || kind === "carrier") {
     const keyOf = kind === "carrier" ? (x) => CC.carrierOf(x.cs) : (x) => x.key;
     const hour0 = Math.floor(Date.now() / 3600e3) * 3600e3;
@@ -1925,6 +1946,89 @@ function issueGdpAdvisory(proposed) {
     gdp: { aar: md.o.aar, start: md.o.start, end: md.o.end, max: md.m.maxDelayMin, avg: md.m.avgDelayMin, scope: md.o.scopeText, reason: md.o.reason } });
 }
 
+/* ---------------------------------------------------------------- EDCT / CFR lists */
+
+/*
+ * Two different systems, kept apart:
+ *  - EDCT: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub.
+ *  - CFR: Call For Release time from an FCA, issued in IDST. The Command Center only shows it.
+ */
+function openRelList(tab) {
+  R.relTab = tab;
+  openWin("relList");
+}
+function edctRows(now) {
+  const rows = [];
+  for (const k in R.hub.edcts) {
+    const e = R.hub.edcts[k];
+    if (!e || !e.t) continue;
+    const cs = String(e.cs || k).toUpperCase();
+    const f = R.byCs.get(cs);
+    const etd = f ? CC.hhmmToMs(f.deptime, now) : null;
+    rows.push({ cs, f, t: +e.t, etd, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null, src: "GDP", win: [5, 5] });
+  }
+  return rows;
+}
+function cfrRows() {
+  const rows = [];
+  for (const fca of R.fcas) {
+    if (!fca.enabled) continue;
+    for (const [cs0, r] of Object.entries(fca.releases || {})) {
+      if (!r || !isFinite(r.edctMs)) continue;
+      const cs = cs0.toUpperCase();
+      rows.push({ cs, f: R.byCs.get(cs), t: +r.edctMs, cta: isFinite(r.ctaMs) ? +r.ctaMs : null, src: fca.name || fca.id, win: [CFR_EARLY_MIN, CFR_LATE_MIN] });
+    }
+  }
+  return rows;
+}
+const CFR_EARLY_MIN = 2, CFR_LATE_MIN = 1; // VATFLOW FCA compliance window (fca-metering COMPLIANCE_EARLY_MS / LATE_MS)
+function renderRelList() {
+  const b = body("relList");
+  const now = Date.now();
+  const tab = R.relTab === "cfr" ? "cfr" : "edct";
+  const q = (R.relQ || "").trim().toUpperCase();
+  const match = (x) => {
+    if (!q) return true;
+    const f = x.f;
+    const hay = [x.cs, x.src, f?.dep, f?.arr, CC.normApt(f?.dep), CC.normApt(f?.arr), artccOf(f?.dep), artccOf(f?.arr)].filter(Boolean).map((v) => String(v).toUpperCase());
+    return q.split(/[\s,]+/).filter(Boolean).every((w) => hay.some((h) => h === w || h === "K" + w || h.startsWith(w)));
+  };
+  const all = tab === "edct" ? edctRows(now) : cfrRows();
+  const rows = all.filter(match).sort((a, c) => a.t - c.t);
+  const comp = (x) => {
+    if (!x.f) return { code: "GONE", text: "not in the VATSIM feed" };
+    return CC.releaseCompliance({ t: x.t, now, air: x.f.air, wheelsUp: R.wheelsUp.get(x.cs) ?? null, earlyMin: x.win[0], lateMin: x.win[1] });
+  };
+  const cls = { WAITING: "", DUE: "lv-yellow", PAST: "lv-red", COMPLIANT: "lv-green", EARLY: "lv-red", LATE: "lv-red", AIRBORNE: "", GONE: "" };
+  const count = (code) => rows.filter((x) => comp(x).code === code).length;
+  const head = tab === "edct"
+    ? ["ACID", "TYPE", "ORIG", "DEST", "P-TIME", "EDCT", "DLA", "STATUS"]
+    : ["ACID", "TYPE", "ORIG", "DEST", "FCA", "CFR", "CTA", "STATUS"];
+  const body_ = rows.map((x) => {
+    const c = comp(x), f = x.f;
+    const mid = tab === "edct"
+      ? `<td>${zTime(x.etd)}</td><td><b>${zTime(x.t)}</b></td><td class="num">${x.delayMin ?? ""}</td>`
+      : `<td>${esc(x.src)}</td><td><b>${zTime(x.t)}</b></td><td>${zTime(x.cta)}</td>`;
+    return `<tr data-cs="${esc(x.cs)}"><td><b>${esc(x.cs)}</b></td><td>${esc(f?.type || "")}</td><td>${esc(f?.dep || "----")}</td><td>${esc(f?.arr || "----")}</td>${mid}<td><span class="chip ${cls[c.code]}">${c.code}</span> <span class="small">${esc(c.text)}</span></td></tr>`;
+  }).join("");
+  b.innerHTML = `<div class="row">
+      <button class="btn${tab === "edct" ? " on" : ""}" data-t="edct">EDCT (GDP)</button>
+      <button class="btn${tab === "cfr" ? " on" : ""}" data-t="cfr">CFR (FCA releases)</button>
+      <input class="f" id="relQ" placeholder="Filter: airport, center, callsign${tab === "cfr" ? ", FCA" : ""}" value="${esc(R.relQ || "")}" style="flex:1;min-width:120px">
+      <span class="small"><b>${rows.length}</b> flights &middot; ${count("DUE")} due &middot; ${count("PAST")} past window &middot; ${count("COMPLIANT")} compliant${count("EARLY") + count("LATE") ? ` &middot; <b>${count("EARLY") + count("LATE")} non-compliant</b>` : ""}</span></div>
+    <table class="grid"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
+    ${body_ || `<tr><td colspan="8" class="muted">${tab === "edct" ? "No EDCTs: no ground delay program has EDCTs on the VATFLOW hub." : "No CFR times in any active FCA."}</td></tr>`}</tbody></table>
+    <div class="hint">${tab === "edct"
+      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the EDCT against the filed departure time (P-time). FCA release times are not EDCTs: see the CFR tab."
+      : "<b>CFR</b>: Call For Release times from VATFLOW FCAs. They are issued in <a href=\"idst.html\" target=\"_blank\">IDST</a>; this list only shows them. Window: 2 minutes before to 1 minute after. CFR is not a ground delay program and these are not EDCTs."}
+      Compliance is judged when the aircraft is first seen airborne while this page is open.</div>`;
+  setTitle("relList", tab === "edct" ? "EDCT List \u2014 Ground Delay Programs" : "CFR List \u2014 FCA Call For Release (issued in IDST)");
+  b.querySelectorAll("button[data-t]").forEach((x) => (x.onclick = () => { R.relTab = x.dataset.t; renderRelList(); }));
+  const qi = $("#relQ", b);
+  qi.oninput = () => { R.relQ = qi.value; const pos = qi.selectionStart; renderRelList(); const n = $("#relQ", b); n.focus(); n.setSelectionRange(pos, pos); };
+  b.querySelectorAll("tr[data-cs]").forEach((tr) => (tr.onclick = () => { const f = R.byCs.get(tr.dataset.cs); if (f) selectFlight(f.cs, f.lat != null); else toast("Not in the VATSIM feed"); }));
+}
+
 /* ---------------------------------------------------------------- OIS */
 
 function renderOis() {
@@ -1945,14 +2049,16 @@ function renderOis() {
   const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
   const table = (title, head, rows) => `<div style="margin-bottom:6px"><div class="oishd">${title}</div><table class="grid ois"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${head.length}" class="muted">NONE</td></tr>`}</tbody></table></div>`;
   b.innerHTML = `<div style="display:grid;grid-template-columns:120px 1fr;gap:6px">
-    <div style="text-align:center;font:bold 11px var(--ui)">VATFLOW<br>OIS<br>SYSTEM<div style="font:bold 13px var(--mono);margin-top:10px">${CC.mmddyyyy(now)}</div><div style="font:bold 22px var(--mono);margin-top:6px">${new Date(now).toISOString().slice(11, 19)}</div><div class="small muted" style="margin-top:8px">Hub ${R.hubState === "ok" ? "connected" : "offline"}<br>Refreshes with the feed</div></div>
+    <div style="text-align:center;font:bold 11px var(--ui)">VATFLOW<br>OIS<br>SYSTEM<div style="font:bold 13px var(--mono);margin-top:10px">${CC.mmddyyyy(now)}</div><div style="font:bold 22px var(--mono);margin-top:6px">${new Date(now).toISOString().slice(11, 19)}</div><div class="small muted" style="margin-top:8px">Hub ${R.hubState === "ok" ? "connected" : "offline"}<br>Refreshes with the feed</div><div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><button class="btn" id="oisEdct">EDCT list (GDP)</button><button class="btn" id="oisCfr">CFR list (FCA)</button></div></div>
     <div>
     ${table("GROUND DELAY PROGRAMS", ["ARPT", "START", "END", "FACILITIES", "REASON", "MAX", "AVG", "AAR"], gdpRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.start}</td><td>${r.end}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td><td class="num">${r.max}</td><td class="num">${r.avg}</td><td class="num">${r.aar}</td></tr>`))}
     ${table("GROUND STOPS", ["ARPT", "TIME", "FACILITIES", "REASON"], gsRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.time}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td></tr>`))}
     ${table("DELAY INFO", ["ARPT", "A/D", "DD", "TIME", "REASON"], delays.map((s) => `<tr><td><b>${esc(s.icao.replace(/^K/, ""))}</b></td><td>A</td><td class="num">+${s.delay.maxMin}</td><td>${CC.fmtZ(now)}</td><td>${esc(s.reason)}</td></tr>`))}
     ${table("RESTRICTIONS (NTML)", ["REQ", "PROV", "RESTRICTION", "START", "STOP"], restr.map((r) => `<tr><td>${esc(r.requesting)}</td><td>${esc(r.providing)}</td><td>${esc(r.restriction)}</td><td>${esc(r.start || "")}</td><td>${esc(r.stop || "")}</td></tr>`))}
-    ${table("FLOW CONSTRAINED AREAS", ["FCA", "STATUS", "RELEASES"], R.fcas.map((f) => `<tr><td>${esc(f.name || f.id)}</td><td>${f.enabled ? "ACTIVE" : "OFF"}</td><td class="num">${Object.keys(f.releases || {}).length || 0}</td></tr>`))}
+    ${table("FLOW CONSTRAINED AREAS (CFR TIMES ISSUED IN IDST)", ["FCA", "STATUS", "CFR RELEASES"], R.fcas.map((f) => `<tr><td>${esc(f.name || f.id)}</td><td>${f.enabled ? "ACTIVE" : "OFF"}</td><td class="num">${Object.keys(f.releases || {}).length || 0}</td></tr>`))}
     </div></div>`;
+  $("#oisEdct", b).onclick = () => openRelList("edct");
+  $("#oisCfr", b).onclick = () => openRelList("cfr");
 }
 
 /* ---------------------------------------------------------------- Airport status */
@@ -1964,7 +2070,7 @@ function renderStatus() {
     <table class="grid"><thead><tr><th></th><th>ARPT</th><th>STATUS</th><th>ARR 1HR</th><th>AAR</th><th>DLA</th></tr></thead><tbody>
     ${list.map((s) => `<tr data-a="${esc(s.icao)}"><td><span class="dot st-${s.color}"></span></td><td><b>${esc(s.icao.replace(/^K/, ""))}</b></td><td>${esc(s.reason)}</td><td class="num">${s.nextHr}</td><td class="num">${s.aar || "--"}</td><td class="num">${s.delay.maxMin}</td></tr>`).join("")}</tbody></table>
     <div style="margin-top:6px;font-size:11px"><b>Legend</b>${CC.STATUS_LEGEND.map((l) => `<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="dot st-${l.color}" style="flex:0 0 auto;margin-top:2px"></span><span>${esc(l.text)}</span></div>`).join("")}
-    <div class="muted">Delays are estimated from arrival demand against the rate (program, FSM or default AAR). Ground stops and EDCTs come from VATFLOW.</div></div>`;
+    <div class="muted">Delays are estimated from arrival demand against the rate (program, FSM or default AAR). Ground stops and GDP EDCTs come from the VATFLOW hub. FCA call-for-release (CFR) times are not a GDP and don't turn an airport orange.</div></div>`;
   $("#stMap", b).onchange = (e) => { S.layers.status = e.target.checked; save(); drawStatusDots(); };
   b.querySelectorAll("tr[data-a]").forEach((tr) => (tr.onclick = () => openFsm(tr.dataset.a)));
 }

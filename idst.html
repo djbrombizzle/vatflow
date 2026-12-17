@@ -708,9 +708,9 @@ function renderDetail(d) {
     `<div class="detail-grid">` +
     `<div class="detail-kv"><span class="k">PROGRAM</span><span class="v">${escapeHtml(d.fcaName || d.fcaId || "")}</span></div>` +
     `<div class="detail-kv"><span class="k">NM TO LINE</span><span class="v">${Math.round(d.dist || 0)}</span></div>` +
-    `<div class="detail-kv"><span class="k">CROSS (CTA)</span><span class="v cell-muted">${fmtZulu(d.ctaMs)}</span></div>` +
+    `<div class="detail-kv"><span class="k">CROSS (CTA)</span><span class="v cell-muted">${frozen ? fmtZulu(d.ctaMs) : "—"}</span></div>` +
     `<div class="detail-kv"><span class="k">EST HOLD</span><span class="v${hold > 1 && !frozen ? " hold" : ""}">${frozen ? "released" : (hold > 1 ? "+" + hold + "m" : "none")}</span></div>` +
-    `<div class="detail-kv"><span class="k">CFR / EDCT</span><span class="v${frozen ? " big" : ""}">${frozen ? fmtZulu(d.edctMs) : "—"}</span></div>` +
+    `<div class="detail-kv"><span class="k">CFR</span><span class="v${frozen ? " big" : ""}">${frozen ? fmtZulu(d.edctMs) : "—"}</span></div>` +
     `<div class="detail-kv"><span class="k">WINDOW</span><span class="v">${win}</span></div>` +
     estRow +
     readyFloorLbl +

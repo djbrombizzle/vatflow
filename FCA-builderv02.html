@@ -1425,7 +1425,7 @@ function renderFcaLines(){
         if(gndO){
           L.marker(gndO,{icon:L.divIcon({className:"",iconSize:[12,12],iconAnchor:[6,6],
             html:`<div style="width:9px;height:9px;background:${sel.color};border:1px solid #0a0e14;transform:rotate(45deg);box-shadow:0 0 6px ${sel.color}"></div>`})})
-            .bindTooltip(`${escapeHtml(c.p.callsign)} · ${escapeHtml(c.p.dep)} · CFR ${groundWheelsUpMs(c)?fmtZulu(groundWheelsUpMs(c)):"—"}`,
+            .bindTooltip(`${escapeHtml(c.p.callsign)} · ${escapeHtml(c.p.dep)} · ${issuedWheelsUpMs(c)?"CFR "+fmtZulu(issuedWheelsUpMs(c)):"CFR not issued"}`,
               {className:"artcc-label",direction:"top"})
             .on("click",()=>{ if(!state.drawing) showRoute(c.p); }).addTo(seqLayer);
         }
@@ -1435,6 +1435,11 @@ function renderFcaLines(){
 }
 function delayColor(sec){ return sec<30?"#56d364":sec<300?"#f5a623":"#ff6b6b"; }
 /** Wheels-up EDCT: frozen release when issued, else advisory slot minus transit. */
+/* A CFR time exists only once a release has been issued (RDY): the sequence's
+   projection for a flight that isn't released is never shown as a time, so it
+   can't be mistaken for an EDCT (GDP times come from proposed departure times;
+   a CFR comes from when the pilot is ready). */
+function issuedWheelsUpMs(c){ return c&&c.frozen ? groundWheelsUpMs(c) : null; }
 function groundWheelsUpMs(c){
   if(c.edctMs!=null) return c.edctMs;
   if(c.ctaMs==null) return null;
@@ -1804,7 +1809,7 @@ function renderSequence(){
     if(seqCtl) strip.setAttribute("draggable","true");
     const rmBtn=seqCtl?`<div class="rm" data-rm="${escapeHtml(c.p.callsign)}" title="Remove from this FCA">✕</div>`:"";
     if(c.phase==="gnd"){
-      const wheelsUp=groundWheelsUpMs(c);
+      const wheelsUp=issuedWheelsUpMs(c);
       const edct=wheelsUp?fmtZulu(wheelsUp):"—";
       const gsLabel=(c.p.gs||0)>=20?`${Math.round(c.p.gs)}kt`:"depart";
       const held=c.delay>=30;
@@ -1820,9 +1825,9 @@ function renderSequence(){
       strip.innerHTML=`
         <div class="num" title="drag to reorder"><span class="grip">⠿</span>${i+1}</div>
         <div><div class="cs"><span class="ph gnd">${frozen?"RLSD":"CFR"}</span> ${escapeHtml(c.p.callsign)} <span style="color:var(--muted);font-weight:400">${escapeHtml(c.p.type||"")}</span></div>
-          <div class="info">${escapeHtml(c.p.dep||"????")} → ${escapeHtml(c.p.arr||"????")} · FL${fl} · ${gsLabel} · ${Math.round(c.dist)}nm to line · cross ${fmtZulu(c.ctaMs)}${winTxt}</div>${gapLine}</div>
-        <div class="eta"><div class="big" style="color:${frozen?"#56d364":held?delayColor(c.delay):"var(--text)"}">${edct}</div>
-          <div class="dl ${cls}">${frozen?"released":held?"hold +"+fmtClock(c.delay):"no delay"}</div></div>
+          <div class="info">${escapeHtml(c.p.dep||"????")} → ${escapeHtml(c.p.arr||"????")} · FL${fl} · ${gsLabel} · ${Math.round(c.dist)}nm to line${frozen?` · cross ${fmtZulu(c.ctaMs)}`:""}${winTxt}</div>${gapLine}</div>
+        <div class="eta"><div class="big" style="color:${frozen?"#56d364":"var(--muted)"}" title="${frozen?"CFR release time":"No CFR issued: a time appears only after RDY in IDST"}">${edct}</div>
+          <div class="dl ${cls}">${frozen?"released":"not issued"+(held?" · hold +"+fmtClock(c.delay):"")}</div></div>
         <div style="display:flex;flex-direction:column;align-items:center">${rmBtn}${rdyBtn}</div>`;
     } else {
       strip.innerHTML=`
@@ -2148,7 +2153,8 @@ document.getElementById("seqEdit").addEventListener("click",()=>{
 document.getElementById("seqCopy").addEventListener("click",copySequence);
 
 /* Copy the current sequence as plain text — for pasting into coordination
-   channels (Discord etc.) so other controllers get the EDCT list. */
+   channels (Discord etc.) so other controllers get the CFR list. Only issued
+   CFR times are printed; a flight that isn't released shows NOT ISSUED. */
 function copySequence(){
   const sel=state.fcas.find(f=>f.id===state.selectedId); if(!sel) return;
   const s=getSequence(sel);
@@ -2156,9 +2162,11 @@ function copySequence(){
   const constraint=sel.mode==="mit"?`${sel.mit} MIT`:`${sel.rate}/hr`;
   const lines=[`FCA ${sel.name} · ${constraint} · as of ${fmtZulu(Date.now())}`];
   s.items.forEach((c,i)=>{
-    const tag=c.phase==="gnd" ? `CFR ${(()=>{const w=groundWheelsUpMs(c); return w?fmtZulu(w):"—";})()}` : "AIRBORNE";
+    const w=c.phase==="gnd" ? issuedWheelsUpMs(c) : null;
+    const tag=c.phase==="gnd" ? (w?`CFR ${fmtZulu(w)}`:"NOT ISSUED") : "AIRBORNE";
     const dl=c.delay>=30?` (+${fmtClock(c.delay)})`:"";
-    lines.push(`${String(i+1).padStart(2," ")}. ${c.p.callsign.padEnd(8," ")} ${tag.padEnd(11," ")} cross ${fmtZulu(c.ctaMs)}${dl}`);
+    const cross=c.phase==="gnd"&&!w ? "" : ` cross ${fmtZulu(c.ctaMs)}`;
+    lines.push(`${String(i+1).padStart(2," ")}. ${c.p.callsign.padEnd(8," ")} ${tag.padEnd(11," ")}${cross}${dl}`);
   });
   copyText(lines.join("\n"), ()=>toast("Sequence copied — "+s.items.length+" aircraft.",2200));
 }

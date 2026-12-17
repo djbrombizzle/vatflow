@@ -55,7 +55,7 @@ export const FCA_HELP = {
       title: "Sequence panel",
       items: [
         "Airborne aircraft are ordered by <b>nm to the crossing</b> (closest first).",
-        "Connected ground departures get a <b>release</b> (wheels-up time) from FCA spacing.",
+        "Ground departures in an FCA show <b>no time</b> until a CFR release is issued (RDY): before that the strip says NOT ISSUED, with an estimated hold. A CFR comes from when the pilot is ready, not from the filed departure time, so it is never an EDCT (EDCTs belong to a ground delay program).",
         "Ground strips show <b>gap in minutes</b> behind the previous aircraft at the FCA crossing.",
         "<b>⠿ Drag</b> a strip to reorder when you can edit this FCA — times recompute for everyone.",
         "Reorder syncs via the shared FCA order (editors only — controllers issue times in <b>IDST</b>).",
@@ -166,6 +166,7 @@ export const FCA_OVERVIEW_HELP = {
         "Toggle <b>STRIPS</b> in the top bar to show or hide the right-hand column.",
         "Each active FCA for the selected ARTCC gets its own strip stack (air + CFR).",
         "<b>CFR strips</b> only include departures inside the selected ARTCC airspace (ZDC hides ZMA/ZJX ground traffic).",
+        "A CFR strip shows a time only once its release is issued; until then it shows — and NOT ISSUED (with an estimated hold). CFR times are not EDCTs.",
         "<b>RDY</b> / <b>SET</b> (HHMMz) issue CFR releases when signed in — same engine as IDST / Builder.",
         "Drag strips to reorder when you have ARTCC editor access for that program’s owning ARTCC.",
         "Use SHOW ALL / AIR ONLY / CFR ONLY to filter the lists without changing the schedule.",
@@ -242,7 +243,7 @@ export const IDST_HELP = {
       title: "Flights to Work",
       items: [
         "<b>Unscheduled</b> — needs RDY; advisory hold only (not a clearance).",
-        "<b>Released</b> — frozen CFR after RDY (green time is speakable).",
+        "<b>Released</b> — frozen CFR after RDY (green time is speakable). Before RDY no CFR time or crossing time is shown, only the estimated hold.",
         "Select a row to open flight detail and issue/cancel.",
       ],
     },
@@ -271,7 +272,7 @@ export const IDST_HELP = {
 
 export const COMMAND_CENTER_HELP = {
   title: "Command Center — Help",
-  intro: "A national view of VATSIM traffic in the style of the FAA Air Traffic Control System Command Center (ATCSCC): the Traffic Situation Display (TSD), Monitor/Alert, the Flight Schedule Monitor, OIS, advisories, the National Playbook, CDRs and FEA/FCA. It reads the VATSIM feed, VATFLOW programs and FCAs. It never changes them: EDCTs are still issued from an FCA, ground stops and rates from Airport TMU. Advisories, FEAs, filters and window positions stay in this browser.",
+  intro: "A national view of VATSIM traffic in the style of the FAA Air Traffic Control System Command Center (ATCSCC): the Traffic Situation Display (TSD), Monitor/Alert, the Flight Schedule Monitor, OIS, advisories, the National Playbook, CDRs and FEA/FCA. It reads the VATSIM feed, VATFLOW programs and FCAs. It never changes them. Keep the two release systems apart: an <b>EDCT</b> (Expect Departure Clearance Time) comes from a ground delay program (GDP); an FCA <b>CFR</b> (Call For Release) time is issued in IDST. FCAs are drawn on the map for situational awareness only. Ground stops and rates come from Airport TMU. Advisories, FEAs, filters and window positions stay in this browser.",
   sections: [
     {
       title: "Traffic Situation Display",
@@ -300,13 +301,14 @@ export const COMMAND_CENTER_HELP = {
         "Menus as in the FAA FSM: <b>File</b> (airport, refresh), <b>Color</b> (arrival/departure fix, departure center, carrier, aircraft type, flight status), <b>Graph</b> (arrivals, departures, stacked or side by side, CNX, 60 or 15-minute bars, scale to demand or AAR), <b>Reports</b> (flight list, counts by key and carrier, CNX, GDP delays), <b>Util</b> (taxi time, time line), <b>Alert</b> (Monitor/Alert for the airport) and <b>To ETMS</b> (filter or center the TSD on the airport). Untick a colour key to hide those flights.",
         "<b>Taxi (min)</b> is added between gate departure and wheels-up for flights still on the ground. <b>CNX</b> lists flights that left the network or had their prefile removed (TO) or changed destination (DV) while the page was open; with a GDP model, <b>Open Slots</b> shows the slots they left in their colour. Slot substitution is not modelled (Subs: OFF). Delay and cancel codes that VATSIM can't supply stay grey.",
         "<b>GDP modelling</b> (ration by schedule): set a rate, start, end and scope (all, 1st tier centers, or distance). Each proposed flight gets the first free arrival slot at or after its ETA and its departure moves by the same delay. Airborne and out-of-scope flights are exempt.",
-        "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory. To hold aircraft for real, issue EDCTs from an FCA (FCA Builder, IDST).",
+        "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory. The model sends nothing and issues no EDCTs. FCA call-for-release (CFR) times are a different system, issued in IDST.",
       ],
     },
     {
       title: "OIS, Airport Status and advisories",
       items: [
-        "<b>OIS</b>: ground delay programs (airports with VATFLOW EDCTs and GDP advisories), ground stops, delay info, restrictions (NTML) and FCAs.",
+        "<b>OIS</b>: ground delay programs (airports with GDP EDCTs on the VATFLOW hub and GDP advisories), ground stops, delay info, restrictions (NTML) and FCAs with their CFR release counts.",
+        "<b>EDCT list</b> (Tools or OIS): every aircraft with a GDP EDCT, with its delay and compliance (5 minutes either side). The <b>CFR</b> tab lists FCA call-for-release times separately (read only, issued in IDST; window 2 minutes early to 1 minute late). Data blocks show EDCT or CFR, never one as the other.",
         "<b>Airport Status</b> uses the fly.faa.gov legend: green 15 minutes or less, yellow 16 to 45, red over 45, orange when traffic is held at its departure point (ground stop or GDP), blue closed.",
         "<b>Advisories</b>: ATCSCC-format operations plan (built from what is going on, next planning telcon every 2 hours), CDM ground stop, GDP, reroute (Playbook or CDR) and free text. Numbered per UTC day. Copy one to post it.",
       ],
