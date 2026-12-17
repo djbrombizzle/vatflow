@@ -81,7 +81,9 @@ export function hhmmToMs(hhmm, now) {
   const digits = String(hhmm || "").replace(/\D/g, "");
   if (!digits) return null;
   const s = digits.padStart(4, "0").slice(-4);
-  const h = +s.slice(0, 2), m = +s.slice(2);
+  let h = +s.slice(0, 2);
+  const m = +s.slice(2);
+  if (h === 24 && m === 0) h = 0; // pilots file midnight as 2400
   if (!/^\d{4}$/.test(s) || h > 23 || m > 59) return null;
   const d = new Date(now);
   let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, m);
@@ -594,9 +596,10 @@ export function arrivalDelay(etas, aar, now, windowMin = 120) {
  * `exemptDepMin` minutes) keep their ETA and use the first free slot at or after
  * it. Controlled flights get the first free slot at or after their ETA. Their
  * delay moves the departure: EDCT = ETD + delay. Flights with an ETA outside
- * the program are not touched.
+ * the program are not touched. A delay under `minDelayMin` is not assigned (the
+ * flight keeps its times): it is inside the EDCT compliance window anyway.
  */
-export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all" }, exemptDepMin = 0 } = {}) {
+export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all" }, exemptDepMin = 0, minDelayMin = 0 } = {}) {
   const gap = 3600e3 / Math.max(1, aar);
   const inProgram = arrivals.filter((a) => a.eta >= start && a.eta < end).sort((a, b) => a.eta - b.eta);
   const centers = new Set((scope.centers || []).map((c) => String(c).toUpperCase()));
@@ -624,8 +627,9 @@ export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all"
   }
   for (const a of inProgram) {
     if (isExempt(a)) continue;
-    const cta = slotAtOrAfter(a.eta);
-    const delay = Math.max(0, cta - a.eta);
+    let cta = slotAtOrAfter(a.eta);
+    let delay = Math.max(0, cta - a.eta);
+    if (delay < minDelayMin * 60e3) { cta = a.eta; delay = 0; }
     rows.push({
       ...a,
       exempt: false,

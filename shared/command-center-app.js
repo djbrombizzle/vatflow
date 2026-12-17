@@ -1015,8 +1015,7 @@ function edctsByAirport() {
     const f = R.byCs.get(cs);
     if (!f || !e.t) continue;
     const apt = CC.normApt(f.arr);
-    const etd = CC.proposedWheelsUp(f, Date.now());
-    (out[apt] ||= []).push({ cs, edct: +e.t, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null });
+    (out[apt] ||= []).push({ cs, edct: +e.t, delayMin: edctDelayMin(cs, e.t, f, Date.now()) });
   }
   return out;
 }
@@ -2013,10 +2012,12 @@ function runGdpModel(apt, arrs) {
     scope = { mode: "distance", distanceNm: dist };
     scopeText = `(${dist}NM) DEPARTURES WITHIN ${dist} NM`;
   }
-  const m = CC.modelGdp(arrs, { aar, start, end, now, scope });
+  const m = CC.modelGdp(arrs, { aar, start, end, now, scope, minDelayMin: GDP_MIN_DELAY_MIN });
   R.fsmModel = { apt, m, o: { aar, start, end, scopeMode, dist, scopeText, reason: $("#gReason", b).value, artcc: center } };
   renderFsm();
 }
+/** GDP delays under this are not assigned: they are inside the EDCT compliance window (±5 min) anyway. */
+const GDP_MIN_DELAY_MIN = 5;
 function issueGdpAdvisory(proposed) {
   const md = R.fsmModel;
   if (!md) return;
@@ -2024,16 +2025,20 @@ function issueGdpAdvisory(proposed) {
   if (block) { toast(block); return; }
   const now = Date.now();
   // Controlled flights not yet airborne get their EDCT; an actual GDP publishes them to all of VATFLOW.
-  const edcts = {};
+  const edcts = {}, dla = {};
   // A flight the program doesn't delay keeps its own departure time: no EDCT for it.
-  for (const r of md.m.flights) if (!r.exempt && !r.active && r.edct != null && r.delayMin >= 1) edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
+  for (const r of md.m.flights) {
+    if (r.exempt || r.active || r.edct == null || r.delayMin < 1) continue;
+    edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
+    dla[r.cs] = r.delayMin;
+  }
   const n = Object.keys(edcts).length;
   if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n ? "" : "Demand is under this rate: no flight is delayed, so the GDP will show in the OIS but publish NO EDCTs. Lower the rate to meter traffic.\n\n"}${n} EDCT${n === 1 ? "" : "s"} will be published (controlled flights with a delay; the rest keep their own departure times), and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
   const num = CC.nextAdvisoryNumber(advisories(), now);
   const text = CC.gdpAdvisory(md.m, { num, airport: md.apt, artcc: md.o.artcc, now, aar: md.o.aar, start: md.o.start, end: md.o.end, scopeText: md.o.scopeText, reason: md.o.reason, proposed, remarks: proposed ? "MODELLED IN VATFLOW COMMAND CENTER" : "" });
   addAdvisory({ num, kind: "gdp", proposed, apt: md.apt, until: md.o.end, title: `${md.apt.replace(/^K/, "")} ${proposed ? "PROPOSED " : ""}GDP`, text,
     gdp: { aar: md.o.aar, start: md.o.start, end: md.o.end, max: md.m.maxDelayMin, avg: md.m.avgDelayMin, scope: md.o.scopeText, reason: md.o.reason },
-    ...(proposed ? {} : { edcts }) });
+    ...(proposed ? {} : { edcts, dla }) });
 }
 
 /* ---------------------------------------------------------------- EDCT / CFR lists */
@@ -2046,6 +2051,20 @@ function issueGdpAdvisory(proposed) {
 function openRelList(tab) {
   R.relTab = tab;
   openWin("relList");
+}
+/**
+ * An EDCT's delay in minutes: what the GDP assigned (kept with the advisory), else the EDCT
+ * against the flight's departure estimate when the GDP was issued. Not against the P-time:
+ * a pilot already late on their P-time is not delayed by the program.
+ */
+function edctDelayMin(cs, t, f, now) {
+  const a = advisories().find((x) => x.kind === "gdp" && !x.proposed && x.edcts && +x.edcts[cs] === +t);
+  if (a && a.dla && a.dla[cs] != null) return +a.dla[cs];
+  if (!f) return null;
+  const at = a ? a.at : now;
+  const filed = CC.proposedWheelsUp(f, at);
+  const base = Math.max(filed ?? at, at + (f.prefile ? 0 : TAXI_DEF * 60e3));
+  return Math.max(0, Math.round((+t - base) / 60e3));
 }
 /** The EDCT list's empty line: say so when GDPs are running but delay nobody. */
 function edctEmptyText() {
@@ -2060,9 +2079,9 @@ function edctRows(now) {
     if (!e || !e.t) continue;
     const cs = String(e.cs || k).toUpperCase();
     const f = R.byCs.get(cs);
-    const etd = f ? CC.proposedWheelsUp(f, now) : null;
+    const etd = f ? CC.hhmmToMs(f.deptime, now) : null;
     const apt = e.gdp || advisories().find((a) => a.kind === "gdp" && !a.proposed && advRunning(a, now) && a.edcts && +a.edcts[cs] === +e.t)?.apt;
-    rows.push({ cs, f, t: +e.t, etd, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null, src: apt ? `GDP ${apt.replace(/^K/, "")}` : "GDP", win: [5, 5] });
+    rows.push({ cs, f, t: +e.t, etd, delayMin: edctDelayMin(cs, e.t, f, now), src: apt ? `GDP ${apt.replace(/^K/, "")}` : "GDP", win: [5, 5] });
   }
   return rows;
 }
@@ -2116,7 +2135,7 @@ function renderRelList() {
     <table class="grid"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
     ${body_ || `<tr><td colspan="8" class="muted">${tab === "edct" ? edctEmptyText() : "No CFR times in any active FCA."}</td></tr>`}</tbody></table>
     <div class="hint">${tab === "edct"
-      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the EDCT against the proposed wheels-up time (the P-time, plus 10 minutes taxi for a prefile), the same estimate the GDP model delays. FCA release times are not EDCTs: see the CFR tab."
+      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the delay the GDP assigned: the EDCT against the flight's departure estimate when the GDP was issued (not the P-time: a pilot already late on their P-time isn't delayed by the program). Delays under 5 minutes aren't issued. FCA release times are not EDCTs: see the CFR tab."
       : "<b>CFR</b>: Call For Release times from VATFLOW FCAs. They are issued in <a href=\"idst.html\" target=\"_blank\">IDST</a>; this list only shows them. Window: 2 minutes before to 1 minute after. CFR is not a ground delay program and these are not EDCTs."}
       Compliance is judged when the aircraft is first seen airborne while this page is open.</div>`;
   setTitle("relList", tab === "edct" ? "EDCT List \u2014 Ground Delay Programs" : "CFR List \u2014 FCA Call For Release (issued in IDST)");
