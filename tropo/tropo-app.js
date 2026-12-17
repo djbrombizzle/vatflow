@@ -11,7 +11,7 @@ import {
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT,
+  PAY_GROUPS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -607,24 +607,40 @@ view.schedules = () => {
     </div>`);
 };
 
+/* Other pilots (leaderboard, community): everyone who has started a career, from the hub. */
+const others = { list: [], at: 0, failed: false };
+/** Loads the pilot list when it is over a minute old, then redraws the page that asked. */
+async function loadPilots() {
+  if (Date.now() - others.at < 60000) return;
+  others.at = Date.now();
+  const r = await Auth.api("GET", "pilots");
+  others.failed = !(r.ok && Array.isArray(r.pilots));
+  if (!others.failed) others.list = r.pilots.filter(p => p && typeof p.name === "string" && Number.isFinite(p.hours) && Number.isFinite(p.flights));
+  if (/^#\/(leaderboard|community)/.test(location.hash)) render();
+}
+const noPilots = () => (others.failed ? "The pilot list could not be loaded. Try again in a minute." : others.at ? "No pilots yet." : "Loading pilots...");
+
 view.leaderboard = () => {
-  const s = pilotStats(st.flights);
-  const me = { id: "me", name: pilotName(), base: st.location, hours: s.hours, flights: s.flights, avgLanding: s.avgLanding ?? -999, me: true };
-  const key = ui.lb;
-  const rows = [...PILOTS, me].sort((a, b) => b[key] - a[key]);
+  const s = pilotStats(st.flights), myId = Auth.getPilot()?.id;
+  const me = { id: "me", name: pilotName(), base: st.location, hours: s.hours, flights: s.flights, avgLanding: s.avgLanding, me: true };
+  const key = ui.lb, val = r => r[key] ?? -Infinity;   // no landings yet sorts last
+  const rows = [...others.list.filter(p => p.id !== myId), ...(started() ? [me] : [])].sort((a, b) => val(b) - val(a));
   const tab = (k, label) => `<button class="btn sm ${key === k ? "pri" : ""}" data-act="lb" data-k="${k}">${label}</button>`;
   return page("Leaderboard", "", `<div class="card"><header>Pilots<span class="sp"></span><span class="acts">${tab("hours", "Hours")}${tab("flights", "Flights")}${tab("avgLanding", "Landing rate")}</span></header>${table([
     { h: "#", cell: r => `<span class="mono">${rows.indexOf(r) + 1}</span>` },
     { h: "Pilot", cell: r => esc(r.name) + (r.me ? ' <span class="tag warn">YOU</span>' : "") },
-    { h: "Base", cell: r => apt(r.base) },
+    { h: "Base", cell: r => (r.base ? apt(r.base) : "-") },
     { h: "Flights", cls: "r", cell: r => r.flights }, { h: "Hours", cls: "r", cell: r => r.hours.toFixed(1) },
-    { h: "Avg landing", cls: "r", cell: r => `${r.avgLanding} fpm` },
-  ], rows, { rowCls: r => (r.me ? "next" : "") })}</div>`);
+    { h: "Avg landing", cls: "r", cell: r => (Number.isFinite(r.avgLanding) ? `${r.avgLanding} fpm` : "-") },
+  ], rows, { rowCls: r => (r.me ? "next" : ""), empty: noPilots() })}</div>`);
 };
+view.leaderboard.after = loadPilots;
 
-view.community = () => page("Community", "Tropo pilots.", `<div class="grid g4">${PILOTS.map(p => `
-  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${p.hours.toLocaleString("en-US")} hours</div></div></div>
-  <dl class="kv" style="margin:14px 0 0"><dt>Base</dt><dd>${p.base}</dd><dt>Hours</dt><dd>${p.hours.toFixed(1)}</dd><dt>Flights</dt><dd>${p.flights}</dd></dl></div></div>`).join("")}</div>`);
+view.community = () => page("Community", "Tropo pilots.", others.list.length ? `<div class="grid g4">${others.list.map(p => `
+  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0] || "?")}</div><div><b>${esc(p.name)}</b>${p.id === Auth.getPilot()?.id ? ' <span class="tag warn">YOU</span>' : ""}<div class="muted" style="font-size:12px">${p.hours.toLocaleString("en-US")} hours</div></div></div>
+  <dl class="kv" style="margin:14px 0 0"><dt>Base</dt><dd>${esc(p.base || "-")}</dd><dt>Hours</dt><dd>${p.hours.toFixed(1)}</dd><dt>Flights</dt><dd>${p.flights}</dd></dl></div></div>`).join("")}</div>`
+  : `<div class="card"><div class="body muted">${noPilots()}</div></div>`);
+view.community.after = loadPilots;
 
 view.map = () => page("Live Map", "Pilots flying now with TropoCARS.", `<div class="card"><div class="map tall" id="map"></div></div>
   <div class="card" style="margin-top:16px"><header>In flight</header><div id="liveList"></div></div>`);
