@@ -8,7 +8,7 @@
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payRate, typeMinutes, dayTotals, dueBonuses, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
+  payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
   PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA,
@@ -136,23 +136,28 @@ function takeCareer(career, rev) {
   payGrants();
   render();
 }
-/** Pays the sector bonus of every day that has ended since the last settlement (days end at 0000Z). */
+/** Settles every day that has ended since the last settlement (days end at 0000Z): income tax off, sector bonus on. */
 function settleDays() {
-  const today = utcDay(Date.now()), due = dueBonuses(st.flights, st.bonusThrough, today);
+  const today = utcDay(Date.now()), due = dueDays(st.flights, st.bonusThrough, today);
   const yesterday = utcDay(Date.now() - 86400000);
   if (!due.length && st.bonusThrough === yesterday) return;
-  for (const d of due) charge(d.bonus, `Sector bonus ${d.day}: ${d.flights} flights, +${Math.round((d.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% of ${fmtMoney(d.pay)}`);
+  for (const d of due) {
+    if (d.tax) charge(-d.tax, `Income tax ${d.day}: on ${fmtMoney(d.pay)} flight pay`);
+    if (d.bonus) charge(d.bonus, `Sector bonus ${d.day}: ${d.flights} flights, +${Math.round((d.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% of ${fmtMoney(d.pay)}`);
+  }
   st.bonusThrough = yesterday;
   save();
-  if (due.length) toast(`Sector bonus paid: ${fmtMoney(due.reduce((s, d) => s + d.bonus, 0))}`);
+  const tax = due.reduce((s, d) => s + d.tax, 0), bonus = due.reduce((s, d) => s + d.bonus, 0);
+  if (due.length) toast(`Day settled: income tax ${fmtMoney(tax)}${bonus ? `, sector bonus ${fmtMoney(bonus)}` : ""}`);
 }
-/** Today's flights so far and the bonus they would earn at 0000Z, as a sentence. */
+/** Today's flights so far, with the tax and bonus they would settle at 0000Z, as a sentence. */
 function todayLine() {
   const t = dayTotals(st.flights, utcDay(Date.now()));
   if (!t.flights) return `No flights yet today (UTC). More than ${BONUS_AFTER} flights in a day earns a sector bonus.`;
+  const tax = `Income tax so far: <b class="neg">${fmtMoney(t.tax)}</b>, charged at 0000Z.`;
   return t.bonus
-    ? `Today (UTC): ${t.flights} flights, ${fmtMoney(t.pay)} flight pay. Sector bonus so far: +${Math.round((t.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% = <b class="pos">${fmtMoney(t.bonus)}</b>, paid at 0000Z.`
-    : `Today (UTC): ${t.flights} ${t.flights === 1 ? "flight" : "flights"}, ${fmtMoney(t.pay)} flight pay. ${BONUS_AFTER + 1 - t.flights} more for a sector bonus.`;
+    ? `Today (UTC): ${t.flights} flights, ${fmtMoney(t.pay)} flight pay. ${tax} Sector bonus so far: +${Math.round((t.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% = <b class="pos">${fmtMoney(t.bonus)}</b>, paid at 0000Z.`
+    : `Today (UTC): ${t.flights} ${t.flights === 1 ? "flight" : "flights"}, ${fmtMoney(t.pay)} flight pay. ${tax} ${BONUS_AFTER + 1 - t.flights} more for a sector bonus.`;
 }
 /** Pays any one-time credit (GRANTS) owed to the signed-in pilot: once per career, once it has a first airline. */
 function payGrants() {
@@ -767,8 +772,14 @@ view.pay = () => {
         <p class="hint">Type ratings are bought one aircraft at a time (the A320 and the 737 are separate ratings), but hours count per pay group: time on the A320 also raises your 737 pay.</p></div></div>
       <div class="card"><header>Sector bonus</header><div class="body">
         <p style="margin-top:0">Fly <b>more than ${BONUS_AFTER} flights in a day</b> and you earn ${BONUS_PER_FLIGHT * 100}% of that day's flight pay for every flight over ${BONUS_AFTER}. Six flights paying $500 in total earn 15%: $75.</p>
-        <p class="hint">Days run on UTC and the bonus is paid when the day ends, at 0000Z. ${todayLine()}</p></div></div>
+        <p class="hint">Days run on UTC and the bonus is paid when the day ends, at 0000Z. It is worked out on the day's pay before tax and is not taxed.</p></div></div>
     </div>
+    <div class="card" style="margin-top:16px"><header>Income tax<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Charged at 0000Z on the day's flight pay</span></header><div class="body">
+      <p style="margin-top:0">Each rate applies only to the part of the day's flight pay inside its bracket. A day paying $10,000 is taxed ${fmtMoney(incomeTax(10000))} (${(incomeTax(10000) / 100).toFixed(1)}%). Sector bonuses and money from friends are not taxed.</p>
+      <p class="hint">${todayLine()}</p></div>${table([
+      { h: "Day's flight pay", cell: r => r.to === Infinity ? `${fmtMoney(r.from)} or more` : `${fmtMoney(r.from)} to ${fmtMoney(r.to - 0.01)}` },
+      { h: "Rate on that part", cls: "r", cell: r => `<span class="mono">${Math.round(r.rate * 100)}%</span>` },
+    ], TAX_BRACKETS.map(([to, rate], i) => ({ from: i ? TAX_BRACKETS[i - 1][0] : 0, to, rate })))}</div>
     <div class="card" style="margin-top:16px">${table([
       { h: "Aircraft", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${esc(g.aircraft)}</div>` },
       { h: "Starts at", cls: "r", cell: g => `<span class="mono">${fmtMoney(g.start)}/h</span>` },
