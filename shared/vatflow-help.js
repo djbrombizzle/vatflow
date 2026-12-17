@@ -304,7 +304,7 @@ export const COMMAND_CENTER_HELP = {
         "<b>Proposed flights</b> (■) are VATSIM prefiles and pilots still on the ground, from anywhere in the world into a North American field, so overseas prefiles for an evening event show before they depart. A prefile's ETD is its filed time plus 10 minutes (now, if that has passed); its ETA flies the filed route at the filed speed. Page the time line forward with ▶ to see later hours. Type 3-letter codes as K or C fields: ATL is KATL, YYZ is CYYZ.",
         "<b>Taxi (min)</b> is added between gate departure and wheels-up for flights still on the ground. <b>CNX</b> lists flights that left the network or had their prefile removed (TO) or changed destination (DV) while the page was open; with a GDP model, <b>Open Slots</b> shows the slots they left in their colour. Slot substitution is not modelled (Subs: OFF). Delay and cancel codes that VATSIM can't supply stay grey.",
         "<b>GDP modelling</b> (ration by schedule): set a rate, start, end and scope (all, 1st tier centers, or distance). Each proposed flight gets the first free arrival slot at or after its ETA and its departure moves by the same delay. Airborne and out-of-scope flights are exempt.",
-        "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory. The model sends nothing and issues no EDCTs. FCA call-for-release (CFR) times are a different system, issued in IDST.",
+        "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory (it is modelled again from the current feed first). Modelling sends nothing. A proposed GDP is an advisory only. An <b>actual</b> GDP publishes an EDCT for every controlled flight not yet airborne to all of VATFLOW (Command Center, Airport TMU and the pilot pages); a new GDP for the same airport replaces the running one, and cancelling it, deleting it or its end time passing takes the EDCTs off again. FCA call-for-release (CFR) times are a different system, issued in IDST.",
       ],
     },
     {
@@ -314,6 +314,7 @@ export const COMMAND_CENTER_HELP = {
         "<b>EDCT list</b> (Tools or OIS): every aircraft with a GDP EDCT, with its delay and compliance (5 minutes either side). The <b>CFR</b> tab lists FCA call-for-release times separately (read only, issued in IDST; window 2 minutes early to 1 minute late). Data blocks show EDCT or CFR, never one as the other.",
         "<b>Airport Status</b> uses the fly.faa.gov legend: green 15 minutes or less, yellow 16 to 45, red over 45, orange when traffic is held at its departure point (ground stop or GDP), blue closed.",
         "<b>Advisories</b>: ATCSCC-format operations plan (built from what is going on, next planning telcon every 2 hours), CDM ground stop, GDP, reroute (Playbook or CDR) and free text. Numbered per UTC day. Copy one to post it.",
+        "<b>Advisories are shared</b>: everyone who opens the Command Center sees the same list, live. Anyone can read them; issuing, cancelling or deleting one needs you signed in with VATSIM on a whitelisted VATFLOW account (the same TMU access as Airport TMU), and a GDP or ground stop must be for an airport in your ARTCC scope. An actual ground stop also shows across VATFLOW until it is cancelled or ends.",
       ],
     },
     {

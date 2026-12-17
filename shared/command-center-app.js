@@ -16,6 +16,7 @@ import { buildRoutePathLLs, bindAirports, isNavReady } from "./route-engine.js";
 import { artccSectors, sectorAt } from "./aoc-artcc.js";
 import { normPrograms } from "./mit-monitor.js";
 import { getAccessApiBase } from "./vatflow-access-api.js";
+import { initVatflowAuth, getStoredToken, isSignedIn, canFullControl, canEditAirport } from "./vatflow-auth.js";
 import { VATSIM_FEED_MS } from "./vatflow-refresh.js";
 
 const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
@@ -93,6 +94,8 @@ function save() {
 const R = {
   flights: [], byCs: new Map(), feedAt: 0, feedState: "wait",
   hub: { rates: {}, edcts: {}, groundStops: {}, restrictions: {} }, hubState: "wait",
+  // Shared advisories (hub cc-sync). ok: the hub keeps them; until then this browser's list is used.
+  cc: { ok: false, advisories: [] }, hubWs: null, hubAuth: false, ccAcks: [],
   programs: {}, fcas: [], neighbors: {},
   pathCache: new Map(), paths: new Map(), etas: new Map(), tracks: [], sectorNow: new Map(),
   loads: new Map(), aptLoads: new Map(), alerts: [],
@@ -909,11 +912,21 @@ let hubRetry = 0;
 function connectHub() {
   let ws;
   try { ws = new WebSocket(getAccessApiBase().replace(/^http/, "ws")); } catch (_) { R.hubState = "bad"; renderStatusBar(); return; }
-  ws.onopen = () => { hubRetry = 0; };
+  R.hubWs = ws;
+  ws.onopen = () => { hubRetry = 0; hubSignIn(); };
   ws.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch (_) { return; }
-    if (m.type !== "state") return; // read only: never push
+    if (m.type === "authok") { R.hubAuth = !!m.ok; renderOpenWins(); return; }
+    if (m.type === "cc") {
+      R.cc = { ok: true, advisories: Array.isArray(m.advisories) ? m.advisories : [] };
+      if (S.advisories.length) { S.advisories = []; save(); } // the shared list replaces the old per-browser one
+      renderOpenWins(); drawStatusDots();
+      if (isOpen("adv") && !R.advMode) renderAdv();
+      return;
+    }
+    if (m.type === "cc-ack") { const cb = R.ccAcks.shift(); if (cb) cb(m); return; }
+    if (m.type !== "state") return; // the page writes only advisories (cc-*), never "push"
     R.hub = { rates: m.rates || {}, edcts: m.edcts || {}, groundStops: m.groundStops || {}, restrictions: m.restrictions || {} };
     R.programs = normPrograms(R.hub.rates);
     R.hubState = "ok";
@@ -922,6 +935,9 @@ function connectHub() {
     renderOpenWins();
   };
   ws.onclose = () => {
+    if (R.hubWs === ws) R.hubWs = null;
+    R.hubAuth = false;
+    for (const cb of R.ccAcks.splice(0)) cb({ ok: false, error: "hub_offline" });
     R.hubState = hubRetry > 2 ? "bad" : "wait";
     renderStatusBar();
     hubRetry = Math.min(hubRetry + 1, 6);
@@ -929,6 +945,40 @@ function connectHub() {
   };
   ws.onerror = () => { try { ws.close(); } catch (_) {} };
 }
+/** Send our VATFLOW sign-in to the hub, so it lets us issue advisories (signed in and whitelisted). */
+function hubSignIn() {
+  const t = getStoredToken();
+  if (t && R.hubWs && R.hubWs.readyState === 1) R.hubWs.send(JSON.stringify({ type: "auth", token: t }));
+}
+/** Send a cc-* operation; resolves with the hub's cc-ack. */
+function ccSend(msg) {
+  return new Promise((resolve) => {
+    if (!R.hubWs || R.hubWs.readyState !== 1) { resolve({ ok: false, error: "hub_offline" }); return; }
+    R.ccAcks.push(resolve);
+    R.hubWs.send(JSON.stringify(msg));
+  });
+}
+const CC_ERRORS = {
+  denied: "The hub refused: sign in with VATSIM on a whitelisted VATFLOW account",
+  not_your_airport: "That airport is outside your ARTCC scope",
+  bad_advisory: "The hub refused the advisory (missing text or airport)",
+  not_found: "That advisory is no longer on the hub",
+  hub_offline: "The VATFLOW hub is offline: try again in a moment",
+};
+/** Advisories everyone sees (hub), or this browser's own while the hub doesn't keep them. */
+function advisories() {
+  return R.cc.ok ? R.cc.advisories : S.advisories;
+}
+const advRunning = (a, now = Date.now()) => !!(a.until && a.until > now && !a.ended);
+/** Why this user can't issue (for this airport), or "" when they can. */
+function issueBlock(apt) {
+  if (!R.cc.ok) return "";
+  if (!isSignedIn()) return "Sign in with VATSIM to issue advisories";
+  if (!canFullControl()) return "Issuing needs a whitelisted VATFLOW account (TMU access)";
+  if (apt && !canEditAirport(apt)) return `${apt.replace(/^K/, "")} is outside your ARTCC scope`;
+  return "";
+}
+
 /** EDCT from a ground delay program (VATFLOW hub). FCA release times are not EDCTs: see cfrFor. */
 function edctFor(cs) {
   for (const k in R.hub.edcts) {
@@ -954,7 +1004,7 @@ function groundStops() {
 }
 function localActive(kind) {
   const now = Date.now();
-  return S.advisories.filter((a) => a.kind === kind && a.until && a.until > now);
+  return advisories().filter((a) => a.kind === kind && advRunning(a, now));
 }
 /** Airports with EDCTs: {apt: [{cs, edct, delayMin}]} */
 function edctsByAirport() {
@@ -1841,7 +1891,7 @@ function renderFsm() {
           ${model ? `<div class="small" style="margin:3px 0"><b>Controlled ${model.m.controlled}</b> &middot; Exempt ${model.m.exempt} &middot; <b>Max ${model.m.maxDelayMin}</b> &middot; Avg ${model.m.avgDelayMin} &middot; Total ${model.m.totalDelayMin} min &middot; Unused slots ${model.m.openSlots.length} &middot; Scope: ${esc(model.o.scopeText)}</div>
             <div style="max-height:150px;overflow:auto"><table class="grid"><thead><tr><th>ACID</th><th>ORIG</th><th>ETD</th><th>EDCT</th><th>ETA</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
             ${model.m.flights.map((r) => `<tr data-cs="${esc(r.cs)}"><td>${esc(r.cs)}</td><td>${esc(r.dep)}</td><td>${zTime(r.etd)}</td><td>${r.exempt ? (r.active ? "AIR" : "EXEMPT") : zTime(r.edct)}</td><td>${zTime(r.eta)}</td><td>${zTime(r.cta)}</td><td class="num">${r.delayMin}</td></tr>`).join("")}</tbody></table></div>
-            <div class="row"><button class="btn" id="gProp">Proposed GDP advisory</button><button class="btn" id="gAct">Actual GDP advisory</button><span class="small muted">Model only: nothing is sent.</span></div>` : `<div class="hint">Model a program rate over a window: proposed flights get the first free arrival slot at or after their ETA, and their departure moves by the same delay. Airborne flights and flights outside the scope are exempt. Nothing is sent: this is a model. FCA call-for-release (CFR) times are a separate system, issued in IDST.</div>`}
+            <div class="row"><button class="btn" id="gProp">Proposed GDP advisory</button><button class="btn" id="gAct">Actual GDP advisory</button><span class="small ${issueBlock(apt) ? "" : "muted"}">${R.cc.ok ? (issueBlock(apt) ? esc(issueBlock(apt)) : "Proposed: advisory only. Actual: publishes the EDCTs to all of VATFLOW.") : "Model only: nothing is sent (the hub doesn't hold advisories yet)."}</span></div>` : `<div class="hint">Model a program rate over a window: proposed flights get the first free arrival slot at or after their ETA, and their departure moves by the same delay. Airborne flights and flights outside the scope are exempt. Modelling sends nothing; an actual GDP advisory publishes the EDCTs. FCA call-for-release (CFR) times are a separate system, issued in IDST.</div>`}
         </div>
       </div>
     </div>`;
@@ -1882,8 +1932,9 @@ function renderFsm() {
   }));
   $("#gRun", b).onclick = () => runGdpModel(apt, arrs);
   if ($("#gClear", b)) $("#gClear", b).onclick = () => { R.fsmModel = null; renderFsm(); };
-  if ($("#gProp", b)) $("#gProp", b).onclick = () => issueGdpAdvisory(true);
-  if ($("#gAct", b)) $("#gAct", b).onclick = () => issueGdpAdvisory(false);
+  // Model again from the current feed first, so the EDCTs are fresh when they are issued.
+  if ($("#gProp", b)) $("#gProp", b).onclick = () => { runGdpModel(apt, arrs); issueGdpAdvisory(true); };
+  if ($("#gAct", b)) $("#gAct", b).onclick = () => { runGdpModel(apt, arrs); issueGdpAdvisory(false); };
 }
 
 /* FSM reports */
@@ -1969,11 +2020,19 @@ function runGdpModel(apt, arrs) {
 function issueGdpAdvisory(proposed) {
   const md = R.fsmModel;
   if (!md) return;
+  const block = issueBlock(md.apt);
+  if (block) { toast(block); return; }
   const now = Date.now();
-  const num = CC.nextAdvisoryNumber(S.advisories, now);
+  // Controlled flights not yet airborne get their EDCT; an actual GDP publishes them to all of VATFLOW.
+  const edcts = {};
+  for (const r of md.m.flights) if (!r.exempt && !r.active && r.edct != null) edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
+  const n = Object.keys(edcts).length;
+  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n} EDCT${n === 1 ? "" : "s"} will be published, and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
+  const num = CC.nextAdvisoryNumber(advisories(), now);
   const text = CC.gdpAdvisory(md.m, { num, airport: md.apt, artcc: md.o.artcc, now, aar: md.o.aar, start: md.o.start, end: md.o.end, scopeText: md.o.scopeText, reason: md.o.reason, proposed, remarks: proposed ? "MODELLED IN VATFLOW COMMAND CENTER" : "" });
   addAdvisory({ num, kind: "gdp", proposed, apt: md.apt, until: md.o.end, title: `${md.apt.replace(/^K/, "")} ${proposed ? "PROPOSED " : ""}GDP`, text,
-    gdp: { aar: md.o.aar, start: md.o.start, end: md.o.end, max: md.m.maxDelayMin, avg: md.m.avgDelayMin, scope: md.o.scopeText, reason: md.o.reason } });
+    gdp: { aar: md.o.aar, start: md.o.start, end: md.o.end, max: md.m.maxDelayMin, avg: md.m.avgDelayMin, scope: md.o.scopeText, reason: md.o.reason },
+    ...(proposed ? {} : { edcts }) });
 }
 
 /* ---------------------------------------------------------------- EDCT / CFR lists */
@@ -1995,7 +2054,8 @@ function edctRows(now) {
     const cs = String(e.cs || k).toUpperCase();
     const f = R.byCs.get(cs);
     const etd = f ? CC.hhmmToMs(f.deptime, now) : null;
-    rows.push({ cs, f, t: +e.t, etd, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null, src: "GDP", win: [5, 5] });
+    const apt = e.gdp || advisories().find((a) => a.kind === "gdp" && !a.proposed && advRunning(a, now) && a.edcts && +a.edcts[cs] === +e.t)?.apt;
+    rows.push({ cs, f, t: +e.t, etd, delayMin: etd ? Math.max(0, Math.round((+e.t - etd) / 60e3)) : null, src: apt ? `GDP ${apt.replace(/^K/, "")}` : "GDP", win: [5, 5] });
   }
   return rows;
 }
@@ -2065,7 +2125,8 @@ function renderOis() {
   const b = body("ois");
   const now = Date.now();
   const ed = edctsByAirport();
-  const gdpRows = Object.entries(ed).map(([apt, list]) => {
+  const advGdp = new Set(localActive("gdp").filter((a) => !a.proposed).map((a) => a.apt));
+  const gdpRows = Object.entries(ed).filter(([apt]) => !advGdp.has(apt)).map(([apt, list]) => {
     const t = list.map((x) => x.edct).sort((a, c) => a - c);
     const d = list.map((x) => x.delayMin).filter((x) => x != null);
     return { apt, start: zTime(t[0]), end: zTime(t[t.length - 1]), fac: "VATFLOW", reason: "EDCTS ISSUED", max: d.length ? Math.max(...d) : "--", avg: d.length ? Math.round(d.reduce((s, x) => s + x, 0) / d.length) : "--", aar: aarFor(apt) || "--" };
@@ -2110,7 +2171,19 @@ function renderStatus() {
 
 /* ---------------------------------------------------------------- Advisories */
 
-function addAdvisory(a) {
+async function addAdvisory(a) {
+  if (R.cc.ok) {
+    const block = issueBlock(a.apt);
+    if (block) { toast(block); return; }
+    const ack = await ccSend({ type: "cc-add", advisory: a });
+    if (!ack.ok) { toast(CC_ERRORS[ack.error] || `The hub refused the advisory (${ack.error || "error"})`); return; }
+    R.advSel = ack.id;
+    R.advMode = null;
+    openWin("adv");
+    renderAdv();
+    toast(a.kind === "gdp" && !a.proposed ? `Advisory ${String(ack.num).padStart(3, "0")} issued: EDCTs published to VATFLOW` : `Advisory ${String(ack.num).padStart(3, "0")} issued to everyone`);
+    return;
+  }
   const adv = { id: "adv_" + Date.now(), at: Date.now(), ...a };
   S.advisories.unshift(adv);
   S.advisories = S.advisories.slice(0, 200);
@@ -2129,18 +2202,23 @@ function composeAdv(kind) {
 }
 function renderAdv() {
   const b = body("adv");
-  const sel = S.advisories.find((a) => a.id === R.advSel) || S.advisories[0];
+  const list = advisories();
+  const sel = list.find((a) => a.id === R.advSel) || list[0];
+  const canAct = sel && !issueBlock(sel.apt);
   let right;
   if (R.advMode === "gs") right = gsForm();
   else if (R.advMode === "ops") right = `<div class="advsub">NEW OPERATIONS PLAN (edit before issuing)</div><textarea class="f" id="advText" style="width:100%;height:360px">${esc(buildOpsPlan())}</textarea><div class="row"><button class="btn" id="advIssue">Issue</button><button class="btn" id="advCancel">Cancel</button></div>`;
   else if (R.advMode === "free") right = `<div class="advsub">NEW ADVISORY</div><div class="row">Title <input class="f" id="advTitle" value="INFORMATIONAL" style="flex:1"></div><textarea class="f" id="advText" style="width:100%;height:280px" placeholder="Advisory text"></textarea><div class="row"><button class="btn" id="advIssue">Issue</button><button class="btn" id="advCancel">Cancel</button></div>`;
   else if (sel) right = `<div class="advhd">ATCSCC Advisory</div><div class="advsub">${esc(sel.text.split("\n")[0])}</div><div class="advtxt sunk">${esc(sel.text.split("\n").slice(1).join("\n"))}</div>
-      <div class="row"><button class="btn" id="advCopy">Copy</button><button class="btn" id="advDel">Delete</button>${sel.until ? `<span class="small">${sel.until > Date.now() ? "Active until" : "Ended"} ${zTime(sel.until)}</span>` : ""}${sel.until && sel.until > Date.now() ? '<button class="btn" id="advEnd">Cancel program</button>' : ""}</div>`;
-  else right = `<div class="hint">No advisories yet. Issue one from Tools (operations plan, ground stop, free text), from the FSM (GDP) or from the Playbook and CDR tool (reroutes). Advisories are kept in this browser; copy one to post it on Discord or in the event channel.</div>`;
-  b.innerHTML = `<div class="wmenu"><span data-n="ops">New Ops Plan</span><span data-n="gs">New Ground Stop</span><span data-n="free">New Free Text</span></div>
+      <div class="row"><button class="btn" id="advCopy">Copy</button>${canAct ? '<button class="btn" id="advDel">Delete</button>' : ""}${sel.until ? `<span class="small">${advRunning(sel) ? "Active until" : sel.ended ? "Cancelled" : "Ended"} ${zTime(sel.until)}</span>` : ""}${canAct && advRunning(sel) ? '<button class="btn" id="advEnd">Cancel program</button>' : ""}</div>
+      <div class="small muted">${sel.by ? `Issued by ${esc(sel.by.name || sel.by.cid)} (${esc(sel.by.cid)})` : R.cc.ok ? "" : "Kept in this browser only: the VATFLOW hub doesn't hold advisories yet."}${sel.kind === "gdp" && !sel.proposed && sel.edcts ? ` &middot; ${Object.keys(sel.edcts).length} EDCTs ${advRunning(sel) ? "published to VATFLOW" : "withdrawn"}` : ""}${sel.kind === "gs" && !sel.proposed && R.cc.ok ? ` &middot; ${advRunning(sel) ? "ground stop shown across VATFLOW" : "ground stop lifted"}` : ""}</div>`;
+  else right = `<div class="hint">No advisories yet. Issue one from Tools (operations plan, ground stop, free text), from the FSM (GDP) or from the Playbook and CDR tool (reroutes). ${R.cc.ok ? "Advisories are shared: everyone on the Command Center sees them. Issuing needs a signed-in, whitelisted VATFLOW account." : "Advisories are kept in this browser until the VATFLOW hub holds them."} Copy one to post it on Discord or in the event channel.</div>`;
+  const block = issueBlock();
+  const note = R.cc.ok ? `<div class="small ${block ? "" : "muted"}" style="margin-top:2px">${block ? esc(block) + " (you can still read every advisory)." : "Shared advisories: what you issue here everyone sees."}</div>` : "";
+  b.innerHTML = `<div class="wmenu"><span data-n="ops">New Ops Plan</span><span data-n="gs">New Ground Stop</span><span data-n="free">New Free Text</span></div>${note}
     <div style="display:grid;grid-template-columns:250px 1fr;gap:6px;margin-top:4px">
       <div style="max-height:440px;overflow:auto"><table class="grid"><thead><tr><th>No.</th><th>Time</th><th>Advisory</th></tr></thead><tbody>
-      ${S.advisories.map((a) => `<tr data-id="${a.id}" class="${sel && a.id === sel.id && !R.advMode ? "sel" : ""}"><td>${String(a.num).padStart(3, "0")}</td><td>${zTime(a.at)}</td><td>${esc(a.title)}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">NONE</td></tr>'}
+      ${list.map((a) => `<tr data-id="${a.id}" class="${sel && a.id === sel.id && !R.advMode ? "sel" : ""}"><td>${String(a.num).padStart(3, "0")}</td><td>${zTime(a.at)}</td><td>${esc(a.title)}${a.ended ? ' <span class="muted">(CNX)</span>' : ""}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">NONE</td></tr>'}
       </tbody></table></div>
       <div>${right}</div>
     </div>`;
@@ -2149,11 +2227,23 @@ function renderAdv() {
   const on = (id, fn) => { const el = $("#" + id, b); if (el) el.onclick = fn; };
   on("advCancel", () => { R.advMode = null; renderAdv(); });
   on("advCopy", () => { navigator.clipboard?.writeText(sel.text); toast("Advisory copied"); });
-  on("advDel", () => { S.advisories = S.advisories.filter((a) => a.id !== sel.id); save(); R.advSel = null; renderAdv(); renderOpenWins(); drawStatusDots(); });
-  on("advEnd", () => { sel.until = Date.now(); save(); renderAdv(); renderOpenWins(); drawStatusDots(); });
+  const ccOp = async (type, what) => {
+    if (!confirm(`${what}?${sel.kind === "gdp" && !sel.proposed ? "\n\nIts EDCTs are taken off VATFLOW." : sel.kind === "gs" && !sel.proposed ? "\n\nThe ground stop is lifted across VATFLOW." : ""}`)) return;
+    const ack = await ccSend({ type, id: sel.id });
+    if (!ack.ok) toast(CC_ERRORS[ack.error] || ack.error);
+    else if (type === "cc-del") R.advSel = null;
+  };
+  on("advDel", () => {
+    if (R.cc.ok) { ccOp("cc-del", `Delete advisory ${String(sel.num).padStart(3, "0")} for everyone`); return; }
+    S.advisories = S.advisories.filter((a) => a.id !== sel.id); save(); R.advSel = null; renderAdv(); renderOpenWins(); drawStatusDots();
+  });
+  on("advEnd", () => {
+    if (R.cc.ok) { ccOp("cc-end", `Cancel ${sel.title}`); return; }
+    sel.until = Date.now(); save(); renderAdv(); renderOpenWins(); drawStatusDots();
+  });
   on("advIssue", () => {
     const now = Date.now();
-    const num = CC.nextAdvisoryNumber(S.advisories, now);
+    const num = CC.nextAdvisoryNumber(advisories(), now);
     if (R.advMode === "ops") {
       const text = $("#advText", b).value.replace(/ADVZY \d{3}/, `ADVZY ${String(num).padStart(3, "0")}`);
       addAdvisory({ num, kind: "ops", title: "OPERATIONS PLAN", text });
@@ -2223,7 +2313,7 @@ function buildOpsPlan() {
   }
   for (const f of R.fcas.filter((x) => x.enabled)) enroute.push(`FCA ${String(f.name || f.id).toUpperCase()}-ACTIVE`);
   const sections = [];
-  const rr = S.advisories.filter((a) => a.kind === "reroute" && a.until > now);
+  const rr = advisories().filter((a) => a.kind === "reroute" && advRunning(a, now));
   sections.push({ title: "ROUTES", items: rr.length ? rr.map((a) => ({ when: until(a.until), text: `${a.name} ${a.action || "RQD"}` })) : [{ when: "", text: "NONE" }] });
   const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
   const byProv = {};
@@ -2232,7 +2322,7 @@ function buildOpsPlan() {
   for (const g of gdps) { const c = artccOf(g.apt) || "OTHER"; (byProv[c] ||= []).push({ when: until(g.until), text: `${g.apt.replace(/^K/, "")} ${g.proposed ? "GROUND DELAY PROGRAM PSBL" : "GROUND DELAY PROGRAM"}` }); }
   for (const [c, items] of Object.entries(byProv).sort()) sections.push({ title: c, items });
   const parts = new Set(Object.keys(byProv).filter((c) => /^Z/.test(c)));
-  return CC.opsPlanAdvisory({ num: CC.nextAdvisoryNumber(S.advisories, now), now, validFrom, validTo, terminal, enroute, sections, telcon: CC.nextTelcon(now), participation: parts.size ? [...parts].sort().join("/") : "ALL CENTERS" });
+  return CC.opsPlanAdvisory({ num: CC.nextAdvisoryNumber(advisories(), now), now, validFrom, validTo, terminal, enroute, sections, telcon: CC.nextTelcon(now), participation: parts.size ? [...parts].sort().join("/") : "ALL CENTERS" });
 }
 
 /* ---------------------------------------------------------------- route drawing */
@@ -2303,7 +2393,7 @@ async function renderPlaybook() {
   };
   $("#pbAdv", b).onclick = () => {
     const now = Date.now();
-    const num = CC.nextAdvisoryNumber(S.advisories, now);
+    const num = CC.nextAdvisoryNumber(advisories(), now);
     const end = now + (+$("#pbHrs", b).value || 4) * 3600e3;
     const action = $("#pbAct", b).value;
     const text = CC.rerouteAdvisory({ num, now, start: now, end, name: play.name, area: play.area, action, facilities: play.facilities, routes: play.routes });
@@ -2369,7 +2459,7 @@ function renderCdr() {
     const rows = chosen();
     if (!rows.length) return;
     const now = Date.now();
-    const num = CC.nextAdvisoryNumber(S.advisories, now);
+    const num = CC.nextAdvisoryNumber(advisories(), now);
     const name = `CDRS ${[...new Set(rows.map((r) => r.orig.replace(/^K/, "")))].join("/")} TO ${[...new Set(rows.map((r) => r.dest.replace(/^K/, "")))].slice(0, 6).join("/")}`;
     const text = CC.rerouteAdvisory({ num, now, start: now, end: now + 4 * 3600e3, name, action: "RQD", facilities: [...new Set(rows.map((r) => artccOf(r.orig)).filter(Boolean))],
       routes: rows.map((r) => ({ origin: r.orig.replace(/^K/, ""), filters: "", dest: r.dest.replace(/^K/, ""), route: `${r.code}: ${r.route}` })) }).replace("ROUTE RQD/PLAYBOOK", "ROUTE RQD/CDR");
@@ -2465,6 +2555,9 @@ export function startCommandCenter({ openHelp } = {}) {
   drawRadar();
   loadSigmets();
   connectHub();
+  // Signing in (or out) changes who may issue advisories: tell the hub and redraw.
+  initVatflowAuth().then(() => { hubSignIn(); if (isOpen("adv") && !R.advMode) renderAdv(); renderOpenWins(); }).catch(() => {});
+  window.addEventListener("vatflow-auth-changed", () => { hubSignIn(); if (isOpen("adv") && !R.advMode) renderAdv(); renderOpenWins(); });
   window.addEventListener(FCAS_CHANGED, () => { R.fcas = getFcas() || []; drawFcas(); if (isOpen("fea")) renderFea(); if (isOpen("ois")) renderOis(); });
   initFcaStore({ canPush: () => false })
     .then(() => {
