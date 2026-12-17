@@ -123,11 +123,6 @@ export const EQUIP = {
   CNC: "C208", DHT: "DHC6", PL2: "PC12",
 };
 
-// A pilot who takes a regional airline as the free first airline starts at the lowest pay, so they get a
-// signing bonus. It is sized so the first step up (the A320 / 737 rating plus the cheapest airline that
-// flies it) takes 20 to 30 flight hours on the regional pay scale; scripts/test-tropo.mjs checks that.
-export const SIGNING_BONUS = 3500;
-
 // One-time credits for named pilots, e.g. test funds. Each is paid once per career, the first time a
 // signed-in pilot with that name (any letter case) has a career open; the career remembers the ids it was paid.
 // A pilot name is not unique, so anyone who takes the name gets the credit too: remove an entry when it has done its job.

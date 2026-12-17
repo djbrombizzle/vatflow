@@ -5,7 +5,7 @@ import {
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, SIGNING_BONUS } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -103,15 +103,6 @@ assert(JSON.stringify(stockFile.base) === JSON.stringify(Object.fromEntries(AIRL
 assert(baseSharePrice(35000) === 350 && sharePrice(35000, 1.03) === 360.5 && sharePrice(1500) === 15, "a share is a hundredth of the airline, times its market multiplier");
 // The pay scale as agreed: starting rate and rating price per group.
 assert(PAY_GROUPS.map(g => `${g.id}:${g.start}:${g.rating}`).join(" ") === "reg:100:2000 a220:150:2500 a320:175:4000 b757:200:4500 wide:250:5000 a380:350:6000", "pay groups: starting rates and rating prices");
-// A regional start reaches the A320 / 737 (its rating plus the cheapest airline that flies it) in 20 to 30 flight
-// hours: regional pay with its raises, 10% income tax (days under $1,000), the signing bonus, no other bonus.
-{
-  const a320 = PAY_GROUPS.find(g => g.id === "a320"), reg = PAY_GROUPS.find(g => g.id === "reg");
-  const cheapest = Math.min(...AIRLINES.filter(a => a.types.some(t => groupOf[t] === a320)).map(a => airlineValue(a, groupOf)));
-  let hours = 0, net = SIGNING_BONUS;
-  while (net < a320.rating + cheapest && hours < 500) { net += payRate(reg.start, hours * 60) * 0.9; hours++; }
-  assert(hours >= 20 && hours <= 30, `regional start to the A320: ${hours} hours, wanted 20 to 30`);
-}
 const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
 assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
 assert(AIRLINES.length > 500, "worldwide airlines");

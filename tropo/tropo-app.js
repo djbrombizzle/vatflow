@@ -11,7 +11,7 @@ import {
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, SIGNING_BONUS,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -167,27 +167,8 @@ function todayLine() {
     ? `Today (UTC): ${t.flights} flights, ${fmtMoney(t.pay)} flight pay. ${tax} Sector bonus so far: +${Math.round((t.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% = <b class="pos">${fmtMoney(t.bonus)}</b>, paid at 0000Z.`
     : `Today (UTC): ${t.flights} ${t.flights === 1 ? "flight" : "flights"}, ${fmtMoney(t.pay)} flight pay. ${tax} ${BONUS_AFTER + 1 - t.flights} more for a sector bonus.`;
 }
-/**
- * Pays the signing bonus to a career whose free first airline is a regional one: once, at the start, or the
- * next time an older career loads. The career remembers it in `grants` ("signing", or "signing-na" when the
- * first airline was not a regional one).
- */
-function paySigning() {
-  if (!started() || (st.grants || []).some(g => g === "signing" || g === "signing-na")) return;
-  const first = st.tx.map(t => /^Airline (.+) \(first airline, free\)$/.exec(t.desc || "")).find(Boolean);
-  if (!first) return;   // the line has scrolled out of the transactions: leave the career alone
-  const a = AIRLINES.find(x => x.name === first[1]);
-  if (!a) return;
-  (st.grants ||= []).push(a.category === "Regional" ? "signing" : "signing-na");
-  if (a.category === "Regional") {
-    charge(SIGNING_BONUS, `Signing bonus (regional start at ${a.name})`);
-    toast(`${fmtMoney(SIGNING_BONUS)} signing bonus added for starting at a regional airline.`);
-  }
-  save();
-}
 /** Pays any one-time credit (GRANTS) owed to the signed-in pilot: once per career, once it has a first airline. */
 function payGrants() {
-  paySigning();
   const name = Auth.getPilot()?.name?.trim().toLowerCase();
   if (!account.pilot || !name || !started()) return;
   for (const g of GRANTS) {
@@ -657,7 +638,7 @@ view.start = () => {
         <label class="f">Type rating</label><select data-f="start.rating">${groups.map(g => `<option value="${g.id}" ${g.id === f.rating ? "selected" : ""}>${esc(g.name)} (${a.types.filter(t => RATING_OF[t] === g).join(", ")})</option>`).join("")}</select>
         <p class="hint">Starts at ${fmtMoney(RATING[f.rating].group.start)} an hour and rises $${PAY_STEP} for every ${PAY_STEP_HOURS} hours you fly in its pay group (${esc(RATING[f.rating].group.name)}). The rating is yours for good, at every airline you own later.</p>
         <label class="f">Home hub</label><select data-f="start.hub">${a.hubs.map(h => `<option value="${h}" ${h === f.hub ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>
-        <p class="hint">${a.category === "Regional" ? `You start here with a ${fmtMoney(SIGNING_BONUS)} signing bonus, because regional pay is the lowest.` : `You start here with ${fmtMoney(0)}.`} Everything else (more ratings and airlines) you buy with flight pay.</p>
+        <p class="hint">You start here with ${fmtMoney(0)}. Everything else (more ratings and airlines) you buy with flight pay.</p>
         <button class="btn pri" data-act="start-go" style="margin-top:14px">Start career</button>
       </div></div>`);
   }
@@ -666,7 +647,7 @@ view.start = () => {
     .sort((x, y) => y.pairs - x.pairs || x.name.localeCompare(y.name));
   const p = paginate(rows, f.page, 10);
   f.page = p.page;
-  return page("Start your career", "Step 1 of 2: pick your first airline. It is free. You can start at a regional airline, which comes with a ${fmtMoney(SIGNING_BONUS)} signing bonus, or at a small airline that flies the A320 or 737 and nothing bigger. Your dashboard, logbook, schedules and the other career pages open once you have picked.", `
+  return page("Start your career", "Step 1 of 2: pick your first airline. It is free. You can start at a regional airline, or at a small airline that flies the A320 or 737 and nothing bigger. Your dashboard, logbook, schedules and the other career pages open once you have picked.", `
     <div class="split">
       <div class="card"><header>Filters</header><div class="body">
         <label class="f">Airline name or code</label><input type="text" data-f="start.name" value="${esc(f.name || "")}">
@@ -675,7 +656,7 @@ view.start = () => {
       </div></div>
       <div class="card">${table([
         { h: "Name", cell: x => alBadge(x.code, true) },
-        { h: "Kind", cell: x => (x.category === "Regional" ? `<span class="tag">Regional</span> <span class="tag teal">${fmtMoney(SIGNING_BONUS)} bonus</span>` : '<span class="tag">Small</span>') },
+        { h: "Kind", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>` },
         { h: "Region", cell: x => x.region },
         { h: "Flies", cell: x => `<span style="white-space:normal">${x.starterRatings.map(id => esc(RATING[id].name)).join(", ")}</span>` },
         { h: "Routes", cls: "r", cell: x => x.pairs.toLocaleString("en-US") },
