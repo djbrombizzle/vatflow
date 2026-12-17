@@ -2028,7 +2028,7 @@ function issueGdpAdvisory(proposed) {
   // A flight the program doesn't delay keeps its own departure time: no EDCT for it.
   for (const r of md.m.flights) if (!r.exempt && !r.active && r.edct != null && r.delayMin >= 1) edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
   const n = Object.keys(edcts).length;
-  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n} EDCT${n === 1 ? "" : "s"} will be published (controlled flights with a delay; the rest keep their own departure times), and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
+  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n ? "" : "Demand is under this rate: no flight is delayed, so the GDP will show in the OIS but publish NO EDCTs. Lower the rate to meter traffic.\n\n"}${n} EDCT${n === 1 ? "" : "s"} will be published (controlled flights with a delay; the rest keep their own departure times), and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
   const num = CC.nextAdvisoryNumber(advisories(), now);
   const text = CC.gdpAdvisory(md.m, { num, airport: md.apt, artcc: md.o.artcc, now, aar: md.o.aar, start: md.o.start, end: md.o.end, scopeText: md.o.scopeText, reason: md.o.reason, proposed, remarks: proposed ? "MODELLED IN VATFLOW COMMAND CENTER" : "" });
   addAdvisory({ num, kind: "gdp", proposed, apt: md.apt, until: md.o.end, title: `${md.apt.replace(/^K/, "")} ${proposed ? "PROPOSED " : ""}GDP`, text,
@@ -2046,6 +2046,12 @@ function issueGdpAdvisory(proposed) {
 function openRelList(tab) {
   R.relTab = tab;
   openWin("relList");
+}
+/** The EDCT list's empty line: say so when GDPs are running but delay nobody. */
+function edctEmptyText() {
+  const g = localActive("gdp").filter((a) => !a.proposed);
+  if (!g.length) return "No EDCTs: no ground delay program is running.";
+  return `No EDCTs: ${g.map((a) => `${esc(a.apt.replace(/^K/, ""))} GDP (${zTime(a.gdp?.start)}–${zTime(a.until)})`).join(", ")} ${g.length > 1 ? "are" : "is"} running, but demand is under the program rate, so no flight is delayed and no EDCTs were issued.`;
 }
 function edctRows(now) {
   const rows = [];
@@ -2108,7 +2114,7 @@ function renderRelList() {
       <input class="f" id="relQ" placeholder="Filter: airport, center, callsign${tab === "cfr" ? ", FCA" : ""}" value="${esc(R.relQ || "")}" style="flex:1;min-width:120px">
       <span class="small"><b>${rows.length}</b> flights &middot; ${count("DUE")} due &middot; ${count("PAST")} past window &middot; ${count("COMPLIANT")} compliant${count("EARLY") + count("LATE") ? ` &middot; <b>${count("EARLY") + count("LATE")} non-compliant</b>` : ""}</span></div>
     <table class="grid"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
-    ${body_ || `<tr><td colspan="8" class="muted">${tab === "edct" ? "No EDCTs: no ground delay program has EDCTs on the VATFLOW hub." : "No CFR times in any active FCA."}</td></tr>`}</tbody></table>
+    ${body_ || `<tr><td colspan="8" class="muted">${tab === "edct" ? edctEmptyText() : "No CFR times in any active FCA."}</td></tr>`}</tbody></table>
     <div class="hint">${tab === "edct"
       ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the EDCT against the proposed wheels-up time (the P-time, plus 10 minutes taxi for a prefile), the same estimate the GDP model delays. FCA release times are not EDCTs: see the CFR tab."
       : "<b>CFR</b>: Call For Release times from VATFLOW FCAs. They are issued in <a href=\"idst.html\" target=\"_blank\">IDST</a>; this list only shows them. Window: 2 minutes before to 1 minute after. CFR is not a ground delay program and these are not EDCTs."}
@@ -2130,10 +2136,10 @@ function renderOis() {
   const gdpRows = Object.entries(ed).filter(([apt]) => !advGdp.has(apt)).map(([apt, list]) => {
     const t = list.map((x) => x.edct).sort((a, c) => a - c);
     const d = list.map((x) => x.delayMin).filter((x) => x != null);
-    return { apt, start: zTime(t[0]), end: zTime(t[t.length - 1]), fac: "VATFLOW", reason: "EDCTS ISSUED", max: d.length ? Math.max(...d) : "--", avg: d.length ? Math.round(d.reduce((s, x) => s + x, 0) / d.length) : "--", aar: aarFor(apt) || "--" };
+    return { apt, start: zTime(t[0]), end: zTime(t[t.length - 1]), fac: "VATFLOW", reason: "EDCTS ISSUED", n: list.length, max: d.length ? Math.max(...d) : "--", avg: d.length ? Math.round(d.reduce((s, x) => s + x, 0) / d.length) : "--", aar: aarFor(apt) || "--" };
   });
   for (const a of localActive("gdp")) {
-    gdpRows.push({ apt: a.apt, start: zTime(a.gdp.start), end: zTime(a.gdp.end), fac: a.gdp.scope, reason: a.gdp.reason + (a.proposed ? " (PROPOSED)" : ""), max: a.gdp.max, avg: a.gdp.avg, aar: a.gdp.aar });
+    gdpRows.push({ apt: a.apt, start: zTime(a.gdp.start), end: zTime(a.gdp.end), fac: a.gdp.scope, reason: a.gdp.reason + (a.proposed ? " (PROPOSED)" : ""), n: a.proposed ? "--" : Object.keys(a.edcts || {}).length, max: a.gdp.max, avg: a.gdp.avg, aar: a.gdp.aar });
   }
   const gsRows = groundStops().map((g) => ({ apt: g.airport, time: g.until ? zTime(+g.until || Date.parse(g.until)) : "--", fac: g.scope || "ALL", reason: "VATFLOW" }));
   for (const a of localActive("gs")) gsRows.push({ apt: a.apt, time: zTime(a.until), fac: (a.facilities || []).join("/"), reason: a.reason || "" });
@@ -2146,7 +2152,7 @@ function renderOis() {
   b.innerHTML = `<div style="display:grid;grid-template-columns:120px 1fr;gap:6px">
     <div style="text-align:center;font:bold 11px var(--ui)">VATFLOW<br>OIS<br>SYSTEM<div style="font:bold 13px var(--mono);margin-top:10px">${CC.mmddyyyy(now)}</div><div style="font:bold 22px var(--mono);margin-top:6px">${new Date(now).toISOString().slice(11, 19)}</div><div class="small muted" style="margin-top:8px">Hub ${R.hubState === "ok" ? "connected" : "offline"}<br>Refreshes with the feed</div><div style="margin-top:10px;display:flex;flex-direction:column;gap:4px"><button class="btn" id="oisEdct">EDCT list (GDP)</button><button class="btn" id="oisCfr">CFR list (FCA)</button></div></div>
     <div>
-    ${table("GROUND DELAY PROGRAMS", ["ARPT", "START", "END", "FACILITIES", "REASON", "MAX", "AVG", "AAR"], gdpRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.start}</td><td>${r.end}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td><td class="num">${r.max}</td><td class="num">${r.avg}</td><td class="num">${r.aar}</td></tr>`))}
+    ${table("GROUND DELAY PROGRAMS", ["ARPT", "START", "END", "FACILITIES", "REASON", "EDCTS", "MAX", "AVG", "AAR"], gdpRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.start}</td><td>${r.end}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td><td class="num">${r.n}</td><td class="num">${r.max}</td><td class="num">${r.avg}</td><td class="num">${r.aar}</td></tr>`))}
     ${table("GROUND STOPS", ["ARPT", "TIME", "FACILITIES", "REASON"], gsRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.time}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td></tr>`))}
     ${table("DELAY INFO", ["ARPT", "A/D", "DD", "TIME", "REASON"], delays.map((s) => `<tr><td><b>${esc(s.icao.replace(/^K/, ""))}</b></td><td>A</td><td class="num">+${s.delay.maxMin}</td><td>${CC.fmtZ(now)}</td><td>${esc(s.reason)}</td></tr>`))}
     ${table("RESTRICTIONS (NTML)", ["REQ", "PROV", "RESTRICTION", "START", "STOP"], restr.map((r) => `<tr><td>${esc(r.requesting)}</td><td>${esc(r.providing)}</td><td>${esc(r.restriction)}</td><td>${esc(r.start || "")}</td><td>${esc(r.stop || "")}</td></tr>`))}
