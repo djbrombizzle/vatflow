@@ -1,0 +1,52 @@
+# Builds TropoCARS (tropocars/, the Tropo flight tracker for Windows) and runs its checks whenever it changes.
+# On main, a version that has no release yet (AppInfo.Version in tropocars/src/Api.cs) is published as a
+# GitHub Release "tropocars-vX.Y.Z" with TropoCARS.zip, which the Tropo site's download button points at.
+name: TropoCARS
+
+on:
+  push:
+    branches: [main]
+    paths: ["tropocars/**", ".github/workflows/tropocars.yml"]
+  pull_request:
+    paths: ["tropocars/**", ".github/workflows/tropocars.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the checks (Windows' built-in .NET Framework compiler)
+        shell: pwsh
+        run: ./tropocars/build.ps1
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $m = Select-String -Path tropocars/src/Api.cs -Pattern 'Version = "([0-9.]+)"'
+          $v = $m.Matches[0].Groups[1].Value
+          New-Item -ItemType Directory TropoCARS | Out-Null
+          Copy-Item tropocars/bin/TropoCARS.exe, tropocars/README.md TropoCARS
+          Compress-Archive -Path TropoCARS -DestinationPath TropoCARS.zip
+          "CARS_VERSION=$v" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TropoCARS-${{ env.CARS_VERSION }}-${{ github.sha }}
+          path: TropoCARS.zip
+
+      - name: Publish a release for a new version
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "tropocars-v$env:CARS_VERSION"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "$tag is already released"; $global:LASTEXITCODE = 0; exit 0 }
+          gh release create $tag TropoCARS.zip --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "TropoCARS v$env:CARS_VERSION" --notes "TropoCARS, the Tropo flight tracker for Windows. Unzip it anywhere and run TropoCARS.exe. See https://vatflow.io/tropo/#/tracker"
