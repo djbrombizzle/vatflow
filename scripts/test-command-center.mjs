@@ -188,6 +188,23 @@ t("GDP under its rate delays nobody (no slot rounding)", () => {
   assert.deepEqual(two.flights.map((f) => [f.cs, f.cta]), [["A", NOW + 61 * MIN], ["B", NOW + 62 * MIN]]);
 });
 
+t("GDP: delays under minDelayMin are not assigned", () => {
+  // Two arrivals in the same 2-minute slot: the second would wait 1.5 minutes.
+  const arr = [{ cs: "A", eta: NOW + 61 * MIN, etd: NOW }, { cs: "B", eta: NOW + 61.5 * MIN, etd: NOW }];
+  const m = modelGdp(arr, { aar: 30, start: NOW + 60 * MIN, end: NOW + 120 * MIN, now: NOW, minDelayMin: 5 });
+  assert.deepEqual(m.flights.map((f) => f.delayMin), [0, 0]);
+  assert.equal(m.maxDelayMin, 0);
+  // Real overload still delays: 10 in the same minute at AAR 30.
+  const big = modelGdp(Array.from({ length: 10 }, (_, i) => ({ cs: "X" + i, eta: NOW + 61 * MIN, etd: NOW })), { aar: 30, start: NOW + 60 * MIN, end: NOW + 120 * MIN, now: NOW, minDelayMin: 5 });
+  assert.equal(big.maxDelayMin, 17);
+  assert.ok(big.flights.every((f) => f.delayMin === 0 || f.delayMin >= 5));
+});
+
+t("hhmmToMs reads 2400 as midnight", () => {
+  assert.equal(hhmmToMs("2400", NOW), hhmmToMs("0000", NOW));
+  assert.equal(hhmmToMs("2401", NOW), null);
+});
+
 t("proposed wheels-up: P-time, plus 10 minutes for a prefile", () => {
   assert.equal(proposedWheelsUp({ deptime: "2359", prefile: true }, NOW), hhmmToMs("2359", NOW) + 10 * MIN);
   assert.equal(proposedWheelsUp({ deptime: "1830" }, NOW), hhmmToMs("1830", NOW));
