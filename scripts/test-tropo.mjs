@@ -3,7 +3,7 @@ import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueBonuses, utcDay, AIRLINE_BANDS,
+  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, RATINGS, OLD_RATINGS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
 
@@ -60,9 +60,11 @@ const logB = [...[50, 25, 75, 100, 200, 50].map((pay, i) => at("2026-12-15", `0$
   at("2026-12-16", "01", 100), at("2026-12-16", "02", 100), at("2026-12-16", "03", 100),
   at("2026-12-17", "00", 10), at("2026-12-17", "01", 10), at("2026-12-17", "02", 10), at("2026-12-17", "03", 10)];
 assert(utcDay(Date.parse("2026-12-15T23:59:59Z")) === "2026-12-15" && utcDay(Date.parse("2026-12-16T00:00:00Z")) === "2026-12-16", "days end at 0000Z");
-assert(JSON.stringify(dayTotals(logB, "2026-12-15")) === JSON.stringify({ day: "2026-12-15", flights: 6, pay: 500, bonus: 75 }), "a day's flights, pay and bonus");
-assert(dueBonuses(logB, "2026-12-14", "2026-12-17").map(d => `${d.day}:${d.bonus}`).join() === "2026-12-15:75", "only finished days with more than 3 flights; today is not due yet");
-assert(dueBonuses(logB, "2026-12-15", "2026-12-18").map(d => `${d.day}:${d.bonus}`).join() === "2026-12-17:2" && dueBonuses(logB, "2026-12-17", "2026-12-20").length === 0, "a day is paid once");
+assert(JSON.stringify(dayTotals(logB, "2026-12-15")) === JSON.stringify({ day: "2026-12-15", flights: 6, pay: 500, bonus: 75, tax: 50 }), "a day's flights, pay, bonus and tax");
+assert(incomeTax(10000) === 2950 && incomeTax(0) === 0 && incomeTax(500) === 50 && incomeTax(1000) === 100 && incomeTax(1500) === 175 && incomeTax(6000) === 1350 && incomeTax(216.65) === 21.67, "income tax: each rate on its own part of the day's pay; $10,000 pays $2,950");
+const due = (through, today) => dueDays(logB, through, today).map(d => `${d.day}:${d.bonus}:${d.tax}`).join();
+assert(due("2026-12-14", "2026-12-17") === "2026-12-15:75:50,2026-12-16:0:30", "finished days are settled: tax on each, a bonus only with more than 3 flights; today is not due yet");
+assert(due("2026-12-15", "2026-12-18") === "2026-12-16:0:30,2026-12-17:2:4" && due("2026-12-17", "2026-12-20") === "", "a day is settled once");
 
 assert(airlinePrice(4, "Regional", 1) === 1500 && airlinePrice(1510, "Regional", 1) === 6000 && airlinePrice(7495, "Narrowbody", 1) === 17000 && airlinePrice(1382, "Widebody", 6) === 36500, "airline price: a band by biggest aircraft, then routes and fleet");
 assert(airlinePrice(99999, "Regional", 9) <= airlinePrice(0, "Narrowbody", 1) && airlinePrice(99999, "Narrowbody", 9) <= airlinePrice(0, "Widebody", 1), "no number of routes lifts an airline above one with bigger aircraft");

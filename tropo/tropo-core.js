@@ -241,23 +241,36 @@ export function typeMinutes(flights, groupOf) {
 }
 
 // Sector bonus: on a day (UTC) with more than 3 flights, 5% of that day's flight pay for every flight over 3.
-// It is paid when the day ends, at 0000Z.
+// It is paid when the day ends, at 0000Z, and is worked out on the day's pay before tax.
 export const BONUS_AFTER = 3, BONUS_PER_FLIGHT = 0.05;
 export const utcDay = ts => new Date(ts).toISOString().slice(0, 10);
 /** Bonus for a day of `count` flights that paid `pay` in total. 6 flights paying $500: 3 over, 15%, $75. */
 export function sectorBonus(count, pay) {
   return count > BONUS_AFTER ? Math.round(pay * BONUS_PER_FLIGHT * (count - BONUS_AFTER) * 100) / 100 : 0;
 }
-/** A day's standing: { day, flights, pay, bonus } for the accepted flights filed on that UTC day. */
+// Income tax: charged when the day ends (0000Z) on that day's flight pay. Each rate applies only to the part
+// of the day's pay inside its bracket: [pay up to, rate]. The sector bonus is not taxed.
+export const TAX_BRACKETS = [[1000, 0.10], [2000, 0.15], [3000, 0.20], [4000, 0.25], [5000, 0.30], [6000, 0.35], [Infinity, 0.40]];
+/** Income tax on a day's flight pay. $10,000: 100 + 150 + 200 + 250 + 300 + 350 + 40% of 4,000 = $2,950. */
+export function incomeTax(pay) {
+  let tax = 0, from = 0;
+  for (const [to, rate] of TAX_BRACKETS) {
+    if (pay <= from) break;
+    tax += (Math.min(pay, to) - from) * rate;
+    from = to;
+  }
+  return Math.round(tax * 100) / 100;
+}
+/** A day's standing: { day, flights, pay, bonus, tax } for the accepted flights filed on that UTC day. */
 export function dayTotals(flights, day) {
   const mine = flights.filter(f => f.status === "Accepted" && utcDay(f.ts) === day);
   const pay = Math.round(mine.reduce((s, f) => s + f.pay, 0) * 100) / 100;
-  return { day, flights: mine.length, pay, bonus: sectorBonus(mine.length, pay) };
+  return { day, flights: mine.length, pay, bonus: sectorBonus(mine.length, pay), tax: incomeTax(pay) };
 }
-/** Bonuses now due: finished days after `through` (the last day settled, "YYYY-MM-DD") and before `today` that earned one. */
-export function dueBonuses(flights, through, today) {
+/** Days to settle now: finished days with flights, after `through` (the last day settled, "YYYY-MM-DD") and before `today`. */
+export function dueDays(flights, through, today) {
   const days = [...new Set(flights.filter(f => f.status === "Accepted").map(f => utcDay(f.ts)))].filter(d => d > (through || "") && d < today).sort();
-  return days.map(d => dayTotals(flights, d)).filter(t => t.bonus > 0);
+  return days.map(d => dayTotals(flights, d)).filter(t => t.bonus > 0 || t.tax > 0);
 }
 
 /* ---------- imported flights ---------- */
