@@ -441,7 +441,7 @@ function importCard() {
   const found = ui.imp, v = found && importVerdict(found);
   const result = !found ? "" : `
     <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:10px">${flightCell(found)}
-      <span>${apt(found.dep)} <span class="muted">${aptCity(found.dep)}</span> &rarr; ${apt(found.arr)} <span class="muted">${aptCity(found.arr)}</span></span>
+      <span>${apt(found.dep)} <span class="muted city" title="${aptTitle(found.dep)}">${aptCity(found.dep)}</span> &rarr; ${apt(found.arr)} <span class="muted city" title="${aptTitle(found.arr)}">${aptCity(found.arr)}</span></span>
       <span class="muted">${esc(found.equipName || found.equip)} &middot; departs ${zulu(found.depTime)}</span>
       <span class="sp">${v.ok ? '<button class="btn sm pri" data-act="import-add">Add to schedule</button>' : ""}</span></div>
     ${v.ok ? "" : `<p class="form-msg" role="alert">${v.why}</p>`}`;
@@ -519,13 +519,13 @@ view.schedules = () => {
         ? flightCell(s) + ` <span class="tag teal" title="Imported${s.by ? ` by ${esc(s.by)}` : ""} from a real ${acName(s.type)} flight departing ${zulu(s.depTime)}. Stays until the next schedule update.">Imported &middot; ${esc(s.type)}</span>`
         : s.flights.length === 1 ? flightCell(s.flights[0])
         : `<span class="al" style="--h:${hue(s.airline)}" title="${s.flights.map(x => esc(x.flight)).join(", ")}"><i>${esc(s.airline)}</i><span>${s.flights.length} flights</span></span>` },
-      { h: "Dep", sort: "dep", cell: s => `${apt(s.dep)} <span class="muted">${aptCity(s.dep)}</span>` },
-      { h: "Arr", sort: "arr", cell: s => `${apt(s.arr)} <span class="muted">${aptCity(s.arr)}</span>` },
+      { h: "Dep", sort: "dep", cell: s => `${apt(s.dep)} <span class="muted city opt" title="${aptTitle(s.dep)}">${aptCity(s.dep)}</span>` },
+      { h: "Arr", sort: "arr", cell: s => `${apt(s.arr)} <span class="muted city" title="${aptTitle(s.arr)}">${aptCity(s.arr)}</span>` },
       { h: "Distance", sort: "dist", cls: "r", cell: s => `${s.distNm} nm` },
       ...(f.type ? [] : [{ h: "Aircraft", cell: s => `<span class="code" title="${s.types.map(acName).join(", ")}">${typeOf(s)}</span>${s.types.length > 1 ? ` <span class="muted">+${s.types.length - 1}</span>` : ""}` }]),
       { h: "Block", sort: "block", cls: "r", cell: s => fmtDuration(block(s)) },
       { h: "Pay", sort: "pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(typeOf(s), block(s), c))}</span>` },
-      { h: "", cls: "r", cell: s => `<span class="acts">${f.pick === s.key ? "" : `<a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware">FlightAware</a>`}${bidCell(s)}</span>` },
+      { h: "", cls: "r wrap", cell: s => `<span class="acts">${f.pick === s.key ? "" : `<a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware"><span class="long">FlightAware</span><span class="short">FA</span></a>`}${bidCell(s)}</span>` },
     ], p.rows, { sort: { key: "sched", ...sort }, empty: f.here && !f.dep
       ? `${who} ${f.airline ? "has" : "have"} no flights ${what} can fly from ${st.location}. Untick "Departing ${st.location}" to see the whole network, or reposition with <a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>.`
       : "No flights match these filters." }) + pager(p, "sched");
@@ -689,7 +689,7 @@ view.upgrades = () => {
         { h: "Name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>${owns(a.code) ? ' <span class="tag teal">Owned</span>' : ""}` },
         { h: "Category", cell: a => `<span class="tag ${a.category === "Cargo" ? "warn" : ""}">${a.category}</span>` },
         { h: "Region", cell: a => a.region }, { h: "Hubs", cls: "r", cell: a => a.hubs.length }, { h: "Types", cls: "r", cell: a => a.types.length },
-        { h: "Routes", cls: "r", cell: a => a.pairs.toLocaleString("en-US") }, { h: "Flights", cls: "r", cell: a => a.legs.toLocaleString("en-US") }, { h: "Value", cls: "r", cell: a => `<span class="price">${fmtMoney(a.value)}</span>` },
+        { h: "Routes", cls: "r", cell: a => a.pairs.toLocaleString("en-US") }, { h: "Flights", cls: "r opt", cell: a => a.legs.toLocaleString("en-US") }, { h: "Value", cls: "r", cell: a => `<span class="price">${fmtMoney(a.value)}</span>` },
         { h: "", cls: "r", cell: a => `<a class="btn sm" href="#/airline/${a.code}">View</a>` },
       ], p.rows, { empty: "No airlines match these filters." })}${pager(p, "up")}</div>
     </div>`);
@@ -707,7 +707,7 @@ view.airline = code => {
         <select id="buyHub" style="width:auto" data-f="buy.${code}">${a.hubs.map(h => `<option value="${h}" ${h === freeHub(a) ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>${buyBtn("buy-airline", "", a.value, "Buy airline")}</span>`}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Crew base<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">One per airline, free to move</span></header>${table([
-        { h: "Airport", cell: h => `${apt(h)} <span class="muted">${aptCity(h)}</span>` },
+        { h: "Airport", cell: h => `${apt(h)} <span class="muted city" title="${aptTitle(h)}">${aptCity(h)}</span>` },
         { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Your base</span>' : mine ? `<button class="btn sm" data-act="set-hub" data-code="${code}" data-id="${h}">Move here</button>` : h === freeHub(a) ? '<span class="tag teal">Chosen</span>' : "" },
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
@@ -997,7 +997,7 @@ view.friends = () => {
     ${wagerCard()}
     <div class="card" style="margin-top:16px"><header>Your friends</header>${table([
       { h: "Pilot", cell: p => `<a href="#/friend/${p.id}" style="color:var(--dawn)"><b>${esc(p.name)}</b></a>${ITEM[p.profile?.title]?.kind === "title" ? ` <span class="muted">${esc(ITEM[p.profile.title].name)}</span>` : ""}` },
-      { h: "Now at", cell: p => p.location ? `${apt(p.location)} <span class="muted">${aptCity(p.location)}</span>` : '<span class="muted">No career yet</span>' },
+      { h: "Now at", cell: p => p.location ? `${apt(p.location)} <span class="muted city" title="${aptTitle(p.location)}">${aptCity(p.location)}</span>` : '<span class="muted">No career yet</span>' },
       { h: "Flights", cls: "r", cell: p => p.count }, { h: "Hours", cls: "r", cell: p => p.hours.toFixed(1) }, { h: "Bids", cls: "r", cell: p => p.bids },
       { h: "", cls: "r", cell: p => `<span class="acts"><a class="btn sm" href="#/friend/${p.id}">Logbook and bids</a><button class="btn sm ghost" data-act="friend-remove" data-id="${p.id}" data-name="${esc(p.name)}" data-ask="1">Remove</button></span>` },
     ], d.friends, { empty: "No friends yet. Find a pilot by name above." })}</div>`);
