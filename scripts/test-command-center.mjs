@@ -7,6 +7,7 @@ import {
   groundStopAdvisory, hhmmToMs, isMilitary, modelGdp, nextAdvisoryNumber, nextTelcon, normApt, normFlight,
   opsPlanAdvisory, parseFilterSpec, pathLengthNm, pointAlong, pointInRing, predictTrack, rerouteAdvisory,
   searchCdrs, searchPlays, sectorLoads, segmentsCross, trimPathFrom, OEP35, fmtZ, ddhhmm,
+  departureFixOf, carrierOf, hasArrived,
 } from "../shared/command-center.js";
 import { parsePlay } from "./build-playbook-data.mjs";
 
@@ -252,7 +253,22 @@ t("advisories: numbering and formats", () => {
   assert.match(op, /ENROUTE CONSTRAINTS:\nNONE/);
   assert.match(op, /1\. ZNY\nUNTIL 2100 {4}-LGA GROUND STOP/);
   assert.match(op, /NEXT PLANNING TELCON: 171915/);
+  assert.equal(m.openSlots.length, 60 - 2, "two of the 60 program slots are taken");
   assert.match(freeAdvisory({ num: 2, now: NOW, title: "fyi", text: "hello" }), /ADVZY 002 DCC 12\/17\/2026 FYI\n\nHELLO/);
+});
+
+t("FSM colouring keys and arrived flights", () => {
+  assert.equal(departureFixOf("DEEZZ5 CANDR J60 PSB", "KLGA"), "DEEZZ");
+  assert.equal(departureFixOf("KLGA DCT WHITE J209 SBY", "KLGA"), "WHITE");
+  assert.equal(departureFixOf("J60 PSB", "KLGA"), "PSB");
+  assert.equal(departureFixOf("", "KLGA"), "OTHER");
+  assert.equal(carrierOf("DAL123"), "DAL");
+  assert.equal(carrierOf("N123AB"), "GA");
+  const atl = [33.64, -84.43], lga = [40.78, -73.87];
+  assert.ok(hasArrived({ air: false, lat: 33.65, lon: -84.42 }, lga, atl));
+  assert.ok(!hasArrived({ air: true, lat: 33.65, lon: -84.42 }, lga, atl));
+  assert.ok(!hasArrived({ air: false, lat: 40.78, lon: -73.87 }, lga, atl), "still at the departure field");
+  assert.ok(!hasArrived({ air: false, lat: 33.65, lon: -84.42 }, atl, atl), "same field both ends: not arrived");
 });
 
 console.log(`\n${passed} passed`);
