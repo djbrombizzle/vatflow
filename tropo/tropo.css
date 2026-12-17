@@ -321,3 +321,10 @@ body.guest .card.narrow { max-width: none; }
 .stock-hours .col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
 .stock-hours .col i { display: block; width: 100%; max-width: 24px; background: #2aad94; border-radius: 4px 4px 0 0; }
 .stock-hours + .row + .stock-kv { margin-top: 14px; }
+
+/* ---------- Flight briefing page ---------- */
+.brief-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.brief-kv { grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 8px 18px; }
+.brief-kv dd { font-family: var(--ui); }
+.brief-raw { margin: 14px 0 0; padding: 9px 11px; font-size: 12px; line-height: 1.5; color: var(--muted); background: #0f1416; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+@media (max-width: 860px) { .brief-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .brief-stats .stat:nth-child(3) { border-left: 0; } .brief-stats .stat:nth-child(n+3) { border-top: 1px solid var(--line); } }

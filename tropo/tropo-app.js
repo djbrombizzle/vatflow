@@ -8,7 +8,7 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, parseMetar, flightBonuses, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
 import {
@@ -586,7 +586,7 @@ view.schedules = () => {
       ...(f.type ? [] : [{ h: "Aircraft", cell: s => `<span class="code" title="${s.types.map(acName).join(", ")}">${typeOf(s)}</span>${s.types.length > 1 ? ` <span class="muted">+${s.types.length - 1}</span>` : ""}` }]),
       { h: "Block", sort: "block", cls: "r", cell: s => fmtDuration(block(s)) },
       { h: "Pay", sort: "pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(typeOf(s), block(s), c))}</span>` },
-      { h: "", cls: "r wrap", cell: s => `<span class="acts">${f.pick === s.key ? "" : `<a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware"><span class="long">FlightAware</span><span class="short">FA</span></a>`}${bidCell(s)}</span>` },
+      { h: "", cls: "r wrap", cell: s => `<span class="acts">${f.pick === s.key ? "" : `<a class="btn sm ghost" href="#/brief/${s.airline}-${s.dep}-${s.arr}" title="Route, weather and aircraft for ${s.dep} to ${s.arr}">Details</a>`}${bidCell(s)}</span>` },
     ], p.rows, { sort: { key: "sched", ...sort }, empty: f.here && !f.dep
       ? `${who} ${f.airline ? "has" : "have"} no flights ${what} can fly from ${st.location}. Untick "Departing ${st.location}" to see the whole network, or reposition with <a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>.`
       : "No flights match these filters." }) + pager(p, "sched");
@@ -900,6 +900,88 @@ view.stocks = () => {
 };
 // Reloaded when the page opens, at most every 30 seconds (loading re-renders the page, which runs this again).
 view.stocks.after = () => { if (Date.now() - market.at > 30000) loadMarket(); };
+
+/* ---------- flight briefing (Schedules: Details) ---------- */
+
+// METARs from VATSIM's weather service, kept 10 minutes: { ICAO: { at, raw } } ("" when there is none).
+const wx = {};
+async function loadWx(codes) {
+  const need = codes.filter(c => /^[A-Z0-9]{4}$/.test(c) && !(wx[c] && Date.now() - wx[c].at < 600000));
+  if (!need.length) return;
+  for (const c of need) wx[c] = { at: Date.now(), raw: wx[c]?.raw ?? null, loading: true };
+  let lines = [];
+  try {
+    const res = await fetch(`https://metar.vatsim.net/metar.php?id=${need.join(",")}`, { cache: "no-store" });
+    if (res.ok) lines = (await res.text()).split("\n").map(l => l.trim()).filter(Boolean);
+  } catch { /* shown as not available */ }
+  for (const c of need) wx[c] = { at: Date.now(), raw: lines.find(l => l.startsWith(c + " ")) || "" };
+  if (location.hash.startsWith("#/brief/")) render();
+}
+const WX_CAT = { VFR: ["ok", "Good visual conditions"], MVFR: ["teal", "Marginal visual conditions"], IFR: ["warn", "Instrument conditions"], LIFR: ["bad", "Low instrument conditions"] };
+function wxCard(title, icao) {
+  const w = wx[icao], m = w?.raw ? parseMetar(w.raw) : null, a = AIRPORTS[icao];
+  const body = !w || (w.loading && w.raw == null) ? '<p class="hint" style="margin:0">Loading the weather&hellip;</p>'
+    : !m ? `<p class="hint" style="margin:0">No current weather report for ${esc(icao)}.</p>`
+    : `<dl class="kv brief-kv"><dt>Wind</dt><dd>${esc(m.wind || "Not reported")}</dd><dt>Visibility</dt><dd>${esc(m.vis || "Not reported")}</dd>
+        <dt>Sky</dt><dd>${esc(m.sky || "Not reported")}</dd><dt>Temperature</dt><dd>${esc(m.temp || "Not reported")}</dd><dt>Altimeter</dt><dd>${esc(m.altimeter || "Not reported")}</dd>
+        <dt>Observed</dt><dd>${esc(m.time.slice(2, 6))}Z, day ${esc(m.time.slice(0, 2))}</dd></dl>
+       <p class="brief-raw mono">${esc(w.raw)}</p>`;
+  return `<div class="card"><header>${title}: ${apt(icao)}<span class="sp"></span>${m?.category ? `<span class="tag ${WX_CAT[m.category][0]}" title="${WX_CAT[m.category][1]}">${m.category}</span>` : ""}</header>
+    <div class="body"><p style="margin:0 0 12px"><b>${esc(a?.name || icao)}</b><span class="muted">${a?.city ? ` &middot; ${esc(a.city)}` : ""}${a?.country ? `, ${esc(a.country)}` : ""}</span></p>${body}</div></div>`;
+}
+
+view.brief = arg => {
+  const [code, dep, arr] = String(arg || "").split("-"), a = AL[code], A = AIRPORTS[dep], B = AIRPORTS[arr];
+  const back = '<a href="#/schedules" style="color:var(--dawn)">Back to Schedules</a>';
+  if (!a || !A || !B) return page("Flight not found", "", `<a class="btn" href="#/schedules">Back to Schedules</a>`);
+  const legs = legsOf(code);
+  const title = `${alBadge(code)} ${esc(A.city || A.name)} to ${esc(B.city || B.name)}`, sub = `${esc(a.name)} &middot; <span class="mono">${dep} &rarr; ${arr}</span> &middot; ${back}`;
+  if (!legs) return page(title, sub, '<div class="card"><div class="empty">Loading flights&hellip;</div></div>');
+  const nm = Math.round(distNm(A, B)), intl = A.country && B.country && A.country !== B.country;
+  const flights = [...importsOf(code, legs), ...legs].filter(l => l.dep === dep && l.arr === arr).sort((x, y) => x.flight.localeCompare(y.flight, "en", { numeric: true }));
+  const bidIds = new Set(st.bids.map(b => b.id + b.dep)), open = flights.filter(x => !bidIds.has(x.id + x.dep) && (!x.imp || rated(x.type)));
+  const c = career(), types = flyable(code).filter(t => fitsRange(t, nm)).sort((x, y) => rateFor(y) - rateFor(x) || AIRCRAFT[y].kt - AIRCRAFT[x].kt);
+  const mine = owns(code), where = `data-airline="${code}" data-dep="${dep}" data-arr="${arr}"`;
+  const hdg = Math.round(bearing(A, B)) || 360;
+  const bidBox = !mine ? `<p class="hint" style="margin:0">You do not own ${esc(a.name)}. Buy it in <a href="#/airline/${code}" style="color:var(--dawn)">Career Upgrades</a> to bid on its flights.</p>`
+    : !flights.length ? '<p class="hint" style="margin:0">This route is not on the schedule any more.</p>'
+    : !types.length && !open.some(x => x.imp) ? `<p class="hint" style="margin:0">None of the aircraft you are rated on at ${esc(a.name)} can fly ${nm.toLocaleString("en-US")} nm. <a href="#/airline/${code}" style="color:var(--dawn)">Type ratings</a>.</p>`
+    : !open.length ? '<p style="margin:0"><span class="tag teal">Bid</span> <span class="muted">Every flight on this route is already in your bids.</span></p>'
+    : `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div><label class="f" for="schedNum">Flight number</label><select id="schedNum" style="width:auto">${open.filter(x => x.imp || types.length).map(x => `<option value="${x.id}">${esc(x.flight)}${x.imp ? ` (real ${esc(x.type)} flight)` : ""}</option>`).join("")}</select></div>
+        <div ${types.length ? "" : "hidden"}><label class="f" for="schedType">Aircraft</label><select id="schedType" style="width:auto">${types.map(t => `<option value="${t}">${acName(t)}</option>`).join("")}</select></div>
+        <button class="btn pri" data-act="bid-num" ${where}>Add to my bids</button></div>
+       ${dep === st.location ? "" : `<p class="hint">You are at ${esc(st.location || "no airport")}. You can bid now, but you have to be at ${dep} to fly it (<a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>).</p>`}`;
+  return page(title, sub, `
+    <div class="stats brief-stats">
+      <div class="stat hl"><b>${nm.toLocaleString("en-US")} nm</b><span>Distance</span></div>
+      <div class="stat"><b>${String(hdg).padStart(3, "0")}&deg;</b><span>Initial course</span></div>
+      <div class="stat"><b>${types.length ? fmtDuration(blockMinutes(nm, AIRCRAFT[types[0]].kt)) : "-"}</b><span>Block time${types.length ? `, ${esc(types[0])}` : ""}</span></div>
+      <div class="stat"><b>${intl ? "International" : "Domestic"}</b><span>$${intl ? FLIGHT_BONUS.intl : FLIGHT_BONUS.dom} bonus per flight hour</span></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">
+      <div class="card"><header>Route</header><div class="map" id="map"></div></div>
+      <div>
+        <div class="card"><header>Bid on this flight<span class="sp"></span><a class="btn sm ghost" href="${faLink(dep, arr)}" target="_blank" rel="noopener" title="Today's real flights ${dep} to ${arr} on FlightAware">FlightAware</a></header>
+          <div class="body">${bidBox}<p class="hint">${flights.length} ${flights.length === 1 ? "flight number" : "flight numbers"} on this route${flights.length ? `: ${flights.slice(0, 12).map(x => esc(x.flight)).join(", ")}${flights.length > 12 ? ` and ${flights.length - 12} more` : ""}` : ""}. See today's real flights, with their times and aircraft, on FlightAware.</p></div></div>
+        <div class="card" style="margin-top:16px"><header>Your aircraft for this route</header>${table([
+          { h: "Aircraft", cell: t => acName(t) }, { h: "Block", cls: "r", cell: t => fmtDuration(blockMinutes(nm, AIRCRAFT[t].kt)) },
+          { h: "Pay", cls: "r", cell: t => `<span class="mono">${fmtMoney(payFor(t, blockMinutes(nm, AIRCRAFT[t].kt), c))}</span>` },
+          { h: "Bonus", cls: "r", cell: t => { const min = blockMinutes(nm, AIRCRAFT[t].kt); return `<span class="mono">${fmtMoney(flightBonuses({ minutes: min, rate: rateFor(t, c), intl, cargo: !!a.cargo }).total)}</span>`; } },
+        ], types, { empty: `No aircraft you are rated on at ${esc(a.name)} can fly this route.` })}
+          <div class="body" style="padding-top:0"><p class="hint">Planned figures. You are paid for the time you actually fly; the bonus is not taxed.</p></div></div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">${wxCard("Departure", dep)}${wxCard("Destination", arr)}</div>
+    <p class="hint">Weather is the latest report from VATSIM's weather service, for flight simulation only.</p>`);
+};
+view.brief.after = arg => {
+  const [, dep, arr] = String(arg || "").split("-"), A = AIRPORTS[dep], B = AIRPORTS[arr];
+  if (!A || !B) return;
+  const m = makeMap("map", [(A.lat + B.lat) / 2, (A.lon + B.lon) / 2], 4);
+  if (m) drawRoutes(m, [{ dep, arr }]);
+  loadWx([dep, arr]);
+};
 
 /* ---------- one airline's stock page ---------- */
 
@@ -1438,7 +1520,7 @@ let authChecked = false;
 const guest = () => !Auth.getPilot() && (authChecked || !Auth.hasToken());
 
 function renderShell(cur) {
-  const on = cur === "airline" ? "upgrades" : cur === "stock" ? "stocks" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
+  const on = cur === "airline" ? "upgrades" : cur === "stock" ? "stocks" : cur === "brief" ? "schedules" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
   $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
     `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? `<span class="count" data-live ${live.flights.length ? "" : "hidden"}>${live.flights.length}</span>` : ""}</a>`).join("")).join("") +
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>

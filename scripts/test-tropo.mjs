@@ -4,7 +4,7 @@ import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS, bondAfter, hoursFor,
- FLIGHT_BONUS, flightBonuses, payFile as payFileOf, priceSeries, niceTicks,
+ FLIGHT_BONUS, flightBonuses, payFile as payFileOf, priceSeries, niceTicks, parseMetar,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT } from "../tropo/tropo-data.js";
 
@@ -111,6 +111,19 @@ assert(new Set(PROFILE_ITEMS.map(i => i.id)).size === PROFILE_ITEMS.length && PR
   assert(priceSeries([], 1.2, "2026-12-13", 3).map(p => p.m).join() === "1.2,1.2,1.2", "no history: flat at the current price");
   assert(priceSeries([["2026-11-01", 0.9]], 0.9, "2026-12-13", 2).map(p => p.m).join() === "0.9,0.9", "a change before the window carries in");
   assert(niceTicks(171, 179).join() === "172,174,176,178" && niceTicks(0, 100).join() === "0,25,50,75,100" && niceTicks(5, 5).join() === "5", "round axis ticks");
+}
+// The briefing page's METAR reader.
+{
+  const k = parseMetar("KORD 172051Z 28011G17KT 8SM BKN015 BKN030 OVC047 01/M02 A2998 RMK AO2 SLP160");
+  assert(k.icao === "KORD" && k.time === "172051Z" && k.wind === "280\u00B0 at 11 kt, gusting 17" && k.vis === "8 SM" && k.ceilingFt === 1500, "US METAR: wind, visibility, ceiling");
+  assert(k.sky === "Broken 1,500 ft, Broken 3,000 ft, Overcast 4,700 ft" && k.temp === "1\u00B0C, dew point -2\u00B0C" && k.altimeter === "29.98 inHg" && k.category === "MVFR", "US METAR: sky, temperature, altimeter, category");
+  const e = parseMetar("METAR EGLL 172050Z COR AUTO 16013KT 130V230 9999 FEW020 SCT027 BKN032 09/07 Q1000 NOSIG");
+  assert(e.wind === "160\u00B0 at 13 kt" && e.vis === "10 km or more" && e.ceilingFt === 3200 && e.altimeter === "1000 hPa" && e.category === "VFR", "ICAO METAR: metres and hPa");
+  const f = parseMetar("KSFO 171256Z 00000KT 1/2SM FG VV002 11/11 A3012");
+  assert(f.wind === "Calm" && f.vis === "1/2 SM" && f.visSm === 0.5 && f.ceilingFt === 200 && f.category === "LIFR", "fog: fraction of a mile, vertical visibility");
+  assert(parseMetar("LFPG 171230Z VRB03KT CAVOK 12/04 Q1021").sky === "Clear" && parseMetar("LFPG 171230Z VRB03KT CAVOK 12/04 Q1021").category === "VFR", "CAVOK");
+  assert(parseMetar("KDEN 172053Z 35012KT 1 1/2SM -SN OVC008 M03/M05 A2996").visSm === 1.5 && parseMetar("EDDF 171220Z 24008KT 0800 FG OVC001 05/05 Q1018").category === "LIFR", "mixed fraction; metres under a mile");
+  assert(parseMetar("") === null && parseMetar("No METAR found") === null, "not a METAR");
 }
 // stocks.json is what vatflow-hub prices shares from: a hundredth of each airline's purchase price.
 const stockFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/stocks.json", import.meta.url), "utf8"));
