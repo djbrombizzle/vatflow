@@ -52,6 +52,7 @@ const REASONS = ["WEATHER / THUNDERSTORMS", "WEATHER / LOW CEILINGS", "WEATHER /
 
 const DEFAULTS = {
   scheme: "TSD",
+  hideSectors: false,
   layers: { artcc: true, artccLbl: true, hi: false, lo: false, uta: false, tracon: false, sua: false, oep: true, apts: false, status: false,
     fca: true, fcaOff: false, fea: true, radar: false, sigmet: false, alerts: true },
   filters: [],
@@ -332,12 +333,19 @@ function labelPoint(g) {
   const lats = ring.map((p) => p[0]), lons = ring.map((p) => p[1]);
   return [(Math.min(...lats) + Math.max(...lats)) / 2, (Math.min(...lons) + Math.max(...lons)) / 2];
 }
+/** One switch for all sector drawing (outlines and Monitor/Alert shading); the layer picks underneath are kept. */
+function toggleSectors(hide = !S.hideSectors) {
+  S.hideSectors = hide; save();
+  drawSectors(); drawAlertSectors();
+  const c = $("#zSectors"); if (c) c.checked = hide;
+  renderMenus();
+}
 function drawSectors() {
   const s = sch();
   for (const [key, st] of [["hi", "HIGH"], ["lo", "LOW"], ["uta", "UTA"]]) {
     L_[key].clearLayers();
     const geo = R.sectorGeo[st];
-    if (!geo || !S.layers[key]) continue;
+    if (!geo || !S.layers[key] || S.hideSectors) continue;
     L.geoJSON(geo, { style: { color: s.sector, weight: 0.7, fill: false, dashArray: st === "LOW" ? "3 3" : null }, interactive: false, pane: "sect" }).addTo(L_[key]);
     for (const f of geo.features) {
       const c = labelPoint(f.geometry);
@@ -478,7 +486,7 @@ function drawFeas() {
 function drawAlertSectors() {
   L_.alerts.clearLayers();
   updateAlertLegend();
-  if (!S.layers.alerts) return;
+  if (!S.layers.alerts || S.hideSectors) return;
   const alerted = new Set();
   const poly = (key, level, tip) => {
     const area = R.sectorById.get(key);
@@ -528,7 +536,7 @@ function updateAlertLegend() {
     alertLegend.addTo(map);
   }
   const d = alertLegend.getContainer();
-  d.style.display = S.layers.alerts ? "" : "none";
+  d.style.display = S.layers.alerts && !S.hideSectors ? "" : "none";
   const g = Object.entries(S.alertGreen).filter(([, v]) => v).map(([k]) => k).join("/") || "none";
   d.innerHTML = `<b>Monitor/Alert</b> &middot; next ${HORIZON_MIN} min
     <div><span class="sw lv-red"></span>Red: active (airborne) flights alone over the MAP</div>
@@ -999,6 +1007,7 @@ function menuDefs() {
     { label: "Maps", items: [
       lay("artcc", "ARTCC boundaries", drawBoundaries),
       lay("artccLbl", "ARTCC labels", drawArtccLabels),
+      { label: "Hide all sector data", chk: () => S.hideSectors, act: () => toggleSectors() },
       lay("hi", "High sectors", drawSectors),
       lay("lo", "Low sectors", drawSectors),
       lay("uta", "Ultra-high sectors", drawSectors),
@@ -1022,6 +1031,7 @@ function menuDefs() {
     ] },
     { label: "Alerts", items: [
       { label: "Monitor/Alert list", act: () => openWin("alerts") },
+      { label: "Hide all sector data on map", chk: () => S.hideSectors, act: () => toggleSectors() },
       { label: "Show alerted sectors on map", chk: () => S.layers.alerts, act: () => { S.layers.alerts = !S.layers.alerts; save(); drawAlertSectors(); } },
       { label: "Include airport alerts", chk: () => S.alertApts, act: () => { S.alertApts = !S.alertApts; save(); recompute(); } },
       { hd: "Green (under MAP) sectors on the map" },
@@ -1118,7 +1128,8 @@ function renderZoomPanel() {
     <button class="zb" data-z="def">Default</button>
     <div class="zlbl" id="zoomNow"></div>
     <label class="zchk"><input type="checkbox" id="zRecenter"${S.recenter ? " checked" : ""}>Recenter on Click</label>
-    <label class="zchk"><input type="checkbox" id="zZoom"${S.zoomClick ? " checked" : ""}>Zoom on Click</label>`;
+    <label class="zchk"><input type="checkbox" id="zZoom"${S.zoomClick ? " checked" : ""}>Zoom on Click</label>
+    <label class="zchk" title="Hide sector outlines and Monitor/Alert sector shading (alerts still count)"><input type="checkbox" id="zSectors"${S.hideSectors ? " checked" : ""}>Hide Sectors</label>`;
   z.onclick = (e) => {
     const b = e.target.closest(".zb");
     if (!b) return;
@@ -1130,6 +1141,7 @@ function renderZoomPanel() {
   };
   $("#zRecenter").onchange = (e) => { S.recenter = e.target.checked; save(); };
   $("#zZoom").onchange = (e) => { S.zoomClick = e.target.checked; save(); };
+  $("#zSectors").onchange = (e) => toggleSectors(e.target.checked);
 }
 function updateZoomPanel() {
   const w = widthNmNow();
