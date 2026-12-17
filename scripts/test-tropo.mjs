@@ -5,7 +5,7 @@ import {
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payYear, payRate, captainProgress, PAY_YEARS, CAPTAIN_FLIGHTS,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, LIVE_SAMPLE, EQUIP } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -121,5 +121,7 @@ const built = load("airlines").builtAt, codes = load("codes");
 assert(!Number.isNaN(Date.parse(built)), "the schedule data says when it was built");
 assert(AIRLINES.every(a => Array.isArray(codes.airlines[a.code])) && codes.airlines.DAL[0] === "DL" && codes.airlines.SKW[0] === "OO", "ticket codes for the hub: airlines");
 assert(codes.airports.ATL === "KATL" && codes.airports.LHR === "EGLL" && Object.values(codes.airports).every(c => AIRPORTS[c]), "ticket codes for the hub: airports");
+
+assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g => g.id && g.pilot && g.amt > 0 && g.desc), "one-time credits have an id, a pilot, an amount and a reason");
 
 console.log(`tropo: ${passed} assertions passed`);
