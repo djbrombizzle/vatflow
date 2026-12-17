@@ -65,8 +65,10 @@ const DEFAULTS = {
   feas: [],
   wins: {},
   fsmApt: "KLGA",
+  fsm: { arr: true, dep: false, stackDep: true, showCnx: true, track: true, off: -1, openSlots: true, taxi: 15, color: "fix", hide: [], bin: 60, scale: "fit", values: true },
   view: "CONUS",
   alertApts: true,
+  alertGreen: { LOW: false, HIGH: true, UTA: false },
   recenter: false,
   zoomClick: false,
 };
@@ -74,7 +76,7 @@ const S = loadState();
 function loadState() {
   try {
     const o = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
-    return { ...DEFAULTS, ...o, layers: { ...DEFAULTS.layers, ...(o.layers || {}) } };
+    return { ...DEFAULTS, ...o, layers: { ...DEFAULTS.layers, ...(o.layers || {}) }, fsm: { ...DEFAULTS.fsm, ...(o.fsm || {}) }, alertGreen: { ...DEFAULTS.alertGreen, ...(o.alertGreen || {}) } };
   } catch (_) {
     return structuredClone(DEFAULTS);
   }
@@ -96,6 +98,7 @@ const R = {
   sectors: { LOW: [], HIGH: [], UTA: [] }, sectorById: new Map(), sectorGeo: {},
   plays: null, cdrIndex: null, cdr: {}, cdrRows: [], cdrSel: -1,
   sigmets: [], sel: null, hover: null, highlight: null,
+  hist: new Map(), landed: [], cnx: [], wm: null, fsmRpt: "flights",
   alertSel: null, fsmModel: null, fsmSel: null, advSel: null, advMode: null, playSel: null, feaSel: null,
   navReady: false, lastNow: Date.now(), viewStack: [],
 };
@@ -474,33 +477,68 @@ function drawFeas() {
 }
 function drawAlertSectors() {
   L_.alerts.clearLayers();
+  updateAlertLegend();
   if (!S.layers.alerts) return;
-  for (const a of R.alerts) {
-    if (a.type !== "sector") continue;
-    const area = R.sectorById.get(a.id + "/" + a.stratum);
-    if (!area) continue;
+  const alerted = new Set();
+  const poly = (key, level, tip) => {
+    const area = R.sectorById.get(key);
+    if (!area) return;
     const latlngs = area.rings.map((r) => r.map(([lo, la]) => [la, lo]));
-    const color = a.level === "red" ? "#e01010" : "#e0c000";
-    L.polygon(latlngs, { color, weight: R.alertSel === a.key ? 3 : 1.4, fillColor: `url(#cc-hatch-${a.level})`, fillOpacity: 1, pane: "alertPane", renderer: renderers.alertPane })
-      .bindTooltip(`${esc(a.id)} ${a.stratum} &middot; peak ${a.peak} / MAP ${a.map}`, { sticky: true })
-      .on("click", () => openAlertGraph(a.key))
+    const color = level === "red" ? "#e01010" : level === "yellow" ? "#e0c000" : "#109010";
+    L.polygon(latlngs, { color, weight: R.alertSel === key ? 3 : level === "green" ? 0.9 : 1.4, fillColor: `url(#cc-hatch-${level})`, fillOpacity: 1, pane: "alertPane", renderer: renderers.alertPane })
+      .bindTooltip(tip, { sticky: true })
+      .on("click", () => openAlertGraph(key))
       .addTo(L_.alerts);
+  };
+  // Green first, so red and yellow draw on top where strata overlap.
+  const reds = [];
+  for (const a of R.alerts) if (a.type === "sector") { alerted.add(a.key); reds.push(a); }
+  for (const [key, L0] of R.loads) {
+    if (key.startsWith("APT:") || alerted.has(key)) continue;
+    const stratum = key.split("/")[1];
+    if (!S.alertGreen[stratum]) continue;
+    const peak = Math.max(...L0.active.map((x, i) => x + L0.proposed[i]));
+    if (!peak) continue;
+    poly(key, "green", `${esc(key.split("/")[0])} ${stratum} &middot; peak ${peak} / MAP ${mapFor(key)} &middot; under MAP`);
   }
+  for (const a of reds) poly(a.key, a.level, `${esc(a.id)} ${a.stratum} &middot; peak ${a.peak} / MAP ${a.map} &middot; ${a.level === "red" ? "ACTIVE alert" : "PROPOSED alert"}`);
   ensureHatch();
+}
+let alertLegend = null;
+function updateAlertLegend() {
+  if (!alertLegend) {
+    alertLegend = L.control({ position: "bottomright" });
+    alertLegend.onAdd = () => {
+      const d = L.DomUtil.create("div", "alertLegend");
+      L.DomEvent.disableClickPropagation(d);
+      return d;
+    };
+    alertLegend.addTo(map);
+  }
+  const d = alertLegend.getContainer();
+  d.style.display = S.layers.alerts ? "" : "none";
+  const g = Object.entries(S.alertGreen).filter(([, v]) => v).map(([k]) => k).join("/") || "none";
+  d.innerHTML = `<b>Monitor/Alert</b> &middot; next ${HORIZON_MIN} min
+    <div><span class="sw lv-red"></span>Red: active (airborne) flights alone over the MAP</div>
+    <div><span class="sw lv-yellow"></span>Yellow: active + proposed over the MAP</div>
+    <div><span class="sw lv-green"></span>Green: traffic, under the MAP (${g})</div>
+    <div class="muted">Sector MAP ${S.defMap} &middot; click a sector for its graph</div>`;
 }
 function ensureHatch() {
   const svg = renderers.alertPane._container;
-  if (!svg || svg.querySelector("#cc-hatch-red")) return;
+  if (!svg || svg.querySelector("#cc-hatch-green")) return;
+  svg.querySelectorAll("defs.cc-hatch").forEach((d) => d.remove());
   const NS = "http://www.w3.org/2000/svg";
   const defs = document.createElementNS(NS, "defs");
-  for (const [lv, c] of [["red", "#e01010"], ["yellow", "#e0c000"]]) {
+  defs.setAttribute("class", "cc-hatch");
+  for (const [lv, c, w] of [["red", "#e01010", 1.4], ["yellow", "#e0c000", 1.4], ["green", "#18a018", 0.8]]) {
     const p = document.createElementNS(NS, "pattern");
     p.setAttribute("id", `cc-hatch-${lv}`);
-    p.setAttribute("width", "7");
-    p.setAttribute("height", "7");
+    p.setAttribute("width", lv === "green" ? "9" : "7");
+    p.setAttribute("height", lv === "green" ? "9" : "7");
     p.setAttribute("patternUnits", "userSpaceOnUse");
     p.setAttribute("patternTransform", "rotate(45)");
-    p.innerHTML = `<line x1="0" y1="0" x2="0" y2="7" stroke="${c}" stroke-width="1.4"/>`;
+    p.innerHTML = `<line x1="0" y1="0" x2="0" y2="${lv === "green" ? 9 : 7}" stroke="${c}" stroke-width="${w}"/>`;
     defs.appendChild(p);
   }
   svg.insertBefore(defs, svg.firstChild);
@@ -696,6 +734,7 @@ async function fetchFeed() {
       ...(d.pilots || []).filter((p) => p.flight_plan || p.groundspeed >= 50).map((p) => CC.normFlight(p)),
       ...(d.prefiles || []).filter((p) => p.flight_plan).map((p) => CC.normFlight(p, { prefile: true })),
     ];
+    for (const f of flights) f.arrived = CC.hasArrived(f, aptLL(f.dep), aptLL(f.arr));
     R.flights = flights;
     R.byCs = new Map(flights.map((f) => [f.cs, f]));
     R.feedAt = Date.parse(d.general?.update_timestamp || "") || Date.now();
@@ -711,6 +750,7 @@ async function fetchFeed() {
 }
 
 function relevant(f) {
+  if (f.arrived) return false;
   if (f.air) return NA(f.lat, f.lon) || NA(...(aptLL(f.arr) || [null, null]));
   const d = aptLL(f.dep);
   return d && NA(d[0], d[1]);
@@ -771,6 +811,7 @@ async function recompute() {
     }
     R.etas = etas;
     R.tracks = tracks;
+    trackFsmHistory(now);
     computeAlerts(now);
     drawAlertSectors();
     drawStatusDots();
@@ -954,6 +995,9 @@ function menuDefs() {
       { label: "Monitor/Alert list", act: () => openWin("alerts") },
       { label: "Show alerted sectors on map", chk: () => S.layers.alerts, act: () => { S.layers.alerts = !S.layers.alerts; save(); drawAlertSectors(); } },
       { label: "Include airport alerts", chk: () => S.alertApts, act: () => { S.alertApts = !S.alertApts; save(); recompute(); } },
+      { hd: "Green (under MAP) sectors on the map" },
+      ...["LOW", "HIGH", "UTA"].map((st) => ({ label: `${st === "UTA" ? "Ultra high" : st[0] + st.slice(1).toLowerCase()} sectors`, chk: () => S.alertGreen[st], act: () => { S.alertGreen[st] = !S.alertGreen[st]; if (S.alertGreen[st]) S.layers.alerts = true; save(); drawAlertSectors(); } })),
+      { sep: true },
       { label: "Set default MAP\u2026", act: () => {
         const v = prompt("Default Monitor Alert Parameter (aircraft per 15 minutes) for sectors:", S.defMap);
         if (v != null && +v > 0) { S.defMap = Math.round(+v); save(); recompute(); }
@@ -1071,7 +1115,8 @@ const WIN = {
   times: { title: "Times", w: 200, pos: "tr", render: () => renderTimes() },
   alerts: { title: "Monitor/Alert", w: 330, h: 330, pos: [8, 8], render: () => renderAlerts() },
   alertGraph: { title: "Alert Graph", w: 380, pos: [8, 350], render: () => renderAlertGraph() },
-  fsm: { title: "Flight Schedule Monitor", w: 900, h: 600, pos: [60, 20], render: () => renderFsm() },
+  fsm: { title: "Flight Schedule Monitor", w: 960, h: 680, pos: [60, 20], render: () => renderFsm() },
+  fsmRpt: { title: "FSM Reports", w: 640, h: 380, pos: [200, 120], render: () => renderFsmReport() },
   ois: { title: "OIS \u2014 Operational Information System", w: 720, h: 520, pos: [120, 30], render: () => renderOis() },
   status: { title: "Airport Status", w: 430, h: 480, pos: [200, 40], render: () => renderStatus() },
   adv: { title: "ATCSCC Advisories", w: 760, h: 520, pos: [140, 50], render: () => renderAdv() },
@@ -1245,13 +1290,31 @@ function binLabel(i) {
 }
 function renderAlerts() {
   const b = body("alerts");
-  const rows = R.alerts;
-  b.innerHTML = `<div class="row small"><span>Next ${HORIZON_MIN} min in ${BIN_MIN}-min bins. Sector MAP ${S.defMap}; airports AAR/4.</span></div>
-    <table class="grid"><thead><tr><th>Element</th><th>Type</th><th>First</th><th>Peak/MAP</th><th>Alert</th></tr></thead><tbody>
-    ${rows.length ? rows.map((a) => `<tr data-k="${esc(a.key)}" class="${R.alertSel === a.key ? "sel" : ""}"><td><b>${esc(a.id)}</b></td><td>${a.type === "airport" ? "APT" : a.stratum}</td><td>${binLabel(a.firstAlert)}</td><td class="num">${a.peak}/${a.map}</td><td><span class="chip lv-${a.level}">${a.level === "red" ? "ACTIVE" : "PROPOSED"}</span></td></tr>`).join("")
-      : `<tr><td colspan="5" class="muted">No sector or airport is over its MAP in the next 2 hours.</td></tr>`}
+  let rows = R.alerts;
+  if (R.alertAll) {
+    const have = new Set(rows.map((a) => a.key));
+    const greens = [];
+    for (const [key, L0] of R.loads) {
+      if (have.has(key)) continue;
+      const tot = L0.active.map((x, i) => x + L0.proposed[i]);
+      const peak = Math.max(...tot);
+      if (!peak) continue;
+      const apt = key.startsWith("APT:");
+      const [id, stratum] = apt ? [key.slice(4), "APT"] : key.split("/");
+      greens.push({ key, id, stratum, type: apt ? "airport" : "sector", level: "green", peak, map: mapFor(key), firstAlert: tot.indexOf(peak) });
+    }
+    greens.sort((a, c) => c.peak / c.map - a.peak / a.map || a.id.localeCompare(c.id));
+    rows = [...rows, ...greens];
+  }
+  const lvl = { red: "ACTIVE", yellow: "PROPOSED", green: "NO ALERT" };
+  b.innerHTML = `<div class="row small"><span>Next ${HORIZON_MIN} min in ${BIN_MIN}-min bins. Sector MAP ${S.defMap}; airports AAR/4.</span>
+      <label><input type="checkbox" id="alAll"${R.alertAll ? " checked" : ""}> All elements (green)</label></div>
+    <table class="grid"><thead><tr><th>Element</th><th>Type</th><th>${R.alertAll ? "First/Peak" : "First"}</th><th>Peak/MAP</th><th>Alert</th></tr></thead><tbody>
+    ${rows.length ? rows.map((a) => `<tr data-k="${esc(a.key)}" class="${R.alertSel === a.key ? "sel" : ""}"><td><b>${esc(a.id)}</b></td><td>${a.type === "airport" ? "APT" : a.stratum}</td><td>${binLabel(a.firstAlert)}</td><td class="num">${a.peak}/${a.map}</td><td><span class="chip lv-${a.level}">${lvl[a.level]}</span></td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">No sector or airport is over its MAP in the next 2 hours. Tick "All elements" to see the green ones.</td></tr>`}
     </tbody></table>
-    <div class="hint">Red: active (airborne) flights alone exceed the MAP. Yellow: active plus proposed (not yet departed) flights exceed it. Click an element for its timeline and graph.</div>`;
+    <div class="hint">Red: active (airborne) flights alone exceed the MAP. Yellow: active plus proposed (not yet departed) flights exceed it. Green: traffic, but under the MAP. On the map, red and yellow sectors are hatched; green ones show for the strata picked in Alerts. Click an element for its timeline and graph.</div>`;
+  $("#alAll", b).onchange = (e) => { R.alertAll = e.target.checked; renderAlerts(); };
   b.querySelectorAll("tr[data-k]").forEach((tr) => (tr.onclick = () => openAlertGraph(tr.dataset.k)));
 }
 function openAlertGraph(key) {
@@ -1259,8 +1322,7 @@ function openAlertGraph(key) {
   openWin("alertGraph");
   if (isOpen("alerts")) renderAlerts();
   drawAlertSectors();
-  const a = R.alerts.find((x) => x.key === key);
-  if (a && a.type === "sector") {
+  if (!key.startsWith("APT:")) {
     const area = R.sectorById.get(key);
     if (area) {
       const [la0, lo0, la1, lo1] = area.bbox;
@@ -1344,103 +1406,378 @@ function renderFinfo() {
 
 /* ---------------------------------------------------------------- FSM */
 
+const FSM_COLOR_MODES = [
+  ["fix", "Arrival / Departure Fix"],
+  ["center", "Departure Center"],
+  ["carrier", "Major Carrier"],
+  ["type", "Aircraft Type"],
+  ["status", "Flight Status"],
+];
+const FSM_STATUS_COLORS = { ACTIVE: "#e00000", PROPOSED: "#0018e0", CONTROLLED: "#00b000", EXEMPT: "#d8d800", ARRIVED: "#708090", DEPARTURE: "#e07000" };
+const TAXI_DEF = 15;
+
 function openFsm(icao) {
-  S.fsmApt = CC.normApt(icao || S.fsmApt);
+  const apt = CC.normApt(icao || S.fsmApt);
+  if (apt !== S.fsmApt) { S.fsm.hide = []; R.fsmSel = null; }
+  S.fsmApt = apt;
   R.fsmModel = null;
   save();
   openWin("fsm");
 }
-function fsmArrivals(apt) {
-  const now = Date.now();
-  const out = [];
+
+/** Remember arrivals that land and flights that vanish or divert while the page is open (actuals and CNX). */
+function trackFsmHistory(now) {
+  const seen = new Set();
   for (const f of R.flights) {
-    if (CC.normApt(f.arr) !== apt) continue;
-    const eta = R.etas.get(f.cs);
-    if (!eta) continue;
-    const dep = aptLL(f.dep), arr = aptLL(f.arr);
-    out.push({
-      cs: f.cs, f, eta, active: f.air, etd: f.air ? null : CC.departureTime(f, now), dep: f.dep,
-      key: CC.arrivalFixOf(f.route, f.arr), depCenter: artccOf(f.dep),
-      depDistNm: dep && arr ? CC.distNm(dep[0], dep[1], arr[0], arr[1]) : null, edct: edctFor(f.cs),
-    });
+    seen.add(f.cs);
+    const arr = CC.normApt(f.arr);
+    const prev = R.hist.get(f.cs);
+    if (prev && prev.arr && prev.arr !== arr && !prev.done) R.cnx.push({ cs: f.cs, apt: prev.arr, t: prev.eta || now, at: now, code: "DV", f: prev.f });
+    if (prev && prev.air && f.arrived && !prev.done) R.landed.push({ cs: f.cs, apt: arr, t: now, f: prev.f });
+    R.hist.set(f.cs, { arr, air: f.air, eta: R.etas.get(f.cs) || null, f, done: f.arrived || (prev && prev.done && prev.arr === arr), at: now });
   }
-  return out.sort((a, b) => a.eta - b.eta);
+  for (const [cs, h] of R.hist) {
+    if (seen.has(cs)) continue;
+    R.hist.delete(cs);
+    if (h.done || !h.arr) continue;
+    // Gone while airborne close to landing: count it as landed; otherwise timed out (disconnected / prefile removed).
+    const a = aptLL(h.arr);
+    const near = h.air && a && h.f.lat != null && CC.distNm(h.f.lat, h.f.lon, a[0], a[1]) < 40;
+    if (near) R.landed.push({ cs, apt: h.arr, t: h.at, f: h.f });
+    else R.cnx.push({ cs, apt: h.arr, t: h.eta || h.at, at: now, code: "TO", f: h.f });
+  }
+  const keep = now - 6 * 3600e3;
+  R.landed = R.landed.filter((x) => x.t > keep);
+  R.cnx = R.cnx.filter((x) => x.at > keep);
 }
+
+/** Arrivals and departures for the FSM airport: [{cs, f, kind, t, eta, etd, active, ...}] */
+function fsmItems(apt) {
+  const F = S.fsm, now = Date.now();
+  const out = [];
+  const arrLL = aptLL(apt);
+  for (const f of R.flights) {
+    if (f.arrived) continue;
+    const isArr = CC.normApt(f.arr) === apt;
+    const isDep = !f.air && CC.normApt(f.dep) === apt;
+    if (!isArr && !isDep) continue;
+    const etd = f.air ? null : CC.departureTime(f, now, F.taxi);
+    const base = { cs: f.cs, f, active: f.air, etd, dep: f.dep, arr: f.arr, edct: edctFor(f.cs) };
+    if (isArr) {
+      const eta0 = R.etas.get(f.cs);
+      if (eta0) {
+        const eta = f.air ? eta0 : eta0 + (etd - CC.departureTime(f, now, TAXI_DEF));
+        const dep = aptLL(f.dep);
+        out.push({ ...base, kind: "arr", t: eta, eta, depCenter: artccOf(f.dep), depDistNm: dep && arrLL ? CC.distNm(dep[0], dep[1], arrLL[0], arrLL[1]) : null });
+      }
+    }
+    if (isDep && !isArr) out.push({ ...base, kind: "dep", t: etd, eta: R.etas.get(f.cs) || null, depCenter: artccOf(f.dep) });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+function fsmArrivals(apt) {
+  return fsmItems(apt).filter((x) => x.kind === "arr");
+}
+function fsmStatusOf(it, ctaBy) {
+  if (it.kind === "done") return "ARRIVED";
+  if (it.kind === "dep") return "DEPARTURE";
+  const r = ctaBy.get(it.cs);
+  if ((r && !r.exempt && r.delayMin > 0) || it.edct) return "CONTROLLED";
+  if (r && r.exempt) return "EXEMPT";
+  return it.active ? "ACTIVE" : "PROPOSED";
+}
+function fsmKeyOf(it, ctaBy) {
+  const f = it.f, mode = S.fsm.color;
+  if (mode === "center") return (it.kind === "dep" ? artccOf(f.arr) : artccOf(f.dep)) || "---";
+  if (mode === "carrier") return CC.carrierOf(f.cs);
+  if (mode === "type") return f.type || "----";
+  if (mode === "status") return fsmStatusOf(it, ctaBy);
+  return it.kind === "dep" ? CC.departureFixOf(f.route, CC.normApt(f.dep)) : CC.arrivalFixOf(f.route, CC.normApt(f.arr));
+}
+
+/* Small drop-down menus inside a window (File, Color, Graph, ...). */
+function winMenuHtml(win, defs) {
+  const open = R.wm && R.wm.win === win ? R.wm.i : -1;
+  return `<div class="wmenu wmb" data-win="${win}">${defs.map((m, i) => `<div class="mb${open === i ? " open" : ""}" data-m="${i}"><u>${m.label[0]}</u>${m.label.slice(1)}
+    <div class="menu">${m.items.map((it, j) => it.sep ? '<div class="msep"></div>' : it.hd ? `<div class="mhd">${esc(it.hd)}</div>`
+      : `<div class="mi${it.chk && it.chk() ? " chk" : ""}${it.off ? " off" : ""}" data-i="${j}">${esc(it.label)}</div>`).join("")}</div></div>`).join("")}</div>`;
+}
+function bindWinMenu(b, win, defs, rerender) {
+  const bar = b.querySelector(`.wmb[data-win="${win}"]`);
+  if (!bar) return;
+  bar.onclick = (e) => {
+    const top = e.target.closest(".mb");
+    const mi = e.target.closest(".mi");
+    if (mi && top) {
+      const it = defs[+top.dataset.m].items[+mi.dataset.i];
+      R.wm = null;
+      if (it.off) { rerender(); return; }
+      it.act && it.act();
+      rerender();
+      return;
+    }
+    if (top && !e.target.closest(".menu")) {
+      R.wm = R.wm && R.wm.win === win && R.wm.i === +top.dataset.m ? null : { win, i: +top.dataset.m };
+      rerender();
+    }
+  };
+  bar.onmouseover = (e) => {
+    const top = e.target.closest(".mb");
+    if (top && R.wm && R.wm.win === win && R.wm.i !== +top.dataset.m) { R.wm = { win, i: +top.dataset.m }; rerender(); }
+  };
+}
+
+function fsmMenus(apt) {
+  const F = S.fsm;
+  const tog = (k, after) => ({ chk: () => F[k], act: () => { F[k] = !F[k]; save(); after && after(); } });
+  const askTaxi = () => {
+    const v = prompt("Taxi time (minutes) added between gate departure and wheels-up for flights still on the ground:", F.taxi);
+    if (v != null && +v >= 0 && +v <= 90) { F.taxi = Math.round(+v); save(); }
+  };
+  return [
+    { label: "File", items: [
+      { label: "Open airport\u2026", act: () => { const v = prompt("Airport (e.g. LGA or KLGA):", apt.replace(/^K/, "")); if (v) setTimeout(() => openFsm(v), 0); } },
+      { label: "Refresh now", act: () => recompute() },
+      { sep: true },
+      { label: "VATSMART for this airport \u2197", act: () => window.open(`vatsmart.html?apt=${apt}`, "_blank") },
+      { label: "Close", act: () => setTimeout(() => closeWin("fsm"), 0) },
+    ] },
+    { label: "Color", items: [
+      { hd: "Color by" },
+      ...FSM_COLOR_MODES.map(([v, l]) => ({ label: l, chk: () => F.color === v, act: () => { F.color = v; F.hide = []; save(); } })),
+      { sep: true },
+      { label: "Open slots in carrier color", ...tog("openSlots") },
+      { label: "Show all keys", act: () => { F.hide = []; save(); } },
+    ] },
+    { label: "Graph", items: [
+      { label: "Arrivals", ...tog("arr") },
+      { label: "Departures", ...tog("dep") },
+      { label: "Stack departures on arrivals", ...tog("stackDep") },
+      { label: "Show CNX", ...tog("showCnx") },
+      { label: "Track time", ...tog("track") },
+      { label: "Show bar values", ...tog("values") },
+      { sep: true },
+      { label: "60-minute increments", chk: () => F.bin === 60, act: () => { F.bin = 60; save(); } },
+      { label: "15-minute increments", chk: () => F.bin === 15, act: () => { F.bin = 15; save(); } },
+      { sep: true },
+      { label: "Scale to demand", chk: () => F.scale === "fit", act: () => { F.scale = "fit"; save(); } },
+      { label: "Scale to AAR", chk: () => F.scale === "aar", act: () => { F.scale = "aar"; save(); } },
+    ] },
+    { label: "Reports", items: [
+      { label: "Flight List", act: () => openFsmReport("flights") },
+      { label: "Count by Color Key", act: () => openFsmReport("keys") },
+      { label: "Carrier Statistics", act: () => openFsmReport("carrier") },
+      { label: "Cancelled / Timed-out (CNX)", act: () => openFsmReport("cnx") },
+      { label: "GDP Delay Report", off: !R.fsmModel, act: () => openFsmReport("gdp") },
+    ] },
+    { label: "Util", items: [
+      { label: `Taxi time (${F.taxi} min)\u2026`, act: askTaxi },
+      { label: "Time line: back one hour", act: () => { F.track = false; F.off--; save(); } },
+      { label: "Time line: forward one hour", act: () => { F.track = false; F.off++; save(); } },
+      { label: "Time line: current time", act: () => { F.track = true; F.off = -1; save(); } },
+    ] },
+    { label: "**Alert**", items: [
+      { label: "Monitor/Alert for this airport", act: () => { if (R.loads.has("APT:" + apt)) setTimeout(() => openAlertGraph("APT:" + apt), 0); else toast(`${apt} is not monitored: set its AAR in the FSM to add it`); } },
+      { label: "Monitor/Alert list", act: () => setTimeout(() => openWin("alerts"), 0) },
+    ] },
+    { label: "To ETMS", items: [
+      { label: "Show arrivals on the TSD", act: () => setFilters([...S.filters, ...CC.parseFilterSpec("ARR " + apt.replace(/^K/, ""))]) },
+      { label: "Show departures on the TSD", act: () => setFilters([...S.filters, ...CC.parseFilterSpec("DEP " + apt.replace(/^K/, ""))]) },
+      { label: "Center the TSD on the airport", act: () => { const ll = aptLL(apt); if (ll) { pushView(); map.setView(ll, Math.max(map.getZoom(), 7)); } } },
+    ] },
+    { label: "Help", items: [{ label: "FSM help", act: () => openHelpFn() }] },
+  ];
+}
+
 function renderFsm() {
   const b = body("fsm");
+  const F = S.fsm;
   const apt = S.fsmApt;
   const now = Date.now();
-  const arrs = fsmArrivals(apt);
-  const counts = {};
-  arrs.forEach((a) => (counts[a.key] = (counts[a.key] || 0) + 1));
-  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-  const top = keys.slice(0, FIX_COLORS.length - 1);
-  const colorOf = (k) => (top.includes(k) ? FIX_COLORS[top.indexOf(k)] : FIX_COLORS[FIX_COLORS.length - 1]);
-  const aar = aarFor(apt);
-  const hour0 = Math.floor(now / 3600e3) * 3600e3;
+  const all = fsmItems(apt);
+  const arrs = all.filter((x) => x.kind === "arr");
   const model = R.fsmModel && R.fsmModel.apt === apt ? R.fsmModel : null;
   const ctaBy = new Map((model ? model.m.flights : []).map((r) => [r.cs, r]));
-  const timeOf = (a) => (ctaBy.get(a.cs)?.cta ?? a.eta);
+  const landed = R.landed.filter((x) => x.apt === apt).map((x) => ({ cs: x.cs, f: x.f, kind: "done", t: x.t, eta: x.t, active: true, dep: x.f.dep }));
+  const cnx = R.cnx.filter((x) => x.apt === apt).map((x) => ({ cs: x.cs, f: x.f, kind: "cnx", t: x.t, eta: x.t, code: x.code, dep: x.f.dep }));
+  // Colour keys over everything the window can show.
+  const pool = [...all, ...landed];
+  for (const it of [...pool, ...cnx]) it.key = fsmKeyOf(it.kind === "cnx" ? { ...it, kind: "arr" } : it, ctaBy);
+  const counts = {};
+  pool.filter((x) => (x.kind === "dep" ? F.dep : F.arr)).forEach((x) => (counts[x.key] = (counts[x.key] || 0) + 1));
+  const keys = Object.keys(counts).sort((a, c) => counts[c] - counts[a] || a.localeCompare(c));
+  const top = F.color === "status" ? keys : keys.slice(0, FIX_COLORS.length - 1);
+  const colorOf = (k) => (F.color === "status" ? FSM_STATUS_COLORS[k] || "#888" : top.includes(k) ? FIX_COLORS[top.indexOf(k)] : FIX_COLORS[FIX_COLORS.length - 1]);
+  const cnxBy = new Map(cnx.map((x) => [x.cs, x]));
+  const keyShown = (k) => !F.hide.includes(top.includes(k) ? k : "\u0000OTHER");
+  const shown = (x) => (x.kind === "dep" ? F.dep : F.arr) && keyShown(x.key);
+  const timeOf = (a) => (a.kind === "arr" ? ctaBy.get(a.cs)?.cta ?? a.t : a.t);
+  const aar = aarFor(apt);
+  const hour0 = Math.floor(now / 3600e3) * 3600e3;
+  if (F.track) F.off = -1;
+  const T0 = hour0 + F.off * 3600e3;
   const PX = 7;
-  // Time line (4 hour columns).
+  const vis = [...pool.filter(shown)];
+  // ----- Time line: 4 hour columns + CNX.
   const cols = [0, 1, 2, 3].map((h) => {
-    const t0 = hour0 + h * 3600e3;
-    const inCol = arrs.filter((a) => timeOf(a) >= t0 && timeOf(a) < t0 + 3600e3);
+    const t0 = T0 + h * 3600e3;
+    const inCol = vis.filter((a) => timeOf(a) >= t0 && timeOf(a) < t0 + 3600e3);
     const byMin = {};
+    const place = (m) => (byMin[m] = (byMin[m] || 0) + 1) - 1;
     const marks = inCol.map((a) => {
       const m = Math.floor((timeOf(a) - t0) / 60e3);
-      const k = (byMin[m] = (byMin[m] || 0) + 1) - 1;
+      const k = place(m);
       const r = ctaBy.get(a.cs);
-      const cls = r && !r.exempt && r.delayMin > 0 ? "ctl" : a.active ? "" : "prop";
-      return `<div class="fsmMark ${cls}${R.fsmSel === a.cs ? " sel" : ""}" data-cs="${esc(a.cs)}" title="${esc(a.cs)} ${esc(a.dep)} ${esc(a.key)} ETA ${zTime(a.eta)}${r && r.delayMin ? ` CTA ${zTime(r.cta)} +${r.delayMin}` : ""}" style="top:${m * PX + 1}px;left:${22 + (k % 6) * 11}px;background:${colorOf(a.key)}"></div>`;
+      const st = fsmStatusOf(a, ctaBy);
+      const cls = a.kind === "done" ? "done" : a.kind === "dep" ? "dep" : st === "CONTROLLED" ? "ctl" : a.active ? "" : "prop";
+      const tip = `${a.cs} ${a.f.type || ""} ${a.kind === "dep" ? `DEP to ${a.f.arr} ETD ${zTime(a.t)}` : `${a.dep} \u2192 ${apt} ${a.kind === "done" ? "ARRIVED " + zTime(a.t) : "ETA " + zTime(a.eta)}`} ${a.key}${r && r.delayMin ? ` CTA ${zTime(r.cta)} +${r.delayMin}` : ""}`;
+      return `<div class="fsmMark ${cls}${R.fsmSel === a.cs ? " sel" : ""}" data-cs="${esc(a.cs)}" title="${esc(tip)}" style="top:${m * PX + 1}px;left:${24 + (k % 6) * 11}px;--c:${colorOf(a.key)}"></div>`;
     });
+    if (model && F.openSlots && F.arr) {
+      // Slots left open by controlled flights that have since cancelled (timed out or diverted), in that flight's colour.
+      for (const r of model.m.flights) {
+        const gone = !r.exempt && cnxBy.get(r.cs);
+        if (!gone || r.cta < t0 || r.cta >= t0 + 3600e3) continue;
+        const m = Math.floor((r.cta - t0) / 60e3);
+        const k = place(m);
+        marks.push(`<div class="fsmMark slot" title="Open slot ${zTime(r.cta)} (was ${esc(r.cs)}, ${gone.code})" style="top:${m * PX + 1}px;left:${24 + (k % 6) * 11}px;--c:${colorOf(gone.key)}"></div>`);
+      }
+    }
+    if (now >= t0 && now < t0 + 3600e3) marks.push(`<div class="fsmNow" style="top:${((now - t0) / 60e3) * PX - 6}px" title="Current time ${CC.fmtZ(now)}">&#10148;</div>`);
     const ticks = Array.from({ length: 12 }, (_, i) => `<div class="fsmTick" style="top:${i * 5 * PX - 4}px">${String(i * 5).padStart(2, "0")} -</div>`).join("");
-    return { head: `${String(new Date(t0).getUTCDate()).padStart(2, "0")}/${CC.fmtZ(t0).slice(0, 4)}`, sub: `${inCol.length}/${aar || "--"}`, html: `<div class="fsmCol" style="height:${60 * PX + 4}px">${ticks}${marks.join("")}</div>` };
+    const nArr = inCol.filter((x) => x.kind !== "dep").length;
+    return {
+      head: `${String(new Date(t0).getUTCDate()).padStart(2, "0")}/${CC.fmtZ(t0).slice(0, 4)}`,
+      sub: `${nArr}/${aar || "--"}${F.dep ? ` <span title="departures">+${inCol.filter((x) => x.kind === "dep").length}d</span>` : ""}`,
+      over: aar && nArr > aar,
+      html: `<div class="fsmCol" style="height:${60 * PX + 4}px">${ticks}${marks.join("")}</div>`,
+    };
   });
-  // Demand graph: next 8 hours, hourly, stacked by arrival fix.
-  const bins = CC.demandBins(arrs.map((a) => ({ ...a, eta: timeOf(a) })), { start: hour0, binMin: 60, count: 8 });
-  const W = 470, H = 200, x0 = 28, y0 = 8, gw = W - x0 - 8, gh = H - y0 - 26;
-  const maxY = Math.max(10, aar + 4, ...bins.map((x) => x.total));
-  const yy = (v) => y0 + gh - (v / maxY) * gh;
-  const bw = gw / bins.length;
+  const cnxVis = cnx.filter((x) => keyShown(x.key));
+  const cnxCol = F.showCnx
+    ? `<div class="fsmCol fsmCnx" style="height:${60 * PX + 4}px">${cnxVis.slice(0, 40).map((x, i) => `<div class="fsmMark cnx${R.fsmSel === x.cs ? " sel" : ""}" data-cs="${esc(x.cs)}" title="${esc(`${x.cs} ${x.dep} \u2192 ${apt} ${x.code === "DV" ? "destination changed (DV)" : "left the network or prefile removed (TO)"} ETA was ${zTime(x.t)}`)}" style="top:${4 + i * 10}px;left:15px;--c:${colorOf(x.key)}"></div>`).join("")}</div>`
+    : `<div class="fsmCol fsmCnx" style="height:${60 * PX + 4}px"></div>`;
+  // ----- Demand graph.
+  const binMin = F.bin;
+  const gStart = F.track ? hour0 - (binMin === 60 ? 3600e3 : 0) : T0;
+  const nBins = binMin === 60 ? 10 : 16;
+  const binOf = (t) => Math.floor((t - gStart) / (binMin * 60e3));
+  const bins = Array.from({ length: nBins }, (_, i) => ({ t: gStart + i * binMin * 60e3, arr: {}, dep: {}, na: 0, nd: 0, cnx: 0 }));
+  for (const x of vis) {
+    const i = binOf(timeOf(x));
+    if (i < 0 || i >= nBins) continue;
+    const side = x.kind === "dep" ? "dep" : "arr";
+    bins[i][side][x.key] = (bins[i][side][x.key] || 0) + 1;
+    bins[i][side === "dep" ? "nd" : "na"]++;
+  }
+  if (F.showCnx) for (const x of cnxVis) { const i = binOf(x.t); if (i >= 0 && i < nBins) bins[i].cnx++; }
+  const rate = aar ? (aar * binMin) / 60 : 0;
+  const stack = F.stackDep || !F.arr;
+  const peak = Math.max(...bins.map((bn) => (stack ? bn.na + bn.nd : Math.max(bn.na, bn.nd)) + bn.cnx), 1);
+  const maxY = F.scale === "aar" ? Math.max(10, Math.ceil((rate + 4) / 5) * 5, peak) : Math.max(5, Math.ceil((peak * 1.25) / 5) * 5);
+  const W = 470, H = 222, x0 = 30, y0 = 10, gw = W - x0 - 30, gh = H - y0 - 46;
+  const yy = (v) => y0 + gh - (Math.min(v, maxY) / maxY) * gh;
+  const bw = gw / nBins;
   let svg = `<svg width="${W}" height="${H}" style="background:#fff;display:block">`;
-  const stepY = maxY > 60 ? 20 : maxY > 30 ? 10 : 5;
-  for (let v = 0; v <= maxY; v += stepY) svg += `<line x1="${x0}" x2="${x0 + gw}" y1="${yy(v)}" y2="${yy(v)}" stroke="#ddd"/><text x="${x0 - 3}" y="${yy(v) + 3}" font-size="9" text-anchor="end">${v}</text>`;
-  bins.forEach((bn, i) => {
-    let acc = 0;
-    const x = x0 + i * bw + 4;
+  svg += `<rect x="${x0}" y="${y0}" width="${gw}" height="${gh}" fill="#d8d8d8"/>`;
+  const stepY = maxY > 100 ? 25 : maxY > 50 ? 10 : maxY > 20 ? 5 : maxY > 10 ? 2 : 1;
+  for (let v = 0; v <= maxY; v += stepY) svg += `<line x1="${x0}" x2="${x0 + gw}" y1="${yy(v)}" y2="${yy(v)}" stroke="#bbb"/><text x="${x0 - 3}" y="${yy(v) + 3}" font-size="9" text-anchor="end">${v}</text><text x="${x0 + gw + 3}" y="${yy(v) + 3}" font-size="9">${v}</text>`;
+  const stackRects = (x, w, parts, acc0, dim) => {
+    let acc = acc0;
     for (const k of keys) {
-      const n = bn.byKey[k];
+      const n = parts[k];
       if (!n) continue;
-      svg += `<rect x="${x}" y="${yy(acc + n)}" width="${bw - 8}" height="${yy(acc) - yy(acc + n)}" fill="${colorOf(k)}" stroke="#000" stroke-width=".4"><title>${esc(k)}: ${n}</title></rect>`;
+      svg += `<rect x="${x}" y="${yy(acc + n)}" width="${w}" height="${Math.max(0, yy(acc) - yy(acc + n))}" fill="${colorOf(k)}" stroke="#000" stroke-width=".5"${dim ? ' fill-opacity=".55"' : ""}><title>${esc(k)}: ${n}</title></rect>`;
       acc += n;
     }
-    svg += `<text x="${x + (bw - 8) / 2}" y="${H - 12}" font-size="9" text-anchor="middle">${CC.fmtZ(bn.t).slice(0, 4)}</text><text x="${x + (bw - 8) / 2}" y="${yy(acc) - 2}" font-size="9" text-anchor="middle">${acc || ""}</text>`;
+    return acc;
+  };
+  bins.forEach((bn, i) => {
+    const x = x0 + i * bw + 3, w = bw - 6;
+    let topV;
+    if (stack) {
+      const a = stackRects(x, w, bn.arr, 0, false);
+      if (F.dep && bn.nd) svg += `<rect x="${x}" y="${yy(a + bn.nd)}" width="${w}" height="${yy(a) - yy(a + bn.nd)}" fill="url(#fsm-dep)" stroke="#000" stroke-width=".5"><title>Departures: ${bn.nd}</title></rect>`;
+      topV = a + (F.dep ? bn.nd : 0);
+    } else {
+      const a = stackRects(x, w / 2, bn.arr, 0, false);
+      const d = stackRects(x + w / 2, w / 2, bn.dep, 0, true);
+      topV = Math.max(a, d);
+    }
+    if (bn.cnx) { svg += `<rect x="${x}" y="${yy(topV + bn.cnx)}" width="${w}" height="${yy(topV) - yy(topV + bn.cnx)}" fill="#fff" stroke="#000" stroke-dasharray="2 2"><title>CNX: ${bn.cnx}</title></rect>`; topV += bn.cnx; }
+    if (F.values && topV) svg += `<text x="${x + w / 2}" y="${yy(topV) - 2}" font-size="9" text-anchor="middle">${stack ? bn.na + bn.nd : `${bn.na}/${bn.nd}`}</text>`;
+    const lbl = CC.fmtZ(bn.t).slice(0, 4);
+    if (binMin === 60 || i % 2 === 0) svg += `<text transform="translate(${x + w / 2 + 3},${y0 + gh + 26}) rotate(-90)" font-size="9" font-weight="bold">${lbl}</text>`;
   });
-  const nowX = x0 + ((now - hour0) / 3600e3) * bw;
-  svg += `<line x1="${nowX}" x2="${nowX}" y1="${y0}" y2="${y0 + gh}" stroke="#e07000" stroke-width="2"/>`;
-  if (aar) svg += `<line x1="${x0}" x2="${x0 + gw}" y1="${yy(aar)}" y2="${yy(aar)}" stroke="#000" stroke-width="2"/><text x="${x0 + gw - 2}" y="${yy(aar) - 3}" font-size="9" text-anchor="end">AAR ${aar}</text>`;
+  svg += `<defs><pattern id="fsm-dep" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#9a9a9a"/><line x1="0" y1="0" x2="0" y2="5" stroke="#555" stroke-width="1.5"/></pattern></defs>`;
+  if (F.track) {
+    const nowX = x0 + ((now - gStart) / (binMin * 60e3)) * bw;
+    if (nowX >= x0 && nowX <= x0 + gw) svg += `<line x1="${nowX}" x2="${nowX}" y1="${y0}" y2="${y0 + gh}" stroke="#e07000" stroke-width="2.5"><title>Current time ${CC.fmtZ(now)}</title></line>`;
+  }
+  if (rate) {
+    if (rate <= maxY) svg += `<line x1="${x0}" x2="${x0 + gw}" y1="${yy(rate)}" y2="${yy(rate)}" stroke="#fff" stroke-width="2.5"/><line x1="${x0}" x2="${x0 + gw}" y1="${yy(rate)}" y2="${yy(rate)}" stroke="#000" stroke-width=".6"/>`;
+    svg += `<text x="${x0 + gw - 2}" y="${rate <= maxY ? yy(rate) - 3 : y0 + 10}" font-size="9" text-anchor="end" font-weight="bold">${rate <= maxY ? "" : "\u2191 "}AAR ${aar}${binMin === 15 ? ` (${Math.round(rate * 10) / 10}/15 min)` : ""}</text>`;
+  }
+  svg += `<text x="${x0 + gw / 2}" y="${H - 1}" font-size="10" text-anchor="middle" font-weight="bold">Time in ${binMin}-Minute Increments</text>`;
+  svg += `<text transform="translate(10,${y0 + gh / 2}) rotate(-90)" font-size="10" text-anchor="middle" font-weight="bold">Demand</text>`;
   svg += `</svg>`;
-  const sel = R.fsmSel && arrs.find((a) => a.cs === R.fsmSel);
+  // ----- Flight information.
+  const sel = R.fsmSel && ([...all, ...landed, ...cnx].find((a) => a.cs === R.fsmSel));
   const selR = sel && ctaBy.get(sel.cs);
-  const info = sel
-    ? `Flight Id: <b>${esc(sel.cs)}</b> &nbsp; ${esc(sel.f.type)}<br>Status: ${sel.active ? "Active" : "Proposed"}${sel.edct ? " (EDCT)" : ""}<br>Orig: ${esc(sel.dep)} (${esc(sel.depCenter || "---")}) &nbsp; Dest: ${esc(apt)}<br>ETD: ${zTime(sel.etd)} &nbsp; ETA: ${zTime(sel.eta)} &nbsp; Fix: ${esc(sel.key)}<br>CTD: ${zTime(selR?.edct || sel.edct)} &nbsp; CTA: ${zTime(selR && !selR.exempt ? selR.cta : null)}<br>Delay: ${selR ? selR.delayMin + " min" + (selR.exempt ? " (exempt)" : "") : "--"}`
-    : `Flight Id: NONE<br>Status: --<br>Orig: ---- &nbsp; Dest: ${esc(apt)}<br>ETD: -- &nbsp; ETA: --<br>CTD: -- &nbsp; CTA: --<br>Delay: --`;
+  const gsSet = new Set(groundStops().map((g) => g.airport));
+  localActive("gs").forEach((a) => gsSet.add(a.apt));
+  const code = (c, on, tip) => `<span class="fcode${on ? " on" : ""}" title="${esc(tip)}">${c}</span>`;
+  let info;
+  if (sel) {
+    const f = sel.f;
+    const status = sel.kind === "done" ? "Arrived" : sel.kind === "cnx" ? (sel.code === "DV" ? "Diverted / amended" : "Timed out") : sel.kind === "dep" ? (sel.edct ? "Controlled" : "Scheduled departure") : fsmStatusOf(sel, ctaBy) === "CONTROLLED" ? "Controlled" : selR?.exempt ? "Exempt" : sel.active ? "Active" : "Proposed";
+    const ete = sel.eta && (sel.etd || sel.active) ? Math.round((sel.eta - (sel.etd || now)) / 60e3) : null;
+    const isGdp = !!(selR && !selR.exempt && selR.delayMin > 0) || !!sel.edct;
+    info = `<div class="fiRow"><b>Flight Id: ${esc(sel.cs)}</b><span>${esc(f.type || "")}</span><button class="btn" id="fsmDet">Flt Details</button></div>
+      <div>Status: <b>${status}</b></div>
+      <div class="fiGrid"><span>Orig: ${esc(f.dep || "----")}(${esc(artccOf(f.dep) || "---")})</span><span>Dest: ${esc(f.arr || "----")}(${esc(artccOf(f.arr) || "---")})</span>
+      <span>ETD: ${zTime(sel.etd)}</span><span>ETA: ${zTime(sel.eta)}</span>
+      <span>ETE: ${ete != null ? `${Math.floor(ete / 60)}:${String(ete % 60).padStart(2, "0")}` : "---"}</span><span>Fix: ${esc(sel.kind === "dep" ? CC.departureFixOf(f.route, CC.normApt(f.dep)) : CC.arrivalFixOf(f.route, CC.normApt(f.arr)))}</span>
+      <span>CTD: ${zTime(selR && !selR.exempt ? selR.edct : sel.edct)}</span><span>CTA: ${zTime(selR && !selR.exempt ? selR.cta : null)}</span></div>
+      <div>Delay: ${selR ? `<b>${selR.delayMin}</b> min ` : ""}${code("AL", false, "Airline delay (not available on VATSIM)")}${code("GDP", isGdp, "Ground delay program (modelled here) or EDCT from an FCA")}${code("FA", false, "Flow action (not used)")}${code("GS", gsSet.has(apt), "Ground stop at this airport")}${code("TO", false, "Timed out")}</div>
+      <div>Cancel: ${code("SI", false, "Substitution (not used)")}${code("FX", false, "Cancelled by the operator (not available)")}${code("RZ", false, "Flight plan removed (not available)")}${code("RS", false, "Rescheduled (not used)")}${code("TO", sel.code === "TO", "Timed out: left the network or prefile removed")}${code("DV", sel.code === "DV", "Diverted: destination changed")}${code("ID", false, "Callsign changed (not detectable)")}</div>`;
+  } else {
+    info = `<div class="fiRow"><b>Flight Id: NONE</b><span>--/--/--</span><span>--:--Z</span><button class="btn" disabled>Flt Details</button></div>
+      <div>Status: Normal</div>
+      <div class="fiGrid"><span>Orig: ---(---)/-----</span><span>Dest: ${esc(apt.replace(/^K/, ""))}(${esc(artccOf(apt) || "---")})</span><span>ETD: ---/----</span><span>ETA: ---/----</span><span>CTD: --/----</span><span>CTA: --/----</span></div>
+      <div>Delay: ${["AL", "GDP", "FA", "GS", "TO"].map((c) => code(c, c === "GS" && gsSet.has(apt), "")).join("")}</div>
+      <div>Cancel: ${["SI", "FX", "RZ", "RS", "TO", "DV", "ID"].map((c) => code(c, false, "")).join("")}</div>`;
+  }
   const defStart = model ? model.o.start : hour0 + 3600e3;
   const defEnd = model ? model.o.end : hour0 + 4 * 3600e3;
-  b.innerHTML = `<div class="wmenu"><span id="fsmGo">Airport</span><span id="fsmRefresh">Refresh</span><span id="fsmVs">VATSMART \u2197</span></div>
-    <div class="row" style="justify-content:space-between;font:bold 14px var(--mono);padding:2px 4px">
-      <span><input class="f y" id="fsmApt" value="${esc(apt.replace(/^K/, ""))}" style="width:60px;font-weight:bold"> ${CC.mmddyyyy(now)}</span>
-      <span>${arrs.length} arrivals &middot; AAR <input class="f" id="fsmAar" value="${aar || ""}" style="width:42px" title="Arrival rate used by FSM, Monitor/Alert and Airport Status (blank: program or default)"></span>
-      <span>${CC.fmtZ(now)}</span></div>
-    <div class="legend" style="padding:2px 4px">Color by Arrival Fix: ${top.map((k) => `<label><span class="sw" style="background:${colorOf(k)}"></span>${esc(k)} (${counts[k]})</label>`).join("")}${keys.length > top.length ? `<label><span class="sw" style="background:${FIX_COLORS[FIX_COLORS.length - 1]}"></span>Other</label>` : ""}
-      <span class="muted" style="font-weight:normal">&#9670; active &#9632; proposed &#9679; controlled (model)</span></div>
+  const otherShown = !F.hide.includes("\u0000OTHER");
+  const menus = fsmMenus(apt);
+  const keyBoxes = top.map((k) => `<label style="color:${colorOf(k)}" title="${counts[k]} flights"><input type="checkbox" data-k="${esc(k)}"${keyShown(k) ? " checked" : ""}><span class="sw" style="background:${colorOf(k)}"></span>${esc(k)}</label>`).join("")
+    + (keys.length > top.length ? `<label><input type="checkbox" data-k="\u0000OTHER"${otherShown ? " checked" : ""}><span class="sw" style="background:${FIX_COLORS[FIX_COLORS.length - 1]}"></span>Other (${keys.length - top.length})</label>` : "");
+  const modeLabel = FSM_COLOR_MODES.find(([v]) => v === F.color)?.[1] || "";
+  b.innerHTML = `${winMenuHtml("fsm", menus)}
+    <div class="fsmTop">
+      <div class="fsmApt"><input class="f y" id="fsmApt" value="${esc(apt.replace(/^K/, ""))}"><span>${CC.mmddyyyy(now)}</span><span class="fsmClock">${CC.fmtZ(now)}</span></div>
+      <div class="fsmOpts">
+        <label><input type="checkbox" id="fsmArr"${F.arr ? " checked" : ""}> Arrivals</label>
+        <label><input type="checkbox" id="fsmSlots"${F.openSlots ? " checked" : ""}> Open Slots In Carrier Color</label>
+        <label><input type="checkbox" id="fsmDep"${F.dep ? " checked" : ""}> Departures</label>
+        <span title="Slot substitution between flights of the same carrier is not modelled">Subs: <b>OFF</b></span>
+        <span>Taxi (min): <input class="f" id="fsmTaxi" value="${F.taxi}" style="width:32px"></span>
+        <span>AAR: <input class="f" id="fsmAar" value="${aar || ""}" style="width:40px" title="Arrival rate used by FSM, Monitor/Alert and Airport Status (blank: program or default)"></span>
+        <span>GMT Time: <b>${CC.mmddyyyy(now)} ${CC.fmtZ(now).slice(0, 2)}:${CC.fmtZ(now).slice(2, 4)}Z</b></span>
+      </div>
+    </div>
+    <div class="fsmKeys"><b>Color by ${esc(modeLabel)}</b> <label><input type="checkbox" id="fsmAll"${!F.hide.length ? " checked" : ""}> All</label> ${keyBoxes || '<span class="muted">no flights</span>'}
+      <span class="muted fsmSym">&#9670; active &#9632; proposed &#9679; controlled &#9650; departure &#9671; arrived &#9633; open slot (cancelled)</span></div>
     <div class="fsm">
-      <div class="fsmTL"><div class="fsmHead" style="grid-template-columns:repeat(4,1fr)">${cols.map((c) => `<div>${c.head}<br><span style="font-weight:normal">${c.sub}</span></div>`).join("")}</div>
-        <div class="fsmCols" style="grid-template-columns:repeat(4,1fr)">${cols.map((c) => c.html).join("")}</div></div>
+      <div class="fsmTL">
+        <div class="fsmTLbar"><label><input type="checkbox" id="fsmTrack"${F.track ? " checked" : ""}> Track Time</label><span><button class="wbtn" id="fsmPrev" title="Back one hour">&#9664;</button><button class="wbtn" id="fsmNext" title="Forward one hour">&#9654;</button></span><label>CNX <input type="checkbox" id="fsmCnx"${F.showCnx ? " checked" : ""}> Show</label></div>
+        <div class="fsmHead">${cols.map((c) => `<div>${c.head}<br><span class="${c.over ? "over" : ""}" style="font-weight:normal">${c.sub}</span></div>`).join("")}<div>CNX<br><span style="font-weight:normal">${cnxVis.length}</span></div></div>
+        <div class="fsmCols">${cols.map((c) => c.html).join("")}${cnxCol}</div></div>
       <div>
-        <div class="sunk" style="padding:2px"><div class="small" style="padding:2px"><b>${esc(apt.replace(/^K/, ""))} ${CC.fmtZ(now)}</b> &middot; Current demand (stacked by arrival fix), 60-minute increments${model ? " &middot; <b>with modelled GDP</b>" : ""}</div>${svg}</div>
-        <div class="sunk" style="padding:4px;margin-top:4px;font:11px/1.4 var(--mono)">${info}</div>
+        <div class="sunk" style="padding:2px"><div class="small fsmGh"><b>${esc(apt.replace(/^K/, ""))} ${CC.mmddyyyy(now)} ${CC.fmtZ(now)}</b> &middot; Current demand (${stack ? "stacked" : "side by side"} by ${esc(modeLabel.toLowerCase())}${F.dep ? (stack ? ", departures hatched on top" : ", departures right") : ""})${model ? " &middot; <b>with modelled GDP</b>" : ""}</div>${svg}</div>
+        <div class="sunk fsmInfo">${info}</div>
         <div style="margin-top:4px;border:1px solid #888;padding:4px">
           <b>GDP modelling (ration by schedule)</b>
           <div class="row small">Rate <input class="f" id="gRate" value="${model ? model.o.aar : Math.max(1, Math.round((aar || 30) * 0.75))}" style="width:40px">
@@ -1450,19 +1787,33 @@ function renderFsm() {
             <input class="f" id="gDist" value="${model?.o.dist || 1000}" style="width:46px" title="Distance (nm) for a distance scope">nm</div>
           <div class="row small">Reason <select class="f" id="gReason">${REASONS.map((r) => `<option${model?.o.reason === r ? " selected" : ""}>${r}</option>`).join("")}</select>
             <button class="btn" id="gRun">Model</button>${model ? '<button class="btn" id="gClear">Clear</button>' : ""}</div>
-          ${model ? `<div class="small" style="margin:3px 0"><b>Controlled ${model.m.controlled}</b> &middot; Exempt ${model.m.exempt} &middot; <b>Max ${model.m.maxDelayMin}</b> &middot; Avg ${model.m.avgDelayMin} &middot; Total ${model.m.totalDelayMin} min &middot; Scope: ${esc(model.o.scopeText)}</div>
+          ${model ? `<div class="small" style="margin:3px 0"><b>Controlled ${model.m.controlled}</b> &middot; Exempt ${model.m.exempt} &middot; <b>Max ${model.m.maxDelayMin}</b> &middot; Avg ${model.m.avgDelayMin} &middot; Total ${model.m.totalDelayMin} min &middot; Unused slots ${model.m.openSlots.length} &middot; Scope: ${esc(model.o.scopeText)}</div>
             <div style="max-height:150px;overflow:auto"><table class="grid"><thead><tr><th>ACID</th><th>ORIG</th><th>ETD</th><th>EDCT</th><th>ETA</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
             ${model.m.flights.map((r) => `<tr data-cs="${esc(r.cs)}"><td>${esc(r.cs)}</td><td>${esc(r.dep)}</td><td>${zTime(r.etd)}</td><td>${r.exempt ? (r.active ? "AIR" : "EXEMPT") : zTime(r.edct)}</td><td>${zTime(r.eta)}</td><td>${zTime(r.cta)}</td><td class="num">${r.delayMin}</td></tr>`).join("")}</tbody></table></div>
             <div class="row"><button class="btn" id="gProp">Proposed GDP advisory</button><button class="btn" id="gAct">Actual GDP advisory</button><a href="FCA-builderv02.html" target="_blank" class="small">Issue EDCTs from an FCA \u2197</a></div>` : `<div class="hint">Model a program rate over a window: proposed flights get the first free arrival slot at or after their ETA, and their departure moves by the same delay. Airborne flights and flights outside the scope are exempt. Nothing is sent: EDCTs are issued from an FCA.</div>`}
         </div>
       </div>
     </div>`;
-  setTitle("fsm", `Flight Schedule Monitor \u2014 ${apt}`);
+  setTitle("fsm", `${CC.fmtZ(now).slice(0, 2)}:${CC.fmtZ(now).slice(2, 4)} ${apt.replace(/^K/, "")} (Live Monitor Mode) \u2014 Flight Schedule Monitor`);
+  bindWinMenu(b, "fsm", menus, renderFsm);
+  const rer = () => { save(); renderFsm(); if (isOpen("fsmRpt")) renderFsmReport(); };
   const go = () => openFsm($("#fsmApt", b).value);
   $("#fsmApt", b).onkeydown = (e) => { if (e.key === "Enter") go(); };
-  $("#fsmGo", b).onclick = go;
-  $("#fsmRefresh", b).onclick = () => recompute();
-  $("#fsmVs", b).onclick = () => window.open(`vatsmart.html?apt=${apt}`, "_blank");
+  $("#fsmApt", b).onchange = go;
+  $("#fsmArr", b).onchange = (e) => { F.arr = e.target.checked; rer(); };
+  $("#fsmDep", b).onchange = (e) => { F.dep = e.target.checked; rer(); };
+  $("#fsmSlots", b).onchange = (e) => { F.openSlots = e.target.checked; rer(); };
+  $("#fsmCnx", b).onchange = (e) => { F.showCnx = e.target.checked; rer(); };
+  $("#fsmTrack", b).onchange = (e) => { F.track = e.target.checked; F.off = -1; rer(); };
+  $("#fsmPrev", b).onclick = () => { F.track = false; F.off--; rer(); };
+  $("#fsmNext", b).onclick = () => { F.track = false; F.off++; rer(); };
+  $("#fsmTaxi", b).onchange = (e) => { const v = +e.target.value; if (v >= 0 && v <= 90) F.taxi = Math.round(v); rer(); };
+  $("#fsmAll", b).onchange = (e) => { F.hide = e.target.checked ? [] : [...top, ...(keys.length > top.length ? ["\u0000OTHER"] : [])]; rer(); };
+  b.querySelectorAll(".fsmKeys input[data-k]").forEach((cb) => (cb.onchange = () => {
+    const k = cb.dataset.k;
+    F.hide = cb.checked ? F.hide.filter((x) => x !== k) : [...F.hide, k];
+    rer();
+  }));
   $("#fsmAar", b).onchange = (e) => {
     const v = +e.target.value;
     if (v > 0) S.aars[apt] = Math.round(v); else delete S.aars[apt];
@@ -1471,11 +1822,69 @@ function renderFsm() {
     renderOpenWins();
     drawStatusDots();
   };
-  b.querySelectorAll(".fsmMark, tr[data-cs]").forEach((m) => (m.onclick = () => { R.fsmSel = m.dataset.cs; renderFsm(); const f = R.byCs.get(m.dataset.cs); if (f && f.lat != null) selectFlight(f.cs); }));
+  if ($("#fsmDet", b)) $("#fsmDet", b).onclick = () => { const f = R.byCs.get(R.fsmSel); if (f) selectFlight(f.cs, f.lat != null); else toast("That flight is no longer in the feed"); };
+  b.querySelectorAll(".fsmMark[data-cs], tr[data-cs]").forEach((m) => (m.onclick = () => {
+    R.fsmSel = m.dataset.cs;
+    renderFsm();
+    const f = R.byCs.get(m.dataset.cs);
+    if (f && f.lat != null) { R.sel = f.cs; drawSelRoute(); drawAircraft(); }
+  }));
   $("#gRun", b).onclick = () => runGdpModel(apt, arrs);
   if ($("#gClear", b)) $("#gClear", b).onclick = () => { R.fsmModel = null; renderFsm(); };
   if ($("#gProp", b)) $("#gProp", b).onclick = () => issueGdpAdvisory(true);
   if ($("#gAct", b)) $("#gAct", b).onclick = () => issueGdpAdvisory(false);
+}
+
+/* FSM reports */
+function openFsmReport(kind) {
+  R.fsmRpt = kind;
+  setTimeout(() => openWin("fsmRpt"), 0);
+}
+function renderFsmReport() {
+  const b = body("fsmRpt");
+  const apt = S.fsmApt;
+  const kind = R.fsmRpt || "flights";
+  const model = R.fsmModel && R.fsmModel.apt === apt ? R.fsmModel : null;
+  const ctaBy = new Map((model ? model.m.flights : []).map((r) => [r.cs, r]));
+  const items = fsmItems(apt).filter((x) => (x.kind === "dep" ? S.fsm.dep : S.fsm.arr));
+  items.forEach((x) => (x.key = fsmKeyOf(x, ctaBy)));
+  const tabs = [["flights", "Flight List"], ["keys", "Count by Key"], ["carrier", "Carriers"], ["cnx", "CNX"], ["gdp", "GDP Delays"]];
+  let html;
+  if (kind === "flights") {
+    html = `<table class="grid"><thead><tr><th>ACID</th><th>TYPE</th><th>A/D</th><th>ORIG</th><th>DEST</th><th>ETD</th><th>ETA</th><th>KEY</th><th>STATUS</th><th>CTD</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
+      ${items.map((x) => { const r = ctaBy.get(x.cs); const ctl = r && !r.exempt; return `<tr data-cs="${esc(x.cs)}"><td><b>${esc(x.cs)}</b></td><td>${esc(x.f.type)}</td><td>${x.kind === "dep" ? "D" : "A"}</td><td>${esc(x.f.dep)}</td><td>${esc(x.f.arr)}</td><td>${zTime(x.etd)}</td><td>${zTime(x.eta)}</td><td>${esc(x.key)}</td><td>${fsmStatusOf(x, ctaBy)}</td><td>${zTime(ctl ? r.edct : x.edct)}</td><td>${zTime(ctl ? r.cta : null)}</td><td class="num">${ctl ? r.delayMin : ""}</td></tr>`; }).join("") || '<tr><td colspan="12" class="muted">No flights</td></tr>'}</tbody></table>`;
+  } else if (kind === "keys" || kind === "carrier") {
+    const keyOf = kind === "carrier" ? (x) => CC.carrierOf(x.cs) : (x) => x.key;
+    const hour0 = Math.floor(Date.now() / 3600e3) * 3600e3;
+    const hrs = [0, 1, 2, 3, 4, 5].map((h) => hour0 + h * 3600e3);
+    const tab = {};
+    for (const x of items) {
+      const k = keyOf(x);
+      const i = Math.floor((x.t - hour0) / 3600e3);
+      const row = (tab[k] ||= { n: 0, h: new Array(6).fill(0), air: 0 });
+      row.n++;
+      if (x.active) row.air++;
+      if (i >= 0 && i < 6) row.h[i]++;
+    }
+    const rows = Object.entries(tab).sort((a, c) => c[1].n - a[1].n);
+    html = `<table class="grid"><thead><tr><th>${kind === "carrier" ? "CARRIER" : "KEY"}</th><th>TOTAL</th><th>ACTIVE</th>${hrs.map((t) => `<th>${CC.fmtZ(t).slice(0, 4)}</th>`).join("")}</tr></thead><tbody>
+      ${rows.map(([k, r]) => `<tr><td><b>${esc(k)}</b></td><td class="num">${r.n}</td><td class="num">${r.air}</td>${r.h.map((n) => `<td class="num">${n || ""}</td>`).join("")}</tr>`).join("") || '<tr><td colspan="9" class="muted">No flights</td></tr>'}</tbody></table>`;
+  } else if (kind === "cnx") {
+    const list = R.cnx.filter((x) => x.apt === apt);
+    html = `<table class="grid"><thead><tr><th>ACID</th><th>ORIG</th><th>CODE</th><th>ETA WAS</th><th>NOTED</th></tr></thead><tbody>
+      ${list.map((x) => `<tr><td><b>${esc(x.cs)}</b></td><td>${esc(x.f.dep)}</td><td>${x.code}</td><td>${zTime(x.t)}</td><td>${zTime(x.at)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">None since this page was opened</td></tr>'}</tbody></table>
+      <div class="hint">TO: the flight left the network or its prefile was removed before it landed. DV: its destination changed away from ${esc(apt)}. Kept for 6 hours while this page stays open.</div>`;
+  } else {
+    html = model
+      ? `<div class="small"><b>${esc(apt)}</b> rate ${model.o.aar} ${zTime(model.o.start)}\u2013${zTime(model.o.end)} &middot; scope ${esc(model.o.scopeText)}</div>
+        <table class="grid"><thead><tr><th>ACID</th><th>ORIG</th><th>CENTER</th><th>ETD</th><th>EDCT</th><th>ETA</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
+        ${model.m.flights.filter((r) => !r.exempt).map((r) => `<tr data-cs="${esc(r.cs)}"><td><b>${esc(r.cs)}</b></td><td>${esc(r.dep)}</td><td>${esc(r.depCenter || "")}</td><td>${zTime(r.etd)}</td><td>${zTime(r.edct)}</td><td>${zTime(r.eta)}</td><td>${zTime(r.cta)}</td><td class="num">${r.delayMin}</td></tr>`).join("") || '<tr><td colspan="8" class="muted">No controlled flights</td></tr>'}</tbody></table>`
+      : `<div class="hint">Run a GDP model in the FSM first.</div>`;
+  }
+  b.innerHTML = `<div class="row">${tabs.map(([k, l]) => `<button class="btn${k === kind ? " on" : ""}" data-t="${k}">${l}</button>`).join("")}</div>${html}`;
+  setTitle("fsmRpt", `FSM Reports \u2014 ${apt.replace(/^K/, "")} \u2014 ${tabs.find(([k]) => k === kind)[1]}`);
+  b.querySelectorAll("button[data-t]").forEach((x) => (x.onclick = () => { R.fsmRpt = x.dataset.t; renderFsmReport(); }));
+  b.querySelectorAll("tr[data-cs]").forEach((tr) => (tr.onclick = () => { R.fsmSel = tr.dataset.cs; if (isOpen("fsm")) renderFsm(); }));
 }
 function parseHhmmField(v, now, after) {
   let t = CC.hhmmToMs(v, now);
@@ -1909,6 +2318,7 @@ export function startCommandCenter({ openHelp } = {}) {
     if (e.key === "Enter" && drawing) finishDraw();
   });
   document.addEventListener("mousedown", (e) => { if (!e.target.closest("#menubar")) closeMenus(); });
+  document.addEventListener("mousedown", (e) => { if (R.wm && !e.target.closest(".wmb")) { const w = R.wm.win; R.wm = null; if (isOpen(w)) WIN[w].render(); } });
   loadLand();
   loadAirspace();
   if (S.layers.tracon) drawTracon();

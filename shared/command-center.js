@@ -479,6 +479,42 @@ export function arrivalFixOf(route, arr = "") {
 }
 
 /**
+ * Departure fix for FSM colouring: the SID name without its number, else the
+ * first fix of the route, else "OTHER".
+ */
+export function departureFixOf(route, dep = "") {
+  const toks = String(route || "")
+    .toUpperCase()
+    .split(/\s+/)
+    .flatMap((t) => t.split("."))
+    .map((t) => t.replace(/\/.*$/, ""))
+    .filter((t) => t && t !== "DCT" && t !== dep && t !== dep.slice(1));
+  for (const t of toks) {
+    if (AIRWAY_RE.test(t)) continue;
+    if (STAR_RE.test(t)) return t.replace(/\d[A-Z]?$/, "");
+    if (/^[A-Z]{2,5}$/.test(t)) return t;
+    break;
+  }
+  return "OTHER";
+}
+
+/** Carrier for FSM colouring: the 3-letter ICAO prefix of an airline callsign, else "GA". */
+export function carrierOf(cs) {
+  const m = /^([A-Z]{3})\d/.exec(String(cs || "").toUpperCase());
+  return m ? m[1] : "GA";
+}
+
+/**
+ * A flight on the ground near its destination and not at its departure
+ * field has arrived (it must not count as a proposed departure again).
+ */
+export function hasArrived(f, depLL, arrLL, radiusNm = 8) {
+  if (f.air || f.lat == null || !arrLL) return false;
+  if (distNm(f.lat, f.lon, arrLL[0], arrLL[1]) > radiusNm) return false;
+  return !depLL || distNm(f.lat, f.lon, depLL[0], depLL[1]) > radiusNm;
+}
+
+/**
  * Count arrivals into bins: [{t, total, byKey:{key: n}, flights:[...]}].
  * `arrivals`: [{eta, key, ...}].
  */
@@ -568,8 +604,12 @@ export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all"
   rows.sort((a, b) => a.cta - b.cta);
   const ctl = rows.filter((r) => !r.exempt);
   const total = ctl.reduce((s, r) => s + r.delayMin, 0);
+  const nSlots = Math.ceil((end - start) / gap - 1e-9);
+  const openSlots = [];
+  for (let k = 0; k < nSlots; k++) if (!used.has(k)) openSlots.push(start + k * gap);
   return {
     flights: rows,
+    openSlots,
     controlled: ctl.length,
     exempt: rows.length - ctl.length,
     totalDelayMin: total,

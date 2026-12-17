@@ -288,14 +288,17 @@ export const COMMAND_CENTER_HELP = {
       title: "Monitor/Alert",
       items: [
         "Each flight is flown forward along its filed route for 2 hours (climb and descent included). Sectors are counted per 15 minutes; airports count arrivals against AAR/4.",
-        "<b>Red</b>: active (airborne) flights alone exceed the MAP. <b>Yellow</b>: active plus proposed (not yet departed) flights do. Alerted sectors are hatched on the map.",
+        "<b>Red</b>: active (airborne) flights alone exceed the MAP. <b>Yellow</b>: active plus proposed (not yet departed) flights do. <b>Green</b>: traffic, but under the MAP. Red and yellow sectors are hatched on the map; green ones show for the strata ticked under Alerts (high sectors by default). A legend sits in the lower right while alerts are on.",
+        "The Monitor/Alert list shows alerts only; tick <b>All elements</b> to list the green ones too. With a default MAP of 10 aircraft per 15 minutes most VATSIM sectors stay green: lower it under Alerts → Set default MAP, or per element in its Alert Graph.",
         "Click an element for its Alert Graph (red active, yellow proposed, MAP line) and timeline. Click a time box for its flights. Each element's MAP can be changed; the sector default is under Alerts.",
       ],
     },
     {
       title: "Flight Schedule Monitor (FSM)",
       items: [
-        "Pick an airport (or click it on the map). The time line shows each arrival at its ETA, coloured by arrival fix (STAR); the demand graph stacks the next 8 hours against the AAR.",
+        "Pick an airport (or click it on the map). The time line shows four hours (from the hour before now while <b>Track Time</b> is on, with an orange arrow at the current time; ◀ ▶ page through hours). Each flight sits at its ETA: ◆ active, ■ proposed, ● controlled, ▲ departure, ◇ arrived. The header shows arrivals/AAR per hour.",
+        "Menus as in the FAA FSM: <b>File</b> (airport, refresh), <b>Color</b> (arrival/departure fix, departure center, carrier, aircraft type, flight status), <b>Graph</b> (arrivals, departures, stacked or side by side, CNX, 60 or 15-minute bars, scale to demand or AAR), <b>Reports</b> (flight list, counts by key and carrier, CNX, GDP delays), <b>Util</b> (taxi time, time line), <b>Alert</b> (Monitor/Alert for the airport) and <b>To ETMS</b> (filter or center the TSD on the airport). Untick a colour key to hide those flights.",
+        "<b>Taxi (min)</b> is added between gate departure and wheels-up for flights still on the ground. <b>CNX</b> lists flights that left the network or had their prefile removed (TO) or changed destination (DV) while the page was open; with a GDP model, <b>Open Slots</b> shows the slots they left in their colour. Slot substitution is not modelled (Subs: OFF). Delay and cancel codes that VATSIM can't supply stay grey.",
         "<b>GDP modelling</b> (ration by schedule): set a rate, start, end and scope (all, 1st tier centers, or distance). Each proposed flight gets the first free arrival slot at or after its ETA and its departure moves by the same delay. Airborne and out-of-scope flights are exempt.",
         "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory. To hold aircraft for real, issue EDCTs from an FCA (FCA Builder, IDST).",
       ],
