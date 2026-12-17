@@ -493,6 +493,18 @@ function drawAlertSectors() {
   // Green first, so red and yellow draw on top where strata overlap.
   const reds = [];
   for (const a of R.alerts) if (a.type === "sector") { alerted.add(a.key); reds.push(a); }
+  // Sectors of a green stratum with no traffic: an outline, so the stratum has no gaps on the map.
+  for (const st of ["LOW", "HIGH", "UTA"]) {
+    if (!S.alertGreen[st]) continue;
+    for (const s of R.sectors[st]) {
+      const key = `${s.id}/${st}`;
+      const L0 = R.loads.get(key);
+      if (alerted.has(key) || (L0 && Math.max(...L0.active.map((x, i) => x + L0.proposed[i])))) continue;
+      L.polygon(s.rings.map((r) => r.map(([lo, la]) => [la, lo])), { color: "#109010", weight: 0.6, opacity: 0.7, fill: true, fillOpacity: 0, pane: "alertPane", renderer: renderers.alertPane })
+        .bindTooltip(`${esc(s.id)} ${st} &middot; no traffic in the next ${HORIZON_MIN} min`, { sticky: true })
+        .addTo(L_.alerts);
+    }
+  }
   for (const [key, L0] of R.loads) {
     if (key.startsWith("APT:") || alerted.has(key)) continue;
     const stratum = key.split("/")[1];
@@ -522,6 +534,7 @@ function updateAlertLegend() {
     <div><span class="sw lv-red"></span>Red: active (airborne) flights alone over the MAP</div>
     <div><span class="sw lv-yellow"></span>Yellow: active + proposed over the MAP</div>
     <div><span class="sw lv-green"></span>Green: traffic, under the MAP (${g})</div>
+    <div><span class="sw" style="border:1px solid #109010;background:none"></span>Outline only: no traffic (${g})</div>
     <div class="muted">Sector MAP ${S.defMap} &middot; click a sector for its graph</div>`;
 }
 function ensureHatch() {
@@ -1333,7 +1346,7 @@ function renderAlerts() {
     ${rows.length ? rows.map((a) => `<tr data-k="${esc(a.key)}" class="${R.alertSel === a.key ? "sel" : ""}"><td><b>${esc(a.id)}</b></td><td>${a.type === "airport" ? "APT" : a.stratum}</td><td>${binLabel(a.firstAlert)}</td><td class="num">${a.peak}/${a.map}</td><td><span class="chip lv-${a.level}">${lvl[a.level]}</span></td></tr>`).join("")
       : `<tr><td colspan="5" class="muted">No sector or airport is over its MAP in the next 2 hours. Tick "All elements" to see the green ones.</td></tr>`}
     </tbody></table>
-    <div class="hint">Red: active (airborne) flights alone exceed the MAP. Yellow: active plus proposed (not yet departed) flights exceed it. Green: traffic, but under the MAP. On the map, red and yellow sectors are hatched; green ones show for the strata picked in Alerts. Click an element for its timeline and graph.</div>`;
+    <div class="hint">Red: active (airborne) flights alone exceed the MAP. Yellow: active plus proposed (not yet departed) flights exceed it. Green: traffic, but under the MAP. On the map, red and yellow sectors are hatched; green ones show for the strata picked in Alerts, and sectors of those strata with no traffic show as a plain outline. Click an element for its timeline and graph.</div>`;
   $("#alAll", b).onchange = (e) => { R.alertAll = e.target.checked; renderAlerts(); };
   b.querySelectorAll("tr[data-k]").forEach((tr) => (tr.onclick = () => openAlertGraph(tr.dataset.k)));
 }
