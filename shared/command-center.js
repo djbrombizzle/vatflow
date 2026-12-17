@@ -242,10 +242,11 @@ export function normFlight(p, { prefile = false } = {}) {
   };
 }
 
-/** "PHL" → "KPHL"; 4-letter codes are kept. */
+/** "PHL" → "KPHL", Canadian "YYZ" → "CYYZ"; 4-letter codes and centers ("ZNY") are kept. */
 export function normApt(code) {
   const c = String(code || "").trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(c) && !/^Z[A-Z]{2}$/.test(c) ? `K${c}` : c;
+  if (!/^[A-Z]{3}$/.test(c) || /^Z[A-Z]{2}$/.test(c)) return c;
+  return /^Y/.test(c) ? `C${c}` : `K${c}`;
 }
 
 /**

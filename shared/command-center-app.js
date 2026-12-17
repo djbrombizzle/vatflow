@@ -753,9 +753,14 @@ async function fetchFeed() {
 
 function relevant(f) {
   if (f.arrived) return false;
-  if (f.air) return NA(f.lat, f.lon) || NA(...(aptLL(f.arr) || [null, null]));
+  const arr = aptLL(f.arr);
+  const intoNA = !!arr && NA(arr[0], arr[1]);
+  if (f.air) return NA(f.lat, f.lon) || intoNA;
+  // Proposed flights (prefiles and pilots still on the ground) count when they
+  // leave from North America, or fly into it from anywhere in the world, so an
+  // overseas prefile into an evening event shows in the FSM before it departs.
   const d = aptLL(f.dep);
-  return d && NA(d[0], d[1]);
+  return (!!d && NA(d[0], d[1])) || intoNA;
 }
 const pathKey = (f) => `${f.dep}|${f.arr}|${f.route}`;
 function buildFullPath(f) {
