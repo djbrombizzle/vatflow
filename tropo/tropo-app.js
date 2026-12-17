@@ -93,9 +93,9 @@ function payFor(type, minutes, c = career()) { return flightPay(minutes, rateFor
 // A career starts empty: the pilot picks a free first airline and rating (view.start).
 const newState = () => ({ v: 2, balance: 0, location: null, owned: {}, ratings: [], bids: [], flights: [], tx: [] });
 const started = () => Object.keys(st.owned).length > 0;
-function loadState() {
+/** A saved career (from this browser or the pilot's account) made safe to use, or a new one if it cannot be. */
+function cleanState(s) {
   try {
-    const s = JSON.parse(localStorage.getItem(LS));
     if (s && s.v === 2 && (s.location === null || AIRPORTS[s.location])) {
       // Airlines, hubs and ratings that are no longer in the data are dropped.
       s.ratings = s.ratings.filter(id => GROUP[id]);
@@ -110,8 +110,62 @@ function loadState() {
   } catch { /* fall through to a new career */ }
   return newState();
 }
+function loadState() {
+  try { return cleanState(JSON.parse(localStorage.getItem(LS))); } catch { return newState(); }
+}
 let st = null;
-function save() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch { /* private mode: state lasts for the visit */ } }
+function saveLocal() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch { /* private mode: state lasts for the visit */ } }
+
+/* A signed-in pilot's career is saved to their account on the hub (/tropo/career), so it is the same in
+   every browser. Signed out, it stays in this browser only. account.rev is the save count the hub last
+   gave us; a save carries it, and the hub refuses a stale one (another browser saved in between). */
+const account = { pilot: null, rev: 0, dirty: false, busy: false, timer: 0 };
+function save() {
+  saveLocal();
+  if (account.pilot) { account.dirty = true; clearTimeout(account.timer); account.timer = setTimeout(pushCareer, 800); }
+}
+function takeCareer(career, rev) {
+  account.rev = rev;
+  account.dirty = false;
+  st = cleanState(career);
+  saveLocal();
+  render();
+}
+async function pushCareer() {
+  clearTimeout(account.timer);
+  if (!account.pilot || account.busy || !account.dirty) return;
+  account.busy = true;
+  account.dirty = false;
+  const pilot = account.pilot, r = await Auth.api("POST", "career", { career: st, rev: account.rev });
+  account.busy = false;
+  if (account.pilot !== pilot) return;   // signed out or switched account meanwhile
+  if (r.ok) account.rev = r.rev;
+  else if (r.status === 409) { takeCareer(r.career, r.rev); toast("Your career was changed in another browser. The latest is loaded."); }
+  else if (r.status !== 401 && r.status !== 400 && r.status !== 413) { account.dirty = true; account.timer = setTimeout(pushCareer, 15000); return; }   // server unreachable: try again
+  if (account.dirty) pushCareer();
+}
+/** Follows the sign-in: loads the account's career, or gives it this browser's career if it has none yet. */
+async function syncAccount() {
+  const id = Auth.getPilot()?.id || null;
+  if (!st || id === account.pilot) return;
+  const was = account.pilot;
+  account.pilot = id;
+  account.dirty = false;
+  clearTimeout(account.timer);
+  if (!id) {
+    // Signed out: the career stays with the account, and this browser starts clean.
+    if (was) { st = newState(); ui.start = { page: 1 }; saveLocal(); render(); }
+    return;
+  }
+  const r = await Auth.api("GET", "career");
+  if (account.pilot !== id) return;
+  if (!r.ok) { account.pilot = null; return; }   // not reachable: stay on this browser's copy, try again on the next page load
+  if (r.career) takeCareer(r.career, r.rev);
+  else { account.rev = r.rev; if (started()) { account.dirty = true; pushCareer(); } }
+  renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard");
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") pushCareer(); });
+
 function charge(amt, desc) {
   st.balance = Math.round((st.balance + amt) * 100) / 100;
   st.tx.unshift({ ts: Date.now(), desc, amt });
@@ -715,7 +769,7 @@ function renderShell(cur) {
   $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
     `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? '<span class="count">5</span>' : ""}</a>`).join("")).join("") +
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
-     <div class="foot">Your career (bids, flights, balance) is kept in this browser for now.<br><button data-act="reset-demo">Reset career</button></div>`;
+     <div class="foot">${account.pilot ? "Your career is saved to your Tropo account." : 'Your career is kept in this browser only. <a href="#/signin" style="display:inline;padding:0;color:var(--dawn)">Sign in</a> to save it to an account.'}<br><button data-act="reset-demo">Reset career</button></div>`;
   $("#chipPilot").textContent = pilotName();
   $("#chipApt").textContent = st.location || "No base";
   $("#chipBal").textContent = fmtMoney(st.balance);
@@ -822,12 +876,12 @@ const act = {
     toast(`${g.name} rating added. It is good at every airline you own.`);
   },
   "auth-mode"(d) { ui.authMode = d.m; ui.msg = {}; },
-  signout() { Auth.logout().then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },
+  signout() { pushCareer().then(() => Auth.logout()).then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },
   page(d) { ui[d.key].page += Number(d.d); },
   lb(d) { ui.lb = d.k; },
   reset(d) { ui[d.key] = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 } }[d.key]; },
   "reset-demo"() {
-    if (!confirm("Reset your Tropo career in this browser? Bids, flights, purchases and balance are wiped and you pick a new first airline.")) return;
+    if (!confirm("Reset your Tropo career? Bids, flights, purchases and balance are wiped and you pick a new first airline.")) return;
     st = newState();
     ui.start = { page: 1 };
     toast("Career reset");
@@ -892,10 +946,10 @@ document.addEventListener("submit", async e => {
   else render();
 });
 window.addEventListener("hashchange", () => { ui.msg = {}; render(); });
-window.addEventListener("tropo-auth-changed", () => st && renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"));
+window.addEventListener("tropo-auth-changed", () => { if (st) { renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"); syncAccount(); } });
 $("#main").innerHTML = '<div class="wrap"><div class="empty">Loading Tropo&hellip;</div></div>';
-loadWorld().then(() => { st = loadState(); render(); loadImports(); }, () => {
+loadWorld().then(() => { st = loadState(); render(); loadImports(); syncAccount(); }, () => {
   $("#main").innerHTML = '<div class="wrap"><div class="empty">Tropo could not load its airline data. Check your connection and reload.</div></div>';
 });
-// Restore the sign-in; the site still works signed out, with a career kept in this browser.
+// Restore the sign-in (syncAccount then loads the account's career); the site still works signed out, with a career kept in this browser.
 Auth.restore().then(p => { if (p) render(); });
