@@ -192,4 +192,37 @@ assert(codes.airports.ATL === "KATL" && codes.airports.LHR === "EGLL" && Object.
 
 assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g => g.id && g.pilot && g.amt > 0 && g.desc), "one-time credits have an id, a pilot, an amount and a reason");
 
+// Dispatcher: itinerary generator
+{
+  const { generateItinerary, parseAirports } = await import("../tropo/tropo-core.js");
+  const F = (id, dep, arr) => ({ id, dep, arr });
+  const net = [F("T1", "AAA", "BBB"), F("T2", "BBB", "AAA"), F("T3", "BBB", "CCC"), F("T4", "CCC", "DDD"), F("T5", "AAA", "CCC"), F("T6", "CCC", "AAA"), F("T7", "AAA", "BBB")];
+  const chained = (r, start) => r.legs.every((l, i) => l.dep === (i ? r.legs[i - 1].arr : start));
+  let good = true;
+  for (let i = 0; i < 200; i++) {
+    const r = generateItinerary(net, { start: "AAA", legs: 4 });
+    good &&= !!r.legs && r.legs.length === 4 && chained(r, "AAA") && new Set(r.legs.map(l => l.id + l.dep)).size === 4;
+  }
+  assert(good, "itinerary: the asked number of legs, each from where the last arrived, no flight twice");
+  good = true;
+  for (let i = 0; i < 200; i++) {
+    const r = generateItinerary(net, { start: "AAA", legs: 3, conclude: ["DDD"] });
+    good &&= !!r.legs && r.legs.length === 3 && chained(r, "AAA") && r.legs[2].arr === "DDD";
+  }
+  assert(good, "itinerary: ends at a 'conclude at' airport");
+  assert(generateItinerary(net, { start: "AAA", legs: 1, conclude: ["DDD"] }).error === "conclude", "itinerary: says when no chain ends there");
+  assert(generateItinerary(net, { start: "ZZZ", legs: 1 }).error === "start", "itinerary: says when nothing leaves the start");
+  assert(generateItinerary([F("T1", "AAA", "BBB")], { start: "AAA", legs: 2 }).error === "route", "itinerary: says when the chain cannot be that long");
+  // AAA-BBB then BBB-AAA uses up both; a third leg needs the second AAA-BBB number (T7) or AAA-CCC.
+  assert(generateItinerary([F("T1", "AAA", "BBB"), F("T2", "BBB", "AAA")], { start: "AAA", legs: 3 }).error === "route", "itinerary: never reuses a flight number");
+  const count = opts => { let n = 0; for (let i = 0; i < 400; i++) n += generateItinerary(net, { start: "AAA", legs: 1, ...opts }).legs[0].arr === "CCC"; return n; };
+  assert(count({ preferNew: true, flown: new Set(["AAA-BBB"]) }) > 280 && count({ preferNew: true, flown: new Set(["AAA-CCC"]) }) < 120, "itinerary: prefers routes not yet flown");
+  assert(count({ preferBases: true, bases: new Set(["CCC"]) }) > 260 && count({ preferBases: true, bases: new Set(["BBB"]) }) < 140, "itinerary: prefers flights to a crew base");
+  let stuck = 0;
+  for (let i = 0; i < 300; i++) stuck += generateItinerary([F("T1", "AAA", "BBB"), F("T2", "BBB", "AAA"), F("T3", "AAA", "EEE")], { start: "AAA", legs: 1 }).legs[0].arr === "EEE";
+  assert(stuck < 40 && generateItinerary([F("T3", "AAA", "EEE")], { start: "AAA", legs: 1 }).legs?.[0].arr === "EEE", "itinerary: an airport nothing leaves from is a last resort");
+  const ap = parseAirports("dfw, KJFK  xxx/EGLL kjfk", { KDFW: {}, KJFK: {}, EGLL: {} }, { DFW: "KDFW" });
+  assert(ap.airports.join() === "KDFW,KJFK,EGLL" && ap.unknown.join() === "XXX", "airport codes: ticket and ICAO codes, unknown ones reported");
+}
+
 console.log(`tropo: ${passed} assertions passed`);

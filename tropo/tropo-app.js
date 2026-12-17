@@ -7,7 +7,7 @@
  * filed by TropoCARS only.
  */
 import {
-  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
+  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, parseMetar, flightBonuses, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
@@ -797,10 +797,9 @@ view.airline = code => {
     </div>${flowCard(code)}`);
 };
 
-view.dispatcher = () => {
+/* The custom leg: any two airports, for an airline and aircraft the pilot holds. */
+function customLeg(mineAl) {
   const d = ui.disp ||= {};
-  const mineAl = Object.keys(st.owned);
-  if (!mineAl.length) return page("Dispatcher", "", `<div class="card"><div class="empty">You need an airline first. Buy one in <a href="#/upgrades" style="color:var(--dawn)">Career Upgrades</a>.</div></div>`);
   if (!mineAl.includes(d.airline)) d.airline = mineAl[0];
   const types = flyable(d.airline);
   if (!types.includes(d.type)) d.type = types[0];
@@ -815,7 +814,7 @@ view.dispatcher = () => {
       <dt>Distance</dt><dd>${Math.round(nm)} nm</dd><dt>Block time</dt><dd>${fmtDuration(minutes)}</dd><dt>Pay</dt><dd class="pos">${fmtMoney(payFor(d.type, minutes))}</dd></dl>
       <div style="margin-top:16px">${far ? `<span class="tag bad">Beyond the ${acName(d.type)}'s range (${ac.range} nm)</span>` : '<button class="btn pri" data-act="dispatch">Add to my bids</button>'}</div></div>`;
   }
-  return page("Dispatcher", "Build your own flight for an airline and aircraft you hold. It goes on your bid list like a scheduled flight.", `
+  return `
     <div class="grid g2" style="align-items:start">
       <div class="card"><header>Flight</header><div class="body">
         <label class="f">Airline</label><select data-f="disp.airline">${mineAl.map(c => `<option value="${c}" ${c === d.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
@@ -824,7 +823,122 @@ view.dispatcher = () => {
         <label class="f">Arrival</label><input type="text" data-f="disp.arr" value="${esc(d.arr)}" maxlength="4" placeholder="EGLL">
       </div></div>
       <div class="card"><header>Plan</header>${plan}</div>
-    </div>`);
+    </div>`;
+}
+
+/* ---------- dispatcher ---------- */
+
+// Ticket codes (DFW -> KDFW) for "Conclude at"; loaded the first time the Dispatcher opens.
+let IATA = null;
+function iataCodes() {
+  if (IATA === null) { IATA = {}; getJson("data/codes.json").then(c => { IATA = c.airports || {}; }, () => {}); }
+  return IATA;
+}
+const GEN_TIMES = [30, 60, 90, 120, 180, 240, 360, 480, 600, 720];
+const GEN_MAX_LEGS = 10;
+
+/** The generator's settings, cleaned against what the pilot holds today. */
+function genSettings() {
+  const g = ui.gen ||= { legs: 1, start: "cur", airlines: [], types: [], newRoutes: false, bases: false, imports: true };
+  const mine = Object.keys(st.owned);
+  g.airlines = g.airlines.filter(c => mine.includes(c));
+  const airlines = g.airlines.length ? g.airlines : mine;
+  const fleet = [...new Set(airlines.flatMap(flyable))];
+  g.types = g.types.filter(t => fleet.includes(t));
+  if (g.start === "bids" && !st.bids.length) g.start = "cur";
+  return { g, mine, airlines, fleet, types: g.types.length ? g.types : fleet };
+}
+
+/** Every flight the settings allow, each with the aircraft it would be flown on; null while schedules load. */
+function genFlights() {
+  const { g, airlines, types } = genSettings(), c = career();
+  const min = +g.min || 0, max = +g.max || Infinity, taken = new Set(st.bids.map(b => b.id + b.dep));
+  const fits = (t, nm) => { const m = blockMinutes(nm, AIRCRAFT[t].kt); return m >= min && m <= max; };
+  const out = [];
+  for (const code of airlines) {
+    const legs = legsOf(code);
+    if (!legs) return null;
+    // The pilot's aircraft that reach the airport inside the time limits: the best-paid ones, one of them at random.
+    const mineT = flyable(code).filter(t => types.includes(t)), byNm = new Map();
+    for (const s of legs) {
+      if (taken.has(s.id + s.dep)) continue;
+      let best = byNm.get(s.distNm);
+      if (!best) {
+        const ok = mineT.filter(t => fitsRange(t, s.distNm) && fits(t, s.distNm)), top = Math.max(...ok.map(t => rateFor(t, c)));
+        byNm.set(s.distNm, best = ok.filter(t => rateFor(t, c) === top));
+      }
+      if (best.length) out.push({ ...s, type: best[Math.floor(Math.random() * best.length)] });
+    }
+    if (g.imports) for (const s of IMPORTS) {
+      if (s.airline === code && rated(s.type) && types.includes(s.type) && fits(s.type, s.distNm) && !taken.has(s.id + s.dep)) out.push(s);
+    }
+  }
+  return out;
+}
+
+function genResult() {
+  const r = ui.gen?.result;
+  if (!r) return `<div class="empty">Set it up and press Generate itinerary. Nothing is added to your bids until you say so.</div>`;
+  if (r.error) return `<div class="empty">${r.error}</div>`;
+  const c = career(), min = l => blockMinutes(l.distNm, AIRCRAFT[l.type].kt);
+  const total = r.legs.reduce((s, l) => s + min(l), 0), pay = r.legs.reduce((s, l) => s + payFor(l.type, min(l), c), 0);
+  const last = r.legs[r.legs.length - 1];
+  return table([
+    { h: "#", cls: "opt", cell: l => r.legs.indexOf(l) + 1 },
+    { h: "Flight", cell: flightCell },
+    { h: "Dep", cell: l => `${apt(l.dep)} <span class="muted city opt">${aptCity(l.dep)}</span>` },
+    { h: "Arr", cell: l => `${apt(l.arr)} <span class="muted city opt">${aptCity(l.arr)}</span>` },
+    { h: "Aircraft", cell: l => `<span class="code" title="${acName(l.type)}">${esc(l.type)}</span>` },
+    { h: "Block", cls: "r gen-x", cell: l => fmtDuration(min(l)) },
+    { h: "Pay", cls: "r", cell: l => `<span class="mono pos">${fmtMoney(payFor(l.type, min(l), c))}</span>` },
+  ], r.legs) + `<div class="body">
+      <dl class="kv"><dt>Route</dt><dd class="code">${esc([r.legs[0].dep, ...r.legs.map(l => l.arr)].join(" \u2192 "))}</dd>
+        <dt>Flying</dt><dd>${r.legs.length} ${r.legs.length === 1 ? "leg" : "legs"}, ${fmtDuration(total)}, ${r.legs.reduce((s, l) => s + l.distNm, 0).toLocaleString("en-US")} nm</dd>
+        <dt>Flight pay</dt><dd class="pos">${fmtMoney(pay)} <span class="muted">before bonuses and tax</span></dd>
+        <dt>Ends at</dt><dd>${esc(last.arr)} ${aptTitle(last.arr)}</dd></dl>
+      ${r.legs[0].dep === st.location ? "" : `<p class="hint">It starts at ${esc(r.legs[0].dep)} and you are at ${esc(st.location || "no airport")}: get there first (<a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>).</p>`}
+      <div class="gen-go"><button class="btn pri" data-act="gen-add">Add ${r.legs.length === 1 ? "it" : `all ${r.legs.length}`} to my bids</button>
+        <button class="btn ghost" data-act="gen">Generate again</button></div></div>`;
+}
+
+view.dispatcher = () => {
+  const { g, mine, airlines, fleet } = genSettings();
+  if (!mine.length) return page("Dispatcher", "", `<div class="card"><div class="empty">You need an airline first. Buy one in <a href="#/upgrades" style="color:var(--dawn)">Career Upgrades</a>.</div></div>`);
+  iataCodes();
+  const loading = airlines.some(c => !legsOf(c));
+  const checks = (key, list, label) => `<div class="checks gen-multi">${list.map(v => `<label><input type="checkbox" data-multi="gen.${key}" value="${v}" ${g[key].includes(v) ? "checked" : ""}> ${label(v)}</label>`).join("")}</div>`;
+  const time = (key, any) => `<select data-f="gen.${key}" id="gen-${key}"><option value="">${any}</option>${GEN_TIMES.map(m => `<option value="${m}" ${+g[key] === m ? "selected" : ""}>${fmtDuration(m)}</option>`).join("")}</select>`;
+  const check = (key, title, hint) => `<label class="gen-opt"><input type="checkbox" data-f="gen.${key}" ${g[key] ? "checked" : ""}><span><b>${title}</b><small>${hint}</small></span></label>`;
+  return page("Dispatcher", "Let Tropo put together a ready-to-fly itinerary from your airlines' real flights, or build a single leg of your own.", `
+    <div class="grid g2 gen" style="align-items:start">
+      <div class="card"><header>Generate an itinerary</header><div class="body">
+        <label class="f" for="gen-start">Starting point</label>
+        <select data-f="gen.start" id="gen-start">
+          <option value="cur" ${g.start === "cur" ? "selected" : ""}>Current airport${st.location ? ` (${esc(st.location)})` : ""}</option>
+          ${st.bids.length ? `<option value="bids" ${g.start === "bids" ? "selected" : ""}>Where my bids end (${esc(st.bids[st.bids.length - 1].arr)})</option>` : ""}
+          <option value="base" ${g.start === "base" ? "selected" : ""}>Random crew base</option></select>
+        <p class="hint">Random crew base picks one of your crew bases for the selected airlines each time you generate.</p>
+        <label class="f" for="gen-legs">Number of legs</label>
+        <input type="number" id="gen-legs" data-f="gen.legs" data-quiet min="1" max="${GEN_MAX_LEGS}" step="1" value="${esc(g.legs)}">
+        <label class="f">Airlines</label>${checks("airlines", mine, c => `<span class="code">${esc(c)}</span> ${esc(AL[c].name)}`)}
+        <p class="hint">Leave all unticked to use any airline you own.</p>
+        <label class="f">Aircraft</label>${fleet.length ? checks("types", fleet, t => acName(t)) : '<p class="hint">You hold no rating for these airlines yet.</p>'}
+        <p class="hint">Leave all unticked to use any type rating you hold.</p>
+        <div class="gen-times"><div><label class="f" for="gen-min">Min flight time</label>${time("min", "Any")}</div>
+          <div><label class="f" for="gen-max">Max flight time</label>${time("max", "Any")}</div></div>
+        <label class="f" for="gen-end">Conclude at <span class="muted">(optional)</span></label>
+        <input type="text" id="gen-end" data-f="gen.end" data-quiet value="${esc(g.end || "")}" placeholder="DFW, KJFK" autocomplete="off">
+        <p class="hint">The last leg lands at one of these airports. Ticket codes (DFW) and ICAO codes (KDFW) both work.</p>
+        ${check("newRoutes", "Prefer routes not yet flown", "City pairs missing from your logbook are picked more often.")}
+        ${check("bases", "Prefer flights to/from my crew bases", "Legs that touch a crew base of the selected airlines are picked more often.")}
+        ${check("imports", "Include imported flights", "Real flights pilots imported from FlightAware, on the aircraft that flew them.")}
+        <div class="gen-go"><button class="btn pri" data-act="gen" ${loading ? "disabled" : ""}>${loading ? "Loading schedules\u2026" : "Generate itinerary"}</button></div>
+      </div></div>
+      <div class="card"><header>Itinerary</header>${genResult()}</div>
+    </div>
+    <h2 class="gen-h">Custom leg</h2>
+    <p class="hint" style="margin:0 0 12px">Any two airports, for an airline and aircraft you hold. It goes on your bid list like a scheduled flight.</p>
+    ${customLeg(mine)}`);
 };
 
 /* ---------- stock market ---------- */
@@ -1578,6 +1692,46 @@ const act = {
   },
   unbid(d) { st.bids = st.bids.filter(b => b.uid !== d.id); },
   "unbid-all"() { st.bids = []; },
+  gen() {
+    const { g, airlines } = genSettings();
+    const n = Math.round(+g.legs);
+    const fail = error => { g.result = { error }; };
+    if (!(n >= 1 && n <= GEN_MAX_LEGS)) return fail(`Number of legs: 1 to ${GEN_MAX_LEGS}.`);
+    if (+g.min && +g.max && +g.min > +g.max) return fail("The minimum flight time is longer than the maximum.");
+    const end = parseAirports(g.end, AIRPORTS, iataCodes());
+    if (end.unknown.length) return fail(`${esc(end.unknown.join(", "))}: not an airport Tropo knows.`);
+    const flights = genFlights();
+    if (!flights) return fail("Schedules are still loading. Try again in a moment.");
+    const bases = new Set(airlines.flatMap(c => st.owned[c]?.hubs || []));
+    let start = g.start === "bids" ? st.bids[st.bids.length - 1]?.arr : st.location;
+    if (g.start === "base") {
+      // A crew base flights actually leave from, when there is one.
+      const deps = new Set(flights.map(f => f.dep)), all = [...bases], live = all.filter(b => deps.has(b)), pick = live.length ? live : all;
+      start = pick[Math.floor(Math.random() * pick.length)];
+    }
+    if (!start) return fail("You are not at an airport yet.");
+    const r = generateItinerary(flights, { start, legs: n, conclude: end.airports, preferNew: !!g.newRoutes, flown: new Set(st.flights.map(f => `${f.dep}-${f.arr}`)), preferBases: !!g.bases, bases });
+    if (r.legs) { g.result = { legs: r.legs }; return; }
+    const what = n === 1 ? "flight" : `chain of ${n} flights`;
+    fail(r.error === "start" ? `Nothing you can fly leaves ${esc(start)} with these settings. Try another starting point, more airlines or aircraft, or wider flight times.`
+      : r.error === "conclude" ? `No ${what} from ${esc(start)} ends at ${esc(end.airports.join(" or "))} with these settings. Try more legs, or fewer limits.`
+      : `No ${what} can be flown from ${esc(start)} with these settings. Try fewer legs, or fewer limits.`);
+  },
+  "gen-add"() {
+    const legs = ui.gen?.result?.legs;
+    if (!legs?.length) return;
+    const taken = new Set(st.bids.map(b => b.id + b.dep));
+    let added = 0;
+    for (const s of legs) {
+      if (taken.has(s.id + s.dep) || !owns(s.airline) || !rated(s.type)) continue;
+      st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type: s.type, minutes: blockMinutes(s.distNm, AIRCRAFT[s.type].kt), uid: `b${Date.now()}${added}`, airlineName: AL[s.airline]?.name, typeName: AIRCRAFT[s.type].name });
+      added++;
+    }
+    ui.gen.result = null;
+    if (!added) return;
+    toast(`${added} ${added === 1 ? "flight" : "flights"} added to your bids`);
+    location.hash = "#/dashboard";
+  },
   dispatch() {
     const d = ui.disp, nm = distNm(AIRPORTS[d.dep], AIRPORTS[d.arr]);
     const flight = `${d.airline}9${String(Math.round(nm) % 1000).padStart(3, "0")}`;
@@ -1726,9 +1880,13 @@ document.addEventListener("change", e => {
     const c = ui.up.cats;
     ui.up.cats = t.checked ? [...c, t.dataset.cat] : c.filter(x => x !== t.dataset.cat);
     ui.up.page = 1;
+  } else if (t.dataset.multi) {
+    const [k, field] = t.dataset.multi.split("."), list = (ui[k] ||= {})[field] || [];
+    ui[k][field] = t.checked ? [...list, t.value] : list.filter(x => x !== t.value);
   } else if (t.dataset.f) {
     const [k, field] = t.dataset.f.split(".");
     (ui[k] ||= {})[field] = t.type === "checkbox" ? t.checked : t.value;
+    if ("quiet" in t.dataset) return;          // typed fields the page does not redraw for
     if ("page" in ui[k]) ui[k].page = 1;
   } else return;
   render();

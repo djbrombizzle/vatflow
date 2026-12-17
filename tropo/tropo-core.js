@@ -405,3 +405,82 @@ export function liveImports(imports, builtAt) {
   const built = Date.parse(builtAt || "") || 0;
   return imports.filter(i => i.ts > built);
 }
+
+/* ---------- dispatcher: itinerary generator ---------- */
+
+/**
+ * A chain of flights, each leaving from where the one before arrived.
+ * flights: [{id, dep, arr, ...}], only flights the pilot may fly (the caller filters airline, aircraft and time).
+ * opts: start (airport), legs (count), conclude (airports; the last leg arrives at one of them),
+ *       preferNew + flown (Set of "DEP-ARR" already flown), preferBases + bases (Set of airports).
+ * Preferences weight the draw, they never rule a flight out; an airport nothing leaves from is a last resort. rnd: a Math.random stand-in for tests.
+ * Returns {legs} or {error}: "start" (nothing leaves the start), "conclude" (no chain of that length
+ * ends there), "route" (no chain of that length at all).
+ */
+export function generateItinerary(flights, opts, rnd = Math.random) {
+  const n = Math.max(1, Math.floor(opts.legs) || 1);
+  const from = new Map();                      // dep -> arr -> flights
+  for (const f of flights) {
+    if (f.dep === f.arr) continue;
+    let m = from.get(f.dep);
+    if (!m) from.set(f.dep, m = new Map());
+    let list = m.get(f.arr);
+    if (!list) m.set(f.arr, list = []);
+    list.push(f);
+  }
+  if (!from.has(opts.start)) return { error: "start" };
+  // ok[k]: the airports k legs can still be flown from (and end at a "conclude" airport). null: any airport.
+  const end = opts.conclude?.length ? new Set(opts.conclude) : null;
+  const ok = [end];
+  for (let k = 1; k <= n; k++) {
+    const next = ok[k - 1], s = new Set();
+    for (const [dep, m] of from) for (const arr of m.keys()) if (!next || next.has(arr)) { s.add(dep); break; }
+    ok.push(s);
+  }
+  if (!ok[n].has(opts.start)) return { error: end ? "conclude" : "route" };
+  const bases = opts.bases || new Set(), flown = opts.flown || new Set();
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const legs = [], used = new Set(), pairs = new Set();
+    let at = opts.start, before = null;
+    for (let left = n - 1; left >= 0; left--) {
+      const choices = [];
+      let total = 0;
+      for (const [arr, list] of from.get(at) || []) {
+        if (ok[left] && !ok[left].has(arr)) continue;
+        const free = list.filter(f => !used.has(f.id + f.dep));
+        if (!free.length) continue;
+        const key = `${at}-${arr}`;
+        let w = 1;
+        if (opts.preferNew && !flown.has(key) && !pairs.has(key)) w *= 5;
+        if (opts.preferBases && (bases.has(at) || bases.has(arr))) w *= 4;
+        if (arr === before) w *= 0.2;          // straight back where we came from
+        if (pairs.has(key)) w *= 0.1;          // the same city pair twice in one itinerary
+        if (!from.has(arr)) w *= 0.02;         // nothing leaves there: the pilot would be stuck
+        choices.push({ arr, free, w });
+        total += w;
+      }
+      if (!choices.length) break;
+      let x = rnd() * total, c = choices[choices.length - 1];
+      for (const o of choices) { x -= o.w; if (x < 0) { c = o; break; } }
+      const f = c.free[Math.min(c.free.length - 1, Math.floor(rnd() * c.free.length))];
+      legs.push(f);
+      used.add(f.id + f.dep);
+      pairs.add(`${at}-${c.arr}`);
+      before = at;
+      at = c.arr;
+    }
+    if (legs.length === n) return { legs };
+  }
+  return { error: "route" };
+}
+
+/** Airport codes typed by a pilot ("DFW, KJFK") -> {airports: [ICAO], unknown: [typed]}. iata: ticket code -> ICAO. */
+export function parseAirports(text, airports, iata = {}) {
+  const out = { airports: [], unknown: [] };
+  for (const c of String(text || "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)) {
+    const icao = airports[c] ? c : iata[c] && airports[iata[c]] ? iata[c] : null;
+    if (!icao) out.unknown.push(c);
+    else if (!out.airports.includes(icao)) out.airports.push(icao);
+  }
+  return out;
+}
