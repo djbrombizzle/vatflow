@@ -27,7 +27,9 @@ namespace TropoCars
         Bid flying;                 // the bid being flown, null when not flying
         string flyingSim = "";
         string pilotName = "", location = "", notice = "";
-        bool busy, canStart;
+        bool busy, canStart, reporting;
+        DateTime reportedAt = DateTime.MinValue;
+        const double ReportEverySec = 15;
 
         Label status, version, pilot, career, flightNo, airline, route, aircraft, info, bidsCount, loginMsg;
         Button logout, refresh, change, start, cancel;
@@ -63,7 +65,7 @@ namespace TropoCars
                 link.Start();
             }
             tick.Interval = 500;
-            tick.Tick += delegate { Redraw(); };
+            tick.Tick += delegate { Redraw(); ReportPosition(); };
             tick.Start();
             ShowSignedIn(hub.Token.Length > 0);
             if (hub.Token.Length > 0) LoadBids();
@@ -126,7 +128,7 @@ namespace TropoCars
             cancel.Click += delegate
             {
                 if (flying != null && MessageBox.Show("Cancel this flight? Nothing is filed and the bid stays on your schedule.", "TropoCARS", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                { flying = null; tracker.Reset(); notice = ""; Redraw(); }
+                { flying = null; tracker.Reset(); notice = ""; LeaveLiveMap(); Redraw(); }
             };
         }
 
@@ -197,6 +199,7 @@ namespace TropoCars
             string token = hub.Token;
             if (why.Length == 0 && token.Length > 0) Task.Factory.StartNew(delegate { Hub h = new Hub(); h.Base = hub.Base; h.Token = token; h.Call("POST", "auth/logout", null); });
             hub.Token = ""; settings.Token = ""; settings.Save();
+            if (flying != null && why.Length == 0) LeaveLiveMap(token);
             flying = null; tracker.Reset(); bids = new List<Bid>(); pilotName = ""; notice = "";
             loginMsg.Text = why;
             ShowSignedIn(false);
@@ -241,8 +244,15 @@ namespace TropoCars
             }
             else if (tracker.HasLanding && tracker.Phase == Phase.Landed)
             {
+                SimSample at = tracker.Last;
+                if (!at.HasPosition) { notice = "The simulator has not given the aircraft's position yet. Try again in a moment."; Redraw(); return; }
+                // Away from the destination the flight is only filed as a diversion; "No" keeps it going.
+                double away = DistanceToArrival();
+                bool divert = away > Geo.ArrivalNm;
+                if (divert && !AskDivert(Math.Round(away) + " NM from " + flying.Arr, "No keeps the flight going, so you can fly on to " + flying.Arr + ".")) return;
                 PendingFlight f = new PendingFlight();
                 f.Uid = flying.Uid; f.Flight = flying.Flight; f.Sim = flyingSim; f.Minutes = tracker.Minutes; f.LandingRate = tracker.LandingRate;
+                f.Lat = at.Lat; f.Lon = at.Lon; f.Divert = divert;
                 settings.Pending = f;      // on disk until the hub has it
                 settings.Save();
                 flying = null;
@@ -250,6 +260,40 @@ namespace TropoCars
                 FilePending();
             }
             Redraw();
+        }
+
+        /// <summary>Nautical miles from the aircraft to the bid's destination, or -1 when either is not known.</summary>
+        double DistanceToArrival()
+        {
+            SimSample at = tracker.Last;
+            if (flying == null || !flying.HasArrPos || !at.HasPosition) return -1;
+            return Geo.DistNm(at.Lat, at.Lon, flying.ArrLat, flying.ArrLon);
+        }
+
+        bool AskDivert(string where, string ifNo)
+        {
+            return MessageBox.Show("You are " + where + ". A flight is filed within " + Geo.ArrivalNm + " NM of its destination.\n\n"
+                + "Is this a diversion?\n\nYes files the flight to the nearest airport and moves you there. " + ifNo,
+                "TropoCARS", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+        }
+
+        /// <summary>Every 15 seconds of a flight, tells the hub where the aircraft is (for the Live Map).</summary>
+        void ReportPosition()
+        {
+            if (flying == null || reporting || hub.Token.Length == 0 || (DateTime.UtcNow - reportedAt).TotalSeconds < ReportEverySec) return;
+            SimSample at = tracker.Last;
+            if (!at.HasPosition || ActiveSim() == null) return;
+            string uid = flying.Uid;
+            Phase phase = tracker.Phase;
+            reporting = true;
+            reportedAt = DateTime.UtcNow;
+            Task.Factory.StartNew(delegate { try { hub.Position(uid, at, phase); } catch (Exception) { } reporting = false; });
+        }
+
+        void LeaveLiveMap(string token = null)
+        {
+            Hub h = new Hub(); h.Base = hub.Base; h.Token = token ?? hub.Token;
+            if (h.Token.Length > 0) Task.Factory.StartNew(delegate { try { h.PositionOff(); } catch (Exception) { } });
         }
 
         void FilePending()
@@ -261,7 +305,10 @@ namespace TropoCars
             {
                 if (r.Ok)
                 {
-                    notice = f.Flight + " filed: " + Duration(f.Minutes * 60) + ", " + f.LandingRate + " fpm, paid $" + r.Num("pay").ToString("N2") + ".";
+                    Dictionary<string, object> filed = r.Obj("flight");
+                    bool diverted = filed != null && filed.ContainsKey("divert") && filed["divert"] is bool && (bool)filed["divert"];
+                    notice = f.Flight + (diverted ? " filed as a diversion to " + r.Str("location") + ": " : " filed: ")
+                        + Duration(f.Minutes * 60) + ", " + f.LandingRate + " fpm, paid $" + r.Num("pay").ToString("N2") + ".";
                     settings.Pending = null; settings.Save();
                     LoadBidsSoon();
                 }
@@ -271,6 +318,16 @@ namespace TropoCars
                     notice = f.Flight + " could not be filed: " + r.Error;
                     settings.Pending = null; settings.Save();
                     LoadBidsSoon();
+                }
+                else if (r.Status == 409 && r.Body.ContainsKey("needDivert") && !f.Divert)
+                {
+                    // The hub measured it further than 5 NM from the destination.
+                    if (AskDivert(r.Num("distNm") + " NM from " + r.Str("arr"), "No leaves the flight unfiled."))
+                    {
+                        f.Divert = true; settings.Save();
+                        BeginInvoke(new Action(FilePending));
+                    }
+                    else notice = f.Flight + " is not filed: it ended " + r.Num("distNm") + " NM from " + r.Str("arr") + ".";
                 }
                 else notice = f.Flight + " is not filed yet: " + r.Error;
             });
@@ -336,7 +393,12 @@ namespace TropoCars
                 string t = Clock(tracker.FlightSeconds);
                 if (ph == Phase.Preflight) line = "Recording  " + t + "\nTake off when ready.";
                 else if (ph == Phase.Airborne) line = "In the air  " + t + (tracker.HasLanding ? "\nLast touchdown " + tracker.LandingRate + " fpm" : "");
-                else line = "Landed  " + t + "   " + tracker.LandingRate + " fpm\nPress End Flight to file it.";
+                else
+                {
+                    double away = DistanceToArrival();
+                    line = "Landed  " + t + "   " + tracker.LandingRate + " fpm\n"
+                        + (away > Geo.ArrivalNm ? Math.Round(away) + " NM from " + b.Arr + ": End Flight files a diversion." : "Press End Flight to file it.");
+                }
                 if (sim == null) line += "\nSimulator disconnected: time is not counting.";
             }
             start.Text = text;

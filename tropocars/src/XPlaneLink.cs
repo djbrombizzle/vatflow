@@ -17,6 +17,10 @@ namespace TropoCars
             "sim/flightmodel/position/vh_ind_fpm",         // vertical speed, feet per minute
             "sim/flightmodel/position/groundspeed",        // metres per second
             "sim/time/paused",
+            "sim/flightmodel/position/latitude",           // degrees
+            "sim/flightmodel/position/longitude",
+            "sim/flightmodel/position/elevation",          // metres above sea level
+            "sim/flightmodel/position/true_psi",           // true heading, degrees
         };
         const int PerSecond = 30;
 
@@ -90,6 +94,10 @@ namespace TropoCars
             m.VerticalSpeedFpm = values[1];
             m.GroundSpeedKt = values[2] * 1.943844;
             m.Paused = values[3] != 0;
+            m.Lat = values[4];
+            m.Lon = values[5];
+            m.AltFt = values[6] * 3.28084;
+            m.HeadingDeg = values[7];
             Action<SimSample> on = Sample;
             if (on != null) on(m);
             return true;

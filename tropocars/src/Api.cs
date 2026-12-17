@@ -11,7 +11,7 @@ namespace TropoCars
 {
     public static class AppInfo
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string DefaultHub = "https://vatflow-hub-production.up.railway.app";
         public const string Site = "https://vatflow.io/tropo/";
     }
@@ -19,6 +19,8 @@ namespace TropoCars
     public class Bid
     {
         public string Uid, Flight, Airline, AirlineName, Dep, Arr, Type, TypeName;
+        public bool HasArrPos;             // the hub knows where the destination is
+        public double ArrLat, ArrLon;
     }
 
     public class ApiResult
@@ -38,6 +40,8 @@ namespace TropoCars
     {
         public string Uid, Flight, Sim;
         public int Minutes, LandingRate;
+        public double Lat, Lon;            // where the aircraft was when the flight ended
+        public bool Divert;                // the pilot said the flight ended away from its destination
     }
 
     public class Hub
@@ -100,7 +104,26 @@ namespace TropoCars
         {
             Dictionary<string, object> body = new Dictionary<string, object>();
             body["uid"] = f.Uid; body["minutes"] = f.Minutes; body["landingRate"] = f.LandingRate; body["sim"] = f.Sim;
+            body["lat"] = f.Lat; body["lon"] = f.Lon; body["divert"] = f.Divert;
             return Call("POST", "cars/flight", body);
+        }
+
+        /// <summary>Reports where the flight is, for the Live Map.</summary>
+        public ApiResult Position(string uid, SimSample s, Phase phase)
+        {
+            Dictionary<string, object> body = new Dictionary<string, object>();
+            body["uid"] = uid; body["lat"] = Math.Round(s.Lat, 5); body["lon"] = Math.Round(s.Lon, 5);
+            body["alt"] = Math.Round(s.AltFt); body["hdg"] = Math.Round(s.HeadingDeg); body["gs"] = Math.Round(s.GroundSpeedKt);
+            body["phase"] = phase.ToString();
+            return Call("POST", "cars/position", body);
+        }
+
+        /// <summary>Takes the flight off the Live Map (it was cancelled).</summary>
+        public ApiResult PositionOff()
+        {
+            Dictionary<string, object> body = new Dictionary<string, object>();
+            body["off"] = true;
+            return Call("POST", "cars/position", body);
         }
 
         public static List<Bid> ReadBids(ApiResult r)
@@ -115,6 +138,12 @@ namespace TropoCars
                 Bid b = new Bid();
                 b.Uid = S(d, "uid"); b.Flight = S(d, "flight"); b.Airline = S(d, "airline"); b.AirlineName = S(d, "airlineName");
                 b.Dep = S(d, "dep"); b.Arr = S(d, "arr"); b.Type = S(d, "type"); b.TypeName = S(d, "typeName");
+                object pos;
+                System.Collections.IList at = d.TryGetValue("arrPos", out pos) ? pos as System.Collections.IList : null;
+                if (at != null && at.Count == 2)
+                {
+                    try { b.ArrLat = Convert.ToDouble(at[0]); b.ArrLon = Convert.ToDouble(at[1]); b.HasArrPos = true; } catch (Exception) { }
+                }
                 if (b.Uid.Length > 0) list.Add(b);
             }
             return list;

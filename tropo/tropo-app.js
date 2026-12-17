@@ -11,7 +11,7 @@ import {
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -330,17 +330,23 @@ function drawRoutes(m, flights) {
   if (pts.length > 1) m.fitBounds(pts, { padding: [30, 30], maxZoom: 6 });
 }
 
-/** Sample traffic: other pilots part-way along a real flight, moving with the clock. */
-function liveTraffic(now = Date.now()) {
-  return LIVE_SAMPLE.filter(([, , dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]).map(([pi, flight, dep, arr, type], i) => {
-    const a = AIRPORTS[dep], b = AIRPORTS[arr];
-    const s = { flight, airline: flight.slice(0, 3), dep, arr, type, minutes: blockMinutes(distNm(a, b), AIRCRAFT[type].kt) };
-    const cycle = (s.minutes + 20) * 60000;
-    const f = Math.min(1, ((now + i * 0.37 * cycle) % cycle) / (s.minutes * 60000));
-    const pos = arcPoint(a, b, f), ahead = arcPoint(a, b, Math.min(1, f + 0.01));
-    return { pilot: PILOTS[pi], s, f, pos, hdg: f >= 1 ? bearing(a, b) : bearing(pos, ahead), phase: f >= 1 ? "Arrived" : f < 0.08 ? "Climb" : f > 0.9 ? "Descent" : "Cruise" };
-  });
+/** Flights in progress, as TropoCARS reports them to the hub (pilot name, bid and position; no sign-in needed). */
+const live = { flights: [] };
+async function loadLive() {
+  const r = await Auth.api("GET", "cars/live");
+  if (r.ok && Array.isArray(r.flights)) live.flights = r.flights.filter(f => f && Number.isFinite(f.lat) && Number.isFinite(f.lon));
+  for (const el of document.querySelectorAll(".count[data-live]")) { el.textContent = live.flights.length; el.hidden = !live.flights.length; }
 }
+const LIVE_PHASE = { Preflight: "At the gate", Airborne: "In flight", Landed: "Landed" };
+/** Share of the planned distance already covered, 0 to 1, or null when an airport is not known. */
+function liveProgress(f) {
+  const a = AIRPORTS[f.dep], b = AIRPORTS[f.arr];
+  if (!a || !b) return null;
+  const total = distNm(a, b);
+  return total > 0 ? Math.max(0, Math.min(1, 1 - distNm(f, b) / total)) : null;
+}
+loadLive();
+setInterval(() => { if (!document.hidden) loadLive(); }, 60000);
 
 /* ---------- views ---------- */
 
@@ -418,7 +424,7 @@ view.logbook = () => {
         { h: "Aircraft", cell: x => acName(x.type) }, { h: "Flight time", cls: "r", cell: x => fmtDuration(x.minutes) },
         { h: "Distance", cls: "r", cell: x => `${x.distNm} nm` }, { h: "Landing", cls: "r", cell: x => `${x.landingRate} fpm` },
         { h: "Pay", cls: "r", cell: x => `<span class="pos mono">${fmtMoney(x.pay)}</span>` },
-        { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) }, { h: "Status", cls: "r", cell: x => `<span class="tag ok">${x.status}</span>` },
+        { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) }, { h: "Status", cls: "r", cell: x => (x.divert ? `<span class="tag warn" title="Planned to ${esc(x.planned || "")}">Diverted</span>` : `<span class="tag ok">${x.status}</span>`) },
       ], rows, { empty: "No flights match these filters." })}</div>
     </div>`);
 };
@@ -561,31 +567,34 @@ view.community = () => page("Community", "Tropo pilots.", `<div class="grid g4">
   <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${p.hours.toLocaleString("en-US")} hours</div></div></div>
   <dl class="kv" style="margin:14px 0 0"><dt>Base</dt><dd>${p.base}</dd><dt>Hours</dt><dd>${p.hours.toFixed(1)}</dd><dt>Flights</dt><dd>${p.flights}</dd></dl></div></div>`).join("")}</div>`);
 
-view.map = () => page("Live Map", "", `<div class="card"><div class="map tall" id="map"></div></div>
+view.map = () => page("Live Map", "Pilots flying now with TropoCARS.", `<div class="card"><div class="map tall" id="map"></div></div>
   <div class="card" style="margin-top:16px"><header>In flight</header><div id="liveList"></div></div>`);
 view.map.after = () => {
   const m = makeMap("map", [38, -40], 3);
   const layer = m ? L.layerGroup().addTo(m) : null;
   const draw = () => {
-    const tf = liveTraffic();
+    const tf = live.flights;
     if (layer) {
       layer.clearLayers();
       for (const t of tf) {
-        L.polyline(arcPoints(AIRPORTS[t.s.dep], AIRPORTS[t.s.arr]), { color: "#3ecfb2", weight: 1, opacity: 0.35, dashArray: "4 5" }).addTo(layer);
-        L.marker([t.pos.lat, t.pos.lon], {
-          icon: L.divIcon({ className: "plane", iconSize: [22, 22], html: `<svg viewBox="0 0 24 24" style="transform:rotate(${Math.round(t.hdg)}deg)"><path d="M12 2c.8 0 1.4 1.2 1.4 2.6V9l7.6 4.6v2l-7.6-2.4v4.6l2.3 1.7V21L12 20l-3.7 1v-1.5l2.3-1.7v-4.6L3 15.600v-2L10.600 9V4.600C10.600 3.200 11.200 2 12 2z"/></svg>` }),
-        }).bindTooltip(`${t.s.flight} ${t.s.dep}-${t.s.arr} · ${t.pilot.name}`).addTo(layer);
+        if (AIRPORTS[t.dep] && AIRPORTS[t.arr]) L.polyline(arcPoints(AIRPORTS[t.dep], AIRPORTS[t.arr]), { color: "#3ecfb2", weight: 1, opacity: 0.35, dashArray: "4 5" }).addTo(layer);
+        L.marker([t.lat, t.lon], {
+          icon: L.divIcon({ className: "plane", iconSize: [22, 22], html: `<svg viewBox="0 0 24 24" style="transform:rotate(${Math.round(t.hdg) || 0}deg)"><path d="M12 2c.8 0 1.4 1.2 1.4 2.6V9l7.6 4.6v2l-7.6-2.4v4.6l2.3 1.7V21L12 20l-3.7 1v-1.5l2.3-1.7v-4.6L3 15.600v-2L10.600 9V4.600C10.600 3.200 11.200 2 12 2z"/></svg>` }),
+        }).bindTooltip(`${esc(t.flight)} ${esc(t.dep)}-${esc(t.arr)} · ${esc(t.pilot)}`).addTo(layer);
       }
     }
     const el = $("#liveList");
     if (el) el.innerHTML = table([
-      { h: "Flight", cell: t => flightCell(t.s) }, { h: "Pilot", cell: t => esc(t.pilot.name) }, { h: "Dep", cell: t => apt(t.s.dep) },
-      { h: "Arr", cell: t => apt(t.s.arr) }, { h: "Aircraft", cell: t => acName(t.s.type) }, { h: "Phase", cell: t => `<span class="tag teal">${t.phase}</span>` },
-      { h: "Progress", cls: "r", cell: t => `${Math.round(t.f * 100)}%` },
-    ], tf);
+      { h: "Flight", cell: t => flightCell(t) }, { h: "Pilot", cell: t => esc(t.pilot) }, { h: "Dep", cell: t => apt(t.dep) },
+      { h: "Arr", cell: t => apt(t.arr) }, { h: "Aircraft", cell: t => acName(t.type) },
+      { h: "Altitude", cls: "r", cell: t => `${(Math.round(t.alt / 100) * 100).toLocaleString("en-US")} ft` }, { h: "Speed", cls: "r", cell: t => `${t.gs} kt` },
+      { h: "Phase", cell: t => `<span class="tag teal">${LIVE_PHASE[t.phase] || "In flight"}</span>` },
+      { h: "Progress", cls: "r", cell: t => { const f = liveProgress(t); return f == null ? "" : `${Math.round(f * 100)}%`; } },
+    ], tf, { empty: "Nobody is flying right now. Start a flight in TropoCARS to appear here." });
   };
   draw();
-  mapTimer = setInterval(draw, 5000);
+  loadLive().then(draw);
+  mapTimer = setInterval(() => loadLive().then(draw), 15000);
 };
 
 function challengeProgress(c) {
@@ -1019,7 +1028,7 @@ view.friend = id => {
       { h: "Flight", cell: flightCell }, { h: "Dep", cell: x => apt(x.dep) }, { h: "Arr", cell: x => apt(x.arr) },
       { h: "Aircraft", cell: x => acName(x.type) }, { h: "Flight time", cls: "r", cell: x => fmtDuration(x.minutes) },
       { h: "Distance", cls: "r", cell: x => `${x.distNm} nm` }, { h: "Landing", cls: "r", cell: x => `${x.landingRate} fpm` },
-      { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) },
+      { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) + (x.divert ? ' <span class="tag warn">Diverted</span>' : "") },
     ], flights, { empty: `${esc(p.name)} has not flown yet.` })}</div>`);
 };
 
@@ -1108,7 +1117,7 @@ const pilotName = () => Auth.getPilot()?.name || "Demo Pilot";
 function renderShell(cur) {
   const on = cur === "airline" ? "upgrades" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
   $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
-    `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? '<span class="count">5</span>' : ""}</a>`).join("")).join("") +
+    `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? `<span class="count" data-live ${live.flights.length ? "" : "hidden"}>${live.flights.length}</span>` : ""}</a>`).join("")).join("") +
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
      <div class="foot">${account.pilot ? "Your career is saved to your Tropo account." : 'Your career is kept in this browser only. <a href="#/signin" style="display:inline;padding:0;color:var(--dawn)">Sign in</a> to save it to an account.'}<br><button data-act="reset-demo">Reset career</button></div>`;
   $("#chipPilot").textContent = pilotName();

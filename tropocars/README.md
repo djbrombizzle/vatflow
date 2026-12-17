@@ -3,8 +3,8 @@
 The flight tracker for **Tropo**, the career-mode virtual airline at [vatflow.io/tropo](https://vatflow.io/tropo/).
 It shows your next bid, records the flight in your simulator and files it to your logbook.
 
-It records two things: **flight time** and the **landing rate**. It does not check which aircraft you fly
-or where you fly it.
+It records **flight time**, the **landing rate** and **where the aircraft is**. It does not check which
+aircraft you fly.
 
 ## Using it
 
@@ -15,6 +15,21 @@ or where you fly it.
 3. Start your simulator. The top line turns green (`MSFS CONNECTED` or `X-PLANE CONNECTED`).
 4. Press **Start Flight**, fly, and after you land press **End Flight**. The flight goes to your logbook,
    you are paid for the time flown, and your pilot moves to the arrival airport.
+
+### Arriving, or diverting
+
+A flight is filed when the aircraft is within **5 NM of the bid's destination**. Further away, End Flight
+asks whether you diverted:
+
+- **Yes** files the flight to the nearest airport Tropo knows, pays the time flown and moves your pilot there.
+  The logbook marks it as diverted.
+- **No** files nothing and keeps the flight going, so you can fly on to the destination.
+
+### Live Map
+
+During a flight TropoCARS sends the aircraft's position, altitude, heading and ground speed to Tropo every
+15 seconds. The website's Live Map shows it to everyone with your pilot name and flight. It disappears
+when you end or cancel the flight, or two minutes after TropoCARS stops reporting.
 
 **Change** steps through your bids. **Cancel flight** drops a flight in progress without filing it.
 

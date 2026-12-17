@@ -5,7 +5,7 @@ import {
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, RATINGS, OLD_RATINGS, LIVE_SAMPLE, EQUIP, GRANTS, PROFILE_ITEMS } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -117,7 +117,6 @@ for (const a of [al("SKW"), al("DAL"), al("BAW"), al("UPS")]) {
 }
 assert(routes("DAL").KATL.KMIA.split(" ").includes("1588"), "DAL1588 KATL-KMIA");
 assert(!routes("DAL").KATL.KMIA.split(" ").some(n => /^9\d\d\d$/.test(n)), "positioning flight numbers are left out");
-assert(LIVE_SAMPLE.every(([, , dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "live map sample uses known airports and types");
 const starters = AIRLINES.filter(a => starterAirline(airlineCategory(a, AIRCRAFT), [...new Set(a.types.map(t => groupOf[t].id))]));
 assert(starters.length > 100 && starters.every(a => a.hubs.length && starterRatings(a.types.map(t => groupOf[t].id)).length), "plenty of starting airlines, each with a hub and a rating to start on");
 

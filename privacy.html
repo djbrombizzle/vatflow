@@ -221,9 +221,11 @@
     do not see them. Share prices use the total hours all pilots flew for each airline, not who flew them.
   </p>
   <p>
-    <b>TropoCARS</b> (the Windows flight tracker) reads three things from your simulator: whether the aircraft is on
-    the ground, its vertical speed and its ground speed. When you end a flight it sends the hub the flight time and
-    the landing rate for your bid, with your Tropo sign-in. It keeps a sign-in token on your computer, encrypted for
+    <b>TropoCARS</b> (the Windows flight tracker) reads these things from your simulator: whether the aircraft is on
+    the ground, its vertical speed, ground speed, position, altitude and heading. During a flight it sends the
+    simulated aircraft's position to the hub every 15 seconds; Tropo's Live Map shows it to anyone, with your pilot
+    name and flight, until the flight ends. The hub keeps only the latest position, in memory. When you end a flight
+    it sends the hub the flight time, the landing rate and where the aircraft is for your bid, with your Tropo sign-in. It keeps a sign-in token on your computer, encrypted for
     your Windows user, until you log out; your password is not stored.
   </p>
 

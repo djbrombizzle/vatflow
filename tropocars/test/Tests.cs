@@ -89,10 +89,11 @@ namespace TropoCars
             x.Sample += delegate(SimSample s) { got.Add(s); };
             MemoryStream m = new MemoryStream();
             m.Write(Encoding.ASCII.GetBytes("RREF,"), 0, 5);
-            float[] v = { 0f, -187.5f, 70f, 1f };
+            float[] v = { 0f, -187.5f, 70f, 1f, 39.8617f, -104.6731f, 1655f, 172.5f };
             for (int i = 0; i < v.Length; i++) { m.Write(BitConverter.GetBytes(i), 0, 4); m.Write(BitConverter.GetBytes(v[i]), 0, 4); }
             Check(x.Read(m.ToArray()) && got.Count == 1, "an RREF answer is read");
             Check(!got[0].OnGround && got[0].VerticalSpeedFpm == -187.5 && Math.Abs(got[0].GroundSpeedKt - 136.07) < 0.01 && got[0].Paused, "values land in the right fields");
+            Check(got[0].HasPosition && Math.Abs(got[0].Lat - 39.8617) < 0.0001 && Math.Abs(got[0].Lon + 104.6731) < 0.0001 && Math.Abs(got[0].AltFt - 5429.8) < 0.5 && got[0].HeadingDeg == 172.5, "position, altitude in feet and heading");
             Check(!x.Read(Encoding.ASCII.GetBytes("DATA*xxxxxxxxxxxx")) && got.Count == 1, "other packets are ignored");
 
             // End to end over UDP: a stand-in X-Plane answers the requests.
@@ -152,8 +153,9 @@ namespace TropoCars
                 Check(open.Length == 16 + 256 + 4 + 1 + 3 + 16 && BitConverter.ToInt32(open, 4) == 5 && BitConverter.ToUInt32(open, 8) == 0xF0000001u && BitConverter.ToInt32(open, 12) == 0, "open: header");
                 Check(Str(open, 16, 256) == "TropoCARS" && open[276] == 0 && Str(open, 277, 3) == "HK"
                     && BitConverter.ToInt32(open, 280) == 11 && BitConverter.ToInt32(open, 284) == 0 && BitConverter.ToInt32(open, 288) == 62651 && BitConverter.ToInt32(open, 292) == 3, "open: name and version");
-                string[] names = { "SIM ON GROUND", "VERTICAL SPEED", "GROUND VELOCITY" }, units = { "Bool", "feet per minute", "knots" };
-                for (int i = 0; i < 3; i++)
+                string[] names = { "SIM ON GROUND", "VERTICAL SPEED", "GROUND VELOCITY", "PLANE LATITUDE", "PLANE LONGITUDE", "PLANE ALTITUDE", "PLANE HEADING DEGREES TRUE" },
+                    units = { "Bool", "feet per minute", "knots", "degrees", "degrees", "feet", "degrees" };
+                for (int i = 0; i < names.Length; i++)
                 {
                     byte[] d = ReadPacket(s);
                     Check(d.Length == 16 + 4 + 256 + 256 + 12 && BitConverter.ToUInt32(d, 8) == 0xF000000Cu && BitConverter.ToInt32(d, 12) == i + 1 && BitConverter.ToInt32(d, 16) == 1
@@ -169,9 +171,9 @@ namespace TropoCars
                 byte[] hello = Recv(2, new byte[292]);
                 s.Write(hello, 0, hello.Length);
                 // One reading split across two writes, then a pause event and a second reading in one write.
-                byte[] data = Recv(8, I(1), I(0), I(1), I(0), I(1), I(1), I(3), D(0), D(-231.5), D(141.0));
+                byte[] data = Recv(8, I(1), I(0), I(1), I(0), I(1), I(1), I(7), D(0), D(-231.5), D(141.0), D(39.8617), D(-104.6731), D(5600.0), D(172.0));
                 s.Write(data, 0, 20); s.Flush(); Thread.Sleep(100); s.Write(data, 20, data.Length - 20);
-                byte[] pause = Recv(4, I(0), I(1), I(1)), data2 = Recv(8, I(1), I(0), I(1), I(0), I(1), I(1), I(3), D(1), D(0), D(12.0));
+                byte[] pause = Recv(4, I(0), I(1), I(1)), data2 = Recv(8, I(1), I(0), I(1), I(0), I(1), I(1), I(7), D(1), D(0), D(12.0), D(0), D(0), D(0), D(0));
                 byte[] both = new byte[pause.Length + data2.Length];
                 pause.CopyTo(both, 0); data2.CopyTo(both, pause.Length);
                 s.Write(both, 0, both.Length);
@@ -182,6 +184,8 @@ namespace TropoCars
                     if (got.Count == 2)
                     {
                         Check(!got[0].OnGround && got[0].VerticalSpeedFpm == -231.5 && got[0].GroundSpeedKt == 141.0 && !got[0].Paused, "reading in the air");
+                        Check(got[0].HasPosition && got[0].Lat == 39.8617 && got[0].Lon == -104.6731 && got[0].AltFt == 5600.0 && got[0].HeadingDeg == 172.0, "position of the reading");
+                        Check(!got[1].HasPosition, "0, 0 is not a position");
                         Check(got[1].OnGround && got[1].GroundSpeedKt == 12.0 && got[1].Paused, "reading on the ground, paused");
                     }
                 }
@@ -193,9 +197,32 @@ namespace TropoCars
             server.Stop();
         }
 
+        static void Position()
+        {
+            Check(Math.Abs(Geo.DistNm(40.7884, -111.9778, 39.8617, -104.6731) - 340) < 3, "KSLC to KDEN is about 340 NM");
+            Check(Geo.DistNm(39.8617, -104.6731, 39.90, -104.60) < Geo.ArrivalNm && Geo.DistNm(39.8617, -104.6731, 38.8058, -104.7008) > 60, "inside and outside 5 NM");
+            FlightTracker f = new FlightTracker();
+            DateTime t = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            SimSample s = new SimSample(); s.OnGround = true; s.Lat = 40.78; s.Lon = -111.97;
+            f.Update(s, t);
+            Check(!f.Last.HasPosition, "no position is kept before a flight starts");
+            f.Begin();
+            f.Update(s, t.AddSeconds(1));
+            Check(f.Last.HasPosition && f.Last.Lat == 40.78, "the tracker keeps the latest position");
+            SimSample none = new SimSample(); none.OnGround = true;
+            f.Update(none, t.AddSeconds(2));
+            Check(f.Last.Lat == 40.78, "a reading without a position does not replace it");
+            s.Lat = 39.86; s.Lon = -104.67;
+            f.Update(s, t.AddSeconds(3));
+            Check(f.Last.Lat == 39.86 && f.Last.Lon == -104.67, "and it follows the aircraft");
+            f.Begin();
+            Check(!f.Last.HasPosition, "a new flight starts without a position");
+        }
+
         static int Main()
         {
             Tracker();
+            Position();
             XPlane();
             SimConnect();
             Console.WriteLine(failed == 0 ? "tropocars: " + passed + " checks passed" : "tropocars: " + failed + " FAILED, " + passed + " passed");
