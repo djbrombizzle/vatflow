@@ -22,7 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { distNm, PAY_STEP, PAY_STEP_HOURS, airlineValue, baseSharePrice } from "../tropo/tropo-core.js";
+import { distNm, payFile, airlineValue, baseSharePrice } from "../tropo/tropo-core.js";
 import { PAY_GROUPS } from "../tropo/tropo-data.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -258,7 +258,7 @@ fs.writeFileSync(path.join(OUT, "codes.json"), JSON.stringify({
   airports: Object.fromEntries([...usedAirports].sort().filter(c => /^[A-Z0-9]{3}$/.test(byIcao[c].iata || "")).map(c => [byIcao[c].iata, c])),
 }));
 // The pay scale, read by vatflow-hub to pay a flight filed by TropoCARS (tropo-cars.js).
-fs.writeFileSync(path.join(OUT, "pay.json"), JSON.stringify({ step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: PAY_GROUPS.map(g => ({ id: g.id, start: g.start, types: g.types })) }));
+fs.writeFileSync(path.join(OUT, "pay.json"), JSON.stringify(payFile(PAY_GROUPS, airlines)));
 // Base share prices for the stock market, read by vatflow-hub (tropo-stocks.js): a hundredth of each airline's purchase price.
 const payGroupOf = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));
 fs.writeFileSync(path.join(OUT, "stocks.json"), JSON.stringify({ base: Object.fromEntries(airlines.map(a => [a.code, baseSharePrice(airlineValue(a, payGroupOf))])) }));
