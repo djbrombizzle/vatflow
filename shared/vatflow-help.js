@@ -269,6 +269,56 @@ export const IDST_HELP = {
   footer: "For VATSIM simulation only — not for real-world ATC.",
 };
 
+export const COMMAND_CENTER_HELP = {
+  title: "Command Center — Help",
+  intro: "A national view of VATSIM traffic in the style of the FAA Air Traffic Control System Command Center (ATCSCC): the Traffic Situation Display (TSD), Monitor/Alert, the Flight Schedule Monitor, OIS, advisories, the National Playbook, CDRs and FEA/FCA. It reads the VATSIM feed, VATFLOW programs and FCAs. It never changes them: EDCTs are still issued from an FCA, ground stops and rates from Airport TMU. Advisories, FEAs, filters and window positions stay in this browser.",
+  sections: [
+    {
+      title: "Traffic Situation Display",
+      open: true,
+      items: [
+        "Every airborne VATSIM flight, drawn with the TSD aircraft symbol along its heading. Hover for a data block, click for <b>Flight Information</b> and its route.",
+        "<b>Flights</b> menu or the <b>Flight Count</b> window: type <b>PHL</b> (arrivals and departures), <b>ARR EWR</b>, <b>DEP ZNY</b>, <b>FROM DFW TO PHL</b> or <b>MIL</b>. Each filter gets a colour; Actv counts its airborne flights and Visib the ones on screen.",
+        "<b>Display</b>: TSD (light blue), ETMS (grey) or CCSD (black) colours, and preset views (CONUS, Northeast, North Atlantic, Pacific, Caribbean, Polar). The zoom panel on the right sets the width of the display in miles.",
+        "<b>Maps</b>: ARTCC boundaries, high/low/ultra-high sectors, TRACONs (partial), military and special use airspace, the 35 primary airports and airport status dots.",
+        "<b>Weather</b>: the NEXRAD radar mosaic (Iowa Environmental Mesonet) and convective SIGMETs drawn like CCFP boxes (tops, movement).",
+      ],
+    },
+    {
+      title: "Monitor/Alert",
+      items: [
+        "Each flight is flown forward along its filed route for 2 hours (climb and descent included). Sectors are counted per 15 minutes; airports count arrivals against AAR/4.",
+        "<b>Red</b>: active (airborne) flights alone exceed the MAP. <b>Yellow</b>: active plus proposed (not yet departed) flights do. Alerted sectors are hatched on the map.",
+        "Click an element for its Alert Graph (red active, yellow proposed, MAP line) and timeline. Click a time box for its flights. Each element's MAP can be changed; the sector default is under Alerts.",
+      ],
+    },
+    {
+      title: "Flight Schedule Monitor (FSM)",
+      items: [
+        "Pick an airport (or click it on the map). The time line shows each arrival at its ETA, coloured by arrival fix (STAR); the demand graph stacks the next 8 hours against the AAR.",
+        "<b>GDP modelling</b> (ration by schedule): set a rate, start, end and scope (all, 1st tier centers, or distance). Each proposed flight gets the first free arrival slot at or after its ETA and its departure moves by the same delay. Airborne and out-of-scope flights are exempt.",
+        "Turn the model into a <b>proposed</b> or <b>actual</b> CDM GDP advisory. To hold aircraft for real, issue EDCTs from an FCA (FCA Builder, IDST).",
+      ],
+    },
+    {
+      title: "OIS, Airport Status and advisories",
+      items: [
+        "<b>OIS</b>: ground delay programs (airports with VATFLOW EDCTs and GDP advisories), ground stops, delay info, restrictions (NTML) and FCAs.",
+        "<b>Airport Status</b> uses the fly.faa.gov legend: green 15 minutes or less, yellow 16 to 45, red over 45, orange when traffic is held at its departure point (ground stop or GDP), blue closed.",
+        "<b>Advisories</b>: ATCSCC-format operations plan (built from what is going on, next planning telcon every 2 hours), CDM ground stop, GDP, reroute (Playbook or CDR) and free text. Numbered per UTC day. Copy one to post it.",
+      ],
+    },
+    {
+      title: "Playbook, CDRs and FEA/FCA",
+      items: [
+        "<b>National Playbook</b>: the FAA severe weather plays (refreshed with <code>node scripts/build-playbook-data.mjs</code>). Draw a play on the TSD, filter its flights or issue a reroute advisory.",
+        "<b>CDR tool</b>: query the FAA coded departure routes by code, origin, destination, departure fix, route or remarks; send rows to the map.",
+        "<b>FEA</b>: draw a line or an area (FEA/FCA menu, double-click or Enter to finish), set an altitude band and a rate, and see the flights predicted to cross it per 15 minutes. <b>Model AFP</b> meters them like an airspace flow program. VATFLOW FCAs are listed too.",
+      ],
+    },
+  ],
+};
+
 export const TMU_TOOLS_HELP = {
   title: "Airport TMU — Quick reference",
   intro: "Airport capacity tools and monitoring: destination AAR programs, ground stops, restrictions, and recommended delay. This page does not issue a release time. Issue CFR / RDY only from an active FCA in IDST (or FCA Builder / Overview).",
