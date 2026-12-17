@@ -11,7 +11,7 @@ import {
   payYear, payRate, captainProgress, PAY_YEARS, HOURS_PER_PAY_YEAR,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -129,7 +129,20 @@ function takeCareer(career, rev) {
   account.dirty = false;
   st = cleanState(career);
   saveLocal();
+  payGrants();
   render();
+}
+/** Pays any one-time credit (GRANTS) owed to the signed-in pilot: once per career, once it has a first airline. */
+function payGrants() {
+  const name = Auth.getPilot()?.name?.trim().toLowerCase();
+  if (!account.pilot || !name || !started()) return;
+  for (const g of GRANTS) {
+    if (g.pilot.toLowerCase() !== name || (st.grants || []).includes(g.id)) continue;
+    (st.grants ||= []).push(g.id);
+    charge(g.amt, g.desc);
+    save();
+    toast(`${fmtMoney(g.amt)} added: ${g.desc}`);
+  }
 }
 async function pushCareer() {
   clearTimeout(account.timer);
@@ -161,7 +174,7 @@ async function syncAccount() {
   if (account.pilot !== id) return;
   if (!r.ok) { account.pilot = null; return; }   // not reachable: stay on this browser's copy, try again on the next page load
   if (r.career) takeCareer(r.career, r.rev);
-  else { account.rev = r.rev; if (started()) { account.dirty = true; pushCareer(); } }
+  else { account.rev = r.rev; if (started()) { account.dirty = true; pushCareer(); } payGrants(); if (st) render(); }
   renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard");
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") pushCareer(); });
@@ -887,6 +900,7 @@ const act = {
     charge(0, `Type rating ${GROUP[f.rating].name} (first rating, free)`);
     charge(0, `Airline ${a.name} (first airline, free)`);
     ui.sched = { here: true, page: 1 };
+    payGrants();
     location.hash = "#/dashboard";
     toast(`Welcome to ${a.name}. You are a ${GROUP[f.rating].name} First Officer at ${f.hub}.`);
   },

@@ -86,3 +86,10 @@ export const EQUIP = {
   SF3: "SF34", S20: "SB20", F50: "F50", EM2: "E120", BEH: "B190", BE1: "B190", J41: "JS41",
   CNC: "C208", DHT: "DHC6", PL2: "PC12",
 };
+
+// One-time credits for named pilots, e.g. test funds. Each is paid once per career, the first time a
+// signed-in pilot with that name (any letter case) has a career open; the career remembers the ids it was paid.
+// A pilot name is not unique, so anyone who takes the name gets the credit too: remove an entry when it has done its job.
+export const GRANTS = [
+  { id: "test-funds-2026-12", pilot: "djbrombizzle", amt: 100000, desc: "Test funds" },
+];
