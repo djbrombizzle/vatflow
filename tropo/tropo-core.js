@@ -303,6 +303,29 @@ export function airlineValue(a, groupOf) {
 }
 /** Base share price: a hundredth of the airline's purchase price. The hub multiplies it by the airline's market multiplier. */
 export const SHARES_PER_AIRLINE = 100;
+/**
+ * An airline's daily multipliers for a chart: one { day, m } for each of the `days` days ending on `endDay`.
+ * history: [[day, m]], a point for each day the multiplier changed (the hub's /tropo/stocks/CODE). It holds
+ * between points and was 1 before the first; with no history at all it has always been `current`.
+ */
+export function priceSeries(history, current, endDay, days) {
+  const hist = [...(history || [])].sort((a, b) => (a[0] < b[0] ? -1 : 1)), end = Date.parse(`${endDay}T00:00:00Z`), out = [];
+  let i = 0, m = hist.length ? 1 : current;
+  for (let n = days - 1; n >= 0; n--) {
+    const day = new Date(end - n * 86400000).toISOString().slice(0, 10);
+    while (i < hist.length && hist[i][0] <= day) m = hist[i++][1];
+    out.push({ day, m });
+  }
+  return out;
+}
+/** Round axis values covering lo..hi: about `count` ticks on a 1, 2, 2.5 or 5 step. */
+export function niceTicks(lo, hi, count = 4) {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / count, pow = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(k => k * pow).find(s => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
+}
 export const baseSharePrice = value => Math.round(value / SHARES_PER_AIRLINE * 100) / 100;
 export const sharePrice = (value, mult = 1) => Math.round(baseSharePrice(value) * mult * 100) / 100;
 
