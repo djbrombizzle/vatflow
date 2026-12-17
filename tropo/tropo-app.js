@@ -11,13 +11,17 @@ import {
   payRate, typeMinutes, dayTotals, dueBonuses, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
 const LS = "tropo.state.v1";
 const GROUP = Object.fromEntries(PAY_GROUPS.map(g => [g.id, g]));
 const GROUP_OF = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));   // aircraft type -> its pay group
+// Type ratings are bought one by one; each sits in the pay group of its aircraft and costs that group's rating price.
+const RATINGS = RATING_DATA.map(r => ({ ...r, group: GROUP_OF[r.types[0]], price: GROUP_OF[r.types[0]].rating }));
+const RATING = Object.fromEntries(RATINGS.map(r => [r.id, r]));
+const RATING_OF = Object.fromEntries(RATINGS.flatMap(r => r.types.map(t => [t, r])));   // aircraft type -> its type rating
 
 /* ---------- world data (tropo/data/, built by scripts/build-tropo-data.mjs) ---------- */
 
@@ -34,8 +38,10 @@ async function loadWorld() {
   AIRLINES = airlines.airlines.map(a => {
     const groups = [...new Set(a.types.map(t => GROUP_OF[t]).filter(Boolean))], ids = groups.map(g => g.id);
     const category = airlineCategory(a, AIRCRAFT), value = airlinePrice(a.pairs, ["Widebody", "Narrowbody", "Regional"].find(t => groups.some(g => g.tier === t)), groups.length);
-    // starter: a new pilot may take it as the free first airline, with one of starterGroups as the free rating
-    return { ...a, category, value, hubValue: hubPrice(value), starter: starterAirline(category, ids), starterGroups: starterRatings(ids) };
+    // starter: a new pilot may take it as the free first airline, with one of starterRatings as the free rating
+    const free = new Set(starterRatings(ids));
+    return { ...a, category, value, hubValue: hubPrice(value), starter: starterAirline(category, ids),
+      starterRatings: [...new Set(a.types.map(t => RATING_OF[t]).filter(r => r && free.has(r.group.id)))].map(r => r.id) };
   });
   AL = Object.fromEntries(AIRLINES.map(a => [a.code, a]));
   DATA_AS_OF = airlines.asOf;
@@ -93,7 +99,7 @@ function cleanState(s) {
   try {
     if (s && s.v === 2 && (s.location === null || AIRPORTS[s.location])) {
       // Airlines, hubs and ratings that are no longer in the data are dropped.
-      s.ratings = [...new Set(s.ratings.flatMap(id => OLD_RATINGS[id] || [id]))].filter(id => GROUP[id]);
+      s.ratings = [...new Set(s.ratings.flatMap(id => OLD_RATINGS[id] || [id]))].filter(id => RATING[id]);
       // Sector bonuses are paid for days after this one; a career from before the bonus starts counting today.
       s.bonusThrough ||= utcDay(Date.now() - 86400000);
       for (const [code, o] of Object.entries(s.owned)) {
@@ -201,10 +207,11 @@ function charge(amt, desc) {
 }
 const owns = code => !!st.owned[code];
 const hasHub = (code, icao) => !!st.owned[code]?.hubs.includes(icao);
-const rated = type => st.ratings.includes(GROUP_OF[type]?.id);
+const rated = type => st.ratings.includes(RATING_OF[type]?.id);
+const holds = g => st.ratings.some(id => RATING[id].group === g);   // any rating in this pay group
 /** Aircraft of an airline the pilot may fly: the airline has it and the pilot holds its rating. */
 const flyable = code => (AL[code]?.types || []).filter(rated);
-const groupsOf = a => [...new Set(a.types.map(t => GROUP_OF[t]).filter(Boolean))];
+const ratingsOf = a => RATINGS.filter(r => a.types.some(t => RATING_OF[t] === r));
 
 
 /* ---------- small HTML helpers ---------- */
@@ -310,7 +317,7 @@ view.dashboard = () => {
   const s = pilotStats(st.flights);
   const c = career();
   const stepMin = PAY_STEP_HOURS * 60;
-  const payRows = PAY_GROUPS.filter(g => st.ratings.includes(g.id)).map(g => `
+  const payRows = PAY_GROUPS.filter(holds).map(g => `
     <div style="margin-top:12px"><div class="row" style="font-size:13px"><b>${esc(g.name)}</b>
       <span class="sp mono" style="white-space:nowrap">${fmtMoney(groupRate(g, c))}/h</span></div>
       <div class="bar" title="${(((c[g.id] || 0) % stepMin) / 60).toFixed(1)} of ${PAY_STEP_HOURS} hours to the next $${PAY_STEP} raise"><i style="width:${(((c[g.id] || 0) % stepMin) / stepMin) * 100}%"></i></div></div>`).join("");
@@ -412,7 +419,7 @@ function importVerdict(fl) {
   if (!AIRPORTS[fl.dep] || !AIRPORTS[fl.arr]) return { ok: false, why: "One of its airports is not in Tropo's data." };
   const type = equipType(fl.equip, EQUIP, a.types, t => !!AIRCRAFT[t] && !!GROUP_OF[t]);
   if (!type) return { ok: false, why: `Tropo does not know its aircraft yet (${esc(fl.equipName || fl.equip || "not given")}).` };
-  if (!rated(type)) return { ok: false, why: `It is flown by the ${acName(type)}: you need the ${esc(GROUP_OF[type].name)} rating. <a href="#/assets" style="color:var(--dawn)">Type ratings</a>.` };
+  if (!rated(type)) return { ok: false, why: `It is flown by the ${acName(type)}: you need the ${esc(RATING_OF[type].name)} rating. <a href="#/assets" style="color:var(--dawn)">Type ratings</a>.` };
   // The hub says whether it is already listed (and checks again when the flight is submitted); the site's own copy is checked too.
   if (fl.listed || (legsCache[fl.airline] || []).some(l => sameFlight(l, fl)) || IMPORTS.some(i => sameFlight(i, fl))) {
     return { ok: false, why: `${esc(fl.flight)} ${fl.dep}-${fl.arr} is already on the schedule.` };
@@ -577,13 +584,13 @@ view.transactions = () => page("Transactions", `Balance <b class="price">${fmtMo
 view.start = () => {
   const f = ui.start ||= { page: 1 }, a = AL[f.code];
   if (a?.starter) {
-    const groups = a.starterGroups.map(id => GROUP[id]);
-    if (!a.starterGroups.includes(f.rating)) f.rating = groups[0].id;
+    const groups = a.starterRatings.map(id => RATING[id]);
+    if (!a.starterRatings.includes(f.rating)) f.rating = groups[0].id;
     if (!a.hubs.includes(f.hub)) f.hub = a.hubs[0];
     return page("Start your career", `Step 2 of 2: your first type rating and home hub at ${esc(a.name)}. Both are free.`, `
       <div class="card narrow"><header>${alBadge(a.code, true)}<span class="sp"></span><button class="btn sm ghost" data-act="start-back">Pick another airline</button></header><div class="body">
-        <label class="f">Type rating</label><select data-f="start.rating">${groups.map(g => `<option value="${g.id}" ${g.id === f.rating ? "selected" : ""}>${esc(g.name)} (${a.types.filter(t => GROUP_OF[t] === g).join(", ")})</option>`).join("")}</select>
-        <p class="hint">Starts at ${fmtMoney(GROUP[f.rating].start)} an hour and rises $${PAY_STEP} for every ${PAY_STEP_HOURS} hours you fly it. The rating is yours for good, at every airline you own later.</p>
+        <label class="f">Type rating</label><select data-f="start.rating">${groups.map(g => `<option value="${g.id}" ${g.id === f.rating ? "selected" : ""}>${esc(g.name)} (${a.types.filter(t => RATING_OF[t] === g).join(", ")})</option>`).join("")}</select>
+        <p class="hint">Starts at ${fmtMoney(RATING[f.rating].group.start)} an hour and rises $${PAY_STEP} for every ${PAY_STEP_HOURS} hours you fly in its pay group (${esc(RATING[f.rating].group.name)}). The rating is yours for good, at every airline you own later.</p>
         <label class="f">Home hub</label><select data-f="start.hub">${a.hubs.map(h => `<option value="${h}" ${h === f.hub ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>
         <p class="hint">You start here with ${fmtMoney(0)}. Everything else (more ratings, hubs and airlines) you buy with flight pay.</p>
         <button class="btn pri" data-act="start-go" style="margin-top:14px">Start career</button>
@@ -605,7 +612,7 @@ view.start = () => {
         { h: "Name", cell: x => alBadge(x.code, true) },
         { h: "Kind", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>` },
         { h: "Region", cell: x => x.region },
-        { h: "Flies", cell: x => `<span style="white-space:normal">${x.starterGroups.map(id => esc(GROUP[id].name)).join(", ")}</span>` },
+        { h: "Flies", cell: x => `<span style="white-space:normal">${x.starterRatings.map(id => esc(RATING[id].name)).join(", ")}</span>` },
         { h: "Routes", cls: "r", cell: x => x.pairs.toLocaleString("en-US") },
         { h: "", cls: "r", cell: x => `<button class="btn sm pri" data-act="start-pick" data-code="${x.code}">Choose</button>` },
       ], p.rows, { empty: "No starting airlines match these filters." })}${pager(p, "start")}</div>
@@ -658,10 +665,10 @@ view.airline = code => {
         { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, a.hubValue) : h === freeHub(a) ? '<span class="tag teal">Free with the airline</span>' : `<span class="price">${fmtMoney(a.hubValue)}</span>` },
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
-        { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => GROUP_OF[t] === g).map(acName).join(", ")}</div>` },
-        { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(groupRate(g))}</span>` },
-        { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>' : buyBtn("buy-rating", g.id, g.rating) },
-      ], groupsOf(a))}</div>
+        { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => RATING_OF[t] === g).map(acName).join(", ")}</div>` },
+        { h: "Your pay / h", cls: "r", cell: g => `<span class="mono" title="Pay group: ${esc(g.group.name)}">${fmtMoney(groupRate(g.group))}</span>` },
+        { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>' : buyBtn("buy-rating", g.id, g.price) },
+      ], ratingsOf(a))}</div>
     </div>`);
 };
 
@@ -714,7 +721,7 @@ view.airfare = () => {
 
 view.assets = () => {
   const codes = Object.keys(st.owned);
-  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * AL[c].hubValue, 0) + st.ratings.reduce((s, id) => s + GROUP[id].rating, 0);
+  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * AL[c].hubValue, 0) + st.ratings.reduce((s, id) => s + RATING[id].price, 0);
   const c = career();
   return page("Career Assets", `${codes.length} airlines &middot; ${st.ratings.length} type ratings &middot; purchase value <b class="price">${fmtMoney(worth)}</b>`, `
     <div class="grid g2">${codes.map(code => `
@@ -723,11 +730,12 @@ view.assets = () => {
       <div class="muted" style="font-size:12px;margin-top:14px">Aircraft you can fly here</div><div class="hubs">${flyable(code).map(t => `<span class="hub locked" title="${acName(t)}">${t}</span>`).join("") || '<span class="muted">None yet: you hold no rating for its aircraft.</span>'}</div>
     </div></div>`).join("")}</div>
     <div class="card" style="margin-top:16px"><header>Type ratings<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Yours for good, at every airline you own</span></header>${table([
-      { h: "Rating", cell: g => `<b>${esc(g.name)}</b> <span class="muted">${esc(g.aircraft)}</span>` },
-      { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(groupRate(g, c))}</span>` },
+      { h: "Rating", cell: g => `<b>${esc(g.name)}</b>` },
+      { h: "Pay group", cell: g => `<span class="muted">${esc(g.group.name)}</span>` },
+      { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(groupRate(g.group, c))}</span>` },
       { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>'
-        : `<button class="btn sm pri" data-act="buy-rating" data-id="${g.id}" ${st.balance < g.rating ? 'disabled title="Not enough balance"' : ""}>Buy ${fmtMoney(g.rating)}</button>` },
-    ], PAY_GROUPS)}</div>`);
+        : `<button class="btn sm pri" data-act="buy-rating" data-id="${g.id}" ${st.balance < g.price ? 'disabled title="Not enough balance"' : ""}>Buy ${fmtMoney(g.price)}</button>` },
+    ], RATINGS)}</div>`);
 };
 
 view.pay = () => {
@@ -736,7 +744,7 @@ view.pay = () => {
     <div class="grid g2" style="align-items:start">
       <div class="card"><header>Hourly pay</header><div class="body">
         <p style="margin-top:0">Each aircraft group has a starting rate per block hour. Your rate on a group rises <b>$${PAY_STEP} an hour for every ${PAY_STEP_HOURS} hours</b> you fly it.</p>
-        <p class="hint">Hours count per group: time on the A320 raises your A320 / 737 pay, not your widebody pay.</p></div></div>
+        <p class="hint">Type ratings are bought one aircraft at a time (the A320 and the 737 are separate ratings), but hours count per pay group: time on the A320 also raises your 737 pay.</p></div></div>
       <div class="card"><header>Sector bonus</header><div class="body">
         <p style="margin-top:0">Fly <b>more than ${BONUS_AFTER} flights in a day</b> and you earn ${BONUS_PER_FLIGHT * 100}% of that day's flight pay for every flight over ${BONUS_AFTER}. Six flights paying $500 in total earn 15%: $75.</p>
         <p class="hint">Days run on UTC and the bonus is paid when the day ends, at 0000Z. ${todayLine()}</p></div></div>
@@ -744,9 +752,10 @@ view.pay = () => {
     <div class="card" style="margin-top:16px">${table([
       { h: "Aircraft", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${esc(g.aircraft)}</div>` },
       { h: "Starts at", cls: "r", cell: g => `<span class="mono">${fmtMoney(g.start)}/h</span>` },
-      { h: "Type rating", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>' : `<span class="price">${fmtMoney(g.rating)}</span>` },
+      { h: "Each type rating", cls: "r", cell: g => `<span class="price">${fmtMoney(g.rating)}</span>` },
+      { h: "Rated", cls: "r", cell: g => { const all = RATINGS.filter(r => r.group === g), n = all.filter(r => st.ratings.includes(r.id)).length; return n ? `<span class="tag teal" title="${all.filter(r => st.ratings.includes(r.id)).map(r => esc(r.name)).join(", ")}">${n} of ${all.length}</span>` : `<span class="muted">0 of ${all.length}</span>`; } },
       { h: "Your hours", cls: "r", cell: g => `<span class="mono">${((c[g.id] || 0) / 60).toFixed(1)}</span>` },
-      { h: "Your pay", cls: "r", cell: g => `<span class="mono ${st.ratings.includes(g.id) ? "pos" : ""}">${fmtMoney(groupRate(g, c))}/h</span>` },
+      { h: "Your pay", cls: "r", cell: g => `<span class="mono ${holds(g) ? "pos" : ""}">${fmtMoney(groupRate(g, c))}/h</span>` },
     ], PAY_GROUPS)}</div>`);
 };
 
@@ -921,16 +930,16 @@ const act = {
   "start-back"() { ui.start.code = null; },
   "start-go"() {
     const f = ui.start, a = AL[f?.code];
-    if (started() || !a?.starter || !a.starterGroups.includes(f.rating) || !a.hubs.includes(f.hub)) return;
+    if (started() || !a?.starter || !a.starterRatings.includes(f.rating) || !a.hubs.includes(f.hub)) return;
     st.owned[a.code] = { hubs: [f.hub] };
     st.ratings = [f.rating];
     st.location = f.hub;
-    charge(0, `Type rating ${GROUP[f.rating].name} (first rating, free)`);
+    charge(0, `Type rating ${RATING[f.rating].name} (first rating, free)`);
     charge(0, `Airline ${a.name} (first airline, free)`);
     ui.sched = { here: true, page: 1 };
     payGrants();
     location.hash = "#/dashboard";
-    toast(`Welcome to ${a.name}. You are based at ${f.hub}, rated on ${GROUP[f.rating].name}.`);
+    toast(`Welcome to ${a.name}. You are based at ${f.hub}, rated on the ${RATING[f.rating].name}.`);
   },
   "buy-airline"(d) {
     const a = AL[d.code];
@@ -946,10 +955,10 @@ const act = {
     charge(-AL[d.code].hubValue, `Hub ${d.id} (${AL[d.code].name})`);
   },
   "buy-rating"(d) {
-    const g = GROUP[d.id];
-    if (!g || st.ratings.includes(g.id) || st.balance < g.rating) return;
+    const g = RATING[d.id];
+    if (!g || st.ratings.includes(g.id) || st.balance < g.price) return;
     st.ratings.push(g.id);
-    charge(-g.rating, `Type rating ${g.name}`);
+    charge(-g.price, `Type rating ${g.name}`);
     toast(`${g.name} rating added. It is good at every airline you own.`);
   },
   "auth-mode"(d) { ui.authMode = d.m; ui.msg = {}; },

@@ -5,7 +5,7 @@ import {
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, sectorBonus, dayTotals, dueBonuses, utcDay, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, RATINGS, OLD_RATINGS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -85,6 +85,12 @@ assert(Object.values(AIRCRAFT).every(a => a.cat && a.kt > 100 && a.range > 300),
 const groupOf = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));
 assert(PAY_GROUPS.flatMap(g => g.types).length === Object.keys(groupOf).length, "no aircraft type is in two pay groups");
 assert(PAY_GROUPS.every(g => g.start > 0 && g.rating > 0 && AIRLINE_BANDS[g.tier]) && PAY_GROUPS.every((g, i) => !i || (g.start > PAY_GROUPS[i - 1].start && g.rating > PAY_GROUPS[i - 1].rating)), "every pay group has a rate, a rating price and a tier, each bigger than the last");
+// Type ratings: every aircraft is in exactly one, a rating never spans two pay groups, and the A320 and 737 are separate.
+const ratedTypes = RATINGS.flatMap(r => r.types), ratingOf = t => RATINGS.find(r => r.types.includes(t));
+assert(ratedTypes.length === new Set(ratedTypes).size && ratedTypes.length === Object.keys(groupOf).length && ratedTypes.every(t => groupOf[t]), "every aircraft type has exactly one type rating");
+assert(RATINGS.every(r => new Set(r.types.map(t => groupOf[t].id)).size === 1), "a type rating sits in one pay group");
+assert(ratingOf("A320") !== ratingOf("B738") && groupOf.A320 === groupOf.B738, "A320 and 737 are separate ratings on the same pay group");
+assert(Object.values(OLD_RATINGS).flat().every(id => RATINGS.some(r => r.id === id)), "old ratings map to ratings that exist");
 const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
 assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
 assert(AIRLINES.length > 500, "worldwide airlines");
