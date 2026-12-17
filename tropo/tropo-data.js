@@ -1,6 +1,6 @@
 /**
- * Tropo virtual airline: career rules (pay, prices, ranks) and sample data for
- * the parts the hub does not serve yet (other pilots, the starting logbook).
+ * Tropo virtual airline: career rules (pay, prices, ranks) and sample
+ * challenges and achievements.
  * Airlines, airports, aircraft and flights are real: tropo/data/, built by
  * scripts/build-tropo-data.mjs.
  */
@@ -68,14 +68,6 @@ export const PROFILE_ITEMS = [
   P("g-diamond", "badge", "Diamond", 12000, "\u25C6"),
 ];
 export const MAX_BADGES = 3;
-
-// Other pilots (leaderboard, community, live map). Invented names.
-export const PILOTS = [
-  ["Marlow Finch", "KDEN", 2140.5, 1012, -142], ["Ines Carrow", "EGLL", 1688.2, 731, -118], ["Teodor Vale", "KJFK", 1203.9, 640, -201],
-  ["Priya Halden", "CYYZ", 944.4, 488, -96], ["Okon Brandt", "KATL", 761.0, 402, -177], ["Saoirse Lund", "EIDW", 512.7, 233, -131],
-  ["Dario Pell", "KMIA", 388.3, 214, -256], ["Juno Abara", "KSEA", 240.1, 139, -164], ["Wes Tamura", "PHNL", 96.6, 51, -188],
-  ["Callum Reyes", "KORD", 41.2, 22, -233],
-].map(([name, base, hours, flights, avgLanding], i) => ({ id: `p${i}`, name, base, hours, flights, avgLanding }));
 
 export const CHALLENGES = [
   { id: "c1", title: "Florida Hopper", desc: "Land at five different Florida airports.", goal: 5, reward: 400, apts: ["KMIA", "KFLL", "KMCO", "KTPA", "KSRQ", "KJAX", "KPBI", "KSFB"] },
