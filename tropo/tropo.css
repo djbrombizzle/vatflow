@@ -97,7 +97,24 @@ h1 + .card, h1 + .grid, h1 + .stats, h1 + .split { margin-top: 20px; }
 .tbl .c { text-align: center; }
 .tbl td.code, .code { font-family: var(--mono); font-size: 13px; }
 .tbl tr.next td { background: #1b1711; }
-.tbl-scroll { overflow-x: auto; }
+.tbl-scroll { overflow-x: auto; scrollbar-color: #33414a transparent; scrollbar-width: thin; container-type: inline-size; }
+/* Keep wide lists inside the card: city names shorten, a cell marked "wrap" lets its buttons wrap,
+   and when the card itself is narrow the padding tightens and long button labels give way to short ones. */
+.tbl .city { display: inline-block; max-width: clamp(7ch, 9vw, 24ch); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.tbl td.wrap { white-space: normal; min-width: 132px; }
+.tbl td.wrap .acts { flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.tbl td.wrap select { max-width: 124px; }
+.tbl .short { display: none; }
+@container (max-width: 900px) {
+  .tbl th, .tbl td { padding-left: 8px; padding-right: 8px; }
+  .tbl .city { max-width: 11ch; }
+  .tbl .opt { display: none; }
+  .tbl .long { display: none; }
+  .tbl .short { display: inline; }
+}
+@container (max-width: 700px) {
+  .tbl .city { display: none; }
+}
 .tbl.pay th, .tbl.pay td { padding: 7px 8px; font-size: 12px; }
 .tbl.pay td.r { font-family: var(--mono); }
 .tbl.pay .now { background: #1b1711; }
