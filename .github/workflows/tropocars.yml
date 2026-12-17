@@ -30,9 +30,10 @@ jobs:
         run: |
           $m = Select-String -Path tropocars/src/Api.cs -Pattern 'Version = "([0-9.]+)"'
           $v = $m.Matches[0].Groups[1].Value
-          New-Item -ItemType Directory TropoCARS | Out-Null
-          Copy-Item tropocars/bin/TropoCARS.exe, tropocars/README.md TropoCARS
-          Compress-Archive -Path TropoCARS -DestinationPath TropoCARS.zip
+          # Not ./TropoCARS: on Windows that is the same folder as ./tropocars.
+          New-Item -ItemType Directory pkg/TropoCARS -Force | Out-Null
+          Copy-Item tropocars/bin/TropoCARS.exe, tropocars/README.md pkg/TropoCARS
+          Compress-Archive -Path pkg/TropoCARS -DestinationPath TropoCARS.zip
           "CARS_VERSION=$v" >> $env:GITHUB_ENV
 
       - uses: actions/upload-artifact@v4
