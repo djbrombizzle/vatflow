@@ -7,7 +7,7 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payYear, payRate, captainProgress, PAY_YEARS, HOURS_PER_PAY_YEAR,
 } from "./tropo-core.js";
 import {
@@ -190,9 +190,18 @@ const aptCity = icao => esc(AIRPORTS[icao]?.city || AIRPORTS[icao]?.name || "");
 const apt = icao => `<span class="code" title="${aptTitle(icao)}">${esc(icao)}</span>`;
 
 /** cols: [{ h, cls, cell(row) }] */
-function table(cols, rows, { empty = "Nothing here yet.", rowCls } = {}) {
+/**
+ * cols: { h, cell, cls, sort }. With `sort` = { key, col, dir } (ui[key].sort holds the choice), a column
+ * that has a `sort` id gets a header that sorts by it; the caller does the sorting.
+ */
+function table(cols, rows, { empty = "Nothing here yet.", rowCls, sort } = {}) {
   if (!rows.length) return `<div class="empty">${empty}</div>`;
-  return `<div class="tbl-scroll"><table class="tbl"><thead><tr>${cols.map(c => `<th class="${c.cls || ""}">${c.h}</th>`).join("")}</tr></thead><tbody>` +
+  const head = c => {
+    if (!sort || !c.sort) return `<th class="${c.cls || ""}">${c.h}</th>`;
+    const on = sort.col === c.sort, dir = on ? (sort.dir < 0 ? "descending" : "ascending") : "none";
+    return `<th class="${c.cls || ""}" aria-sort="${dir}"><button class="th-sort ${on ? "on" : ""}" data-act="sort" data-key="${sort.key}" data-col="${c.sort}" title="Sort by ${esc(c.h.toLowerCase())}">${c.h}<i>${on ? (sort.dir < 0 ? "&#9660;" : "&#9650;") : ""}</i></button></th>`;
+  };
+  return `<div class="tbl-scroll"><table class="tbl"><thead><tr>${cols.map(head).join("")}</tr></thead><tbody>` +
     rows.map(r => `<tr class="${rowCls ? rowCls(r) : ""}">${cols.map(c => `<td class="${c.cls || ""}">${c.cell(r)}</td>`).join("")}</tr>`).join("") +
     `</tbody></table></div>`;
 }
@@ -392,25 +401,40 @@ view.schedules = () => {
   if (!types.length) body = `<div class="empty">You hold no type rating for an aircraft ${esc(AL[f.airline].name)} flies. Get one on <a href="#/airline/${f.airline}" style="color:var(--dawn)">its page</a>.</div>`;
   else if (!all) body = '<div class="empty">Loading flights&hellip;</div>';
   else {
-    // Imported flights come with their real aircraft, so they show whatever aircraft is picked, as long as the pilot is rated on it.
+    // One row per city pair: its flight numbers are chosen when bidding. Imported flights come with their
+    // real aircraft, so each is its own row, shown whatever aircraft is picked, as long as the pilot is rated on it.
     const typeOf = s => s.type || f.type;
-    let rows = [...filterFlights(importsOf(f.airline, all), { dep: f.dep, arr: f.arr }).filter(s => rated(s.type)),
-      ...filterFlights(all, { dep: f.dep, arr: f.arr }).filter(s => fitsRange(f.type, s.distNm))];
+    let rows = [...filterFlights(importsOf(f.airline, all), { dep: f.dep, arr: f.arr }).filter(s => rated(s.type)).map(s => ({ ...s, key: s.id, flights: [s] })),
+      ...groupPairs(filterFlights(all, { dep: f.dep, arr: f.arr }).filter(s => fitsRange(f.type, s.distNm)))];
     if (f.here) rows = rows.filter(s => s.dep === st.location);
-    rows.sort((a, b) => !!b.imp - !!a.imp || a.dep.localeCompare(b.dep) || a.arr.localeCompare(b.arr) || a.flight.localeCompare(b.flight, "en", { numeric: true }));
+    const c = career(), bidIds = new Set(st.bids.map(b => b.id + b.dep)), block = s => blockMinutes(s.distNm, AIRCRAFT[typeOf(s)].kt);
+    const open = s => s.flights.filter(x => !bidIds.has(x.id + x.dep));   // flight numbers not bid yet
+    const SORT = { flights: s => s.flights.length, dep: s => s.dep, arr: s => s.arr, dist: s => s.distNm, block, pay: s => payFor(typeOf(s), block(s), c) };
+    const sort = SORT[f.sort?.col] ? f.sort : { col: "dep", dir: 1 };
+    rows = sortRows(sortRows(sortRows(rows, s => s.arr), s => s.dep), SORT[sort.col], sort.dir);
+    if (!f.sort) rows = sortRows(rows, s => (s.imp ? 0 : 1));   // unsorted: imported flights first
     const p = paginate(rows, f.page, 15);
     f.page = p.page;
-    const c = career(), bidIds = new Set(st.bids.map(b => b.id + b.dep)), block = s => blockMinutes(s.distNm, AIRCRAFT[typeOf(s)].kt);
+    const bidCell = s => {
+      const left = open(s);
+      if (!left.length) return '<span class="tag teal">Bid</span>';
+      if (s.flights.length === 1) return `<button class="btn sm pri" data-act="bid" data-id="${left[0].id}" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button>`;
+      if (f.pick !== s.key) return `<button class="btn sm pri" data-act="bid-pick" data-pair="${s.key}" title="Choose one of ${left.length} flight numbers">Bid</button>`;
+      return `<select id="schedNum" aria-label="Flight number ${s.dep} to ${s.arr}">${left.map(x => `<option value="${x.id}">${esc(x.flight)}</option>`).join("")}</select>
+        <button class="btn sm pri" data-act="bid-num" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button><button class="btn sm ghost" data-act="bid-pick" data-pair="">Cancel</button>`;
+    };
     body = table([
-      { h: "Flight", cell: s => flightCell(s) + (s.imp ? ` <span class="tag teal" title="Imported${s.by ? ` by ${esc(s.by)}` : ""} from a real ${acName(s.type)} flight departing ${zulu(s.depTime)}. Stays until the next schedule update.">Imported &middot; ${esc(s.type)}</span>` : "") },
-      { h: "Dep", cell: s => `${apt(s.dep)} <span class="muted">${aptCity(s.dep)}</span>` },
-      { h: "Arr", cell: s => `${apt(s.arr)} <span class="muted">${aptCity(s.arr)}</span>` },
-      { h: "Distance", cls: "r", cell: s => `${s.distNm} nm` },
-      { h: "Block", cls: "r", cell: s => fmtDuration(block(s)) },
-      { h: "Pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(typeOf(s), block(s), c))}</span>` },
-      { h: "", cls: "r", cell: s => `<span class="acts"><a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware">FlightAware</a>${
-        bidIds.has(s.id + s.dep) ? '<span class="tag teal">Bid</span>' : `<button class="btn sm pri" data-act="bid" data-id="${s.id}" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button>`}</span>` },
-    ], p.rows, { empty: f.here && !f.dep
+      { h: "Flights", sort: "flights", cell: s => s.imp
+        ? flightCell(s) + ` <span class="tag teal" title="Imported${s.by ? ` by ${esc(s.by)}` : ""} from a real ${acName(s.type)} flight departing ${zulu(s.depTime)}. Stays until the next schedule update.">Imported &middot; ${esc(s.type)}</span>`
+        : s.flights.length === 1 ? flightCell(s.flights[0])
+        : `<span class="al" style="--h:${hue(s.airline)}" title="${s.flights.map(x => esc(x.flight)).join(", ")}"><i>${esc(s.airline)}</i><span>${s.flights.length} flights</span></span>` },
+      { h: "Dep", sort: "dep", cell: s => `${apt(s.dep)} <span class="muted">${aptCity(s.dep)}</span>` },
+      { h: "Arr", sort: "arr", cell: s => `${apt(s.arr)} <span class="muted">${aptCity(s.arr)}</span>` },
+      { h: "Distance", sort: "dist", cls: "r", cell: s => `${s.distNm} nm` },
+      { h: "Block", sort: "block", cls: "r", cell: s => fmtDuration(block(s)) },
+      { h: "Pay", sort: "pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(typeOf(s), block(s), c))}</span>` },
+      { h: "", cls: "r", cell: s => `<span class="acts">${f.pick === s.key ? "" : `<a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware">FlightAware</a>`}${bidCell(s)}</span>` },
+    ], p.rows, { sort: { key: "sched", ...sort }, empty: f.here && !f.dep
       ? `${esc(AL[f.airline].name)} has no flights the ${acName(f.type)} can fly from ${st.location}. Untick "Departing ${st.location}" to see the whole network, or reposition with <a href="#/airfare" style="color:var(--dawn)">Purchase Airfare</a>.`
       : "No flights match these filters." }) + pager(p, "sched");
   }
@@ -426,7 +450,7 @@ view.schedules = () => {
         <div class="checks" style="margin-top:14px">
           <label><input type="checkbox" data-f="sched.here" ${f.here ? "checked" : ""}> Departing ${st.location}</label>
         </div>
-        <p class="hint">Flights have no set departure time: fly a bid whenever you like. Data as of ${esc(DATA_AS_OF)}.</p>
+        <p class="hint">One row per route: press Bid to choose its flight number. Click a column heading to sort. Flights have no set departure time: fly a bid whenever you like. Data as of ${esc(DATA_AS_OF)}.</p>
       </div></div>
       <div class="card">${body}</div>
     </div>`);
@@ -791,6 +815,15 @@ function render() {
 /* ---------- actions ---------- */
 
 const act = {
+  // A column heading: sort by it, or flip the direction if it is already the sort.
+  sort(d) {
+    const v = ui[d.key], cur = v.sort;
+    v.sort = { col: d.col, dir: cur?.col === d.col ? -cur.dir : 1 };
+    if ("page" in v) v.page = 1;
+  },
+  // Bid on a route with several flight numbers: open (or close) the flight-number choice on that row.
+  "bid-pick"(d) { ui.sched.pick = d.pair || null; },
+  "bid-num"(d) { const id = $("#schedNum")?.value; if (id) act.bid({ id, dep: d.dep, arr: d.arr }); },
   bid(d) {
     const f = ui.sched, s = [...IMPORTS, ...(legsCache[f.airline] || [])].find(x => x.id === d.id && x.dep === d.dep && x.arr === d.arr);
     if (!s || !owns(s.airline)) return;
@@ -798,6 +831,7 @@ const act = {
     const type = s.imp ? s.type : f.type;
     if (s.imp ? !rated(type) : !flyable(s.airline).includes(type) || !fitsRange(type, s.distNm)) return;
     st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type, minutes: blockMinutes(s.distNm, AIRCRAFT[type].kt), uid: `b${Date.now()}` });
+    f.pick = null;
     toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
   },
   unbid(d) { st.bids = st.bids.filter(b => b.uid !== d.id); },

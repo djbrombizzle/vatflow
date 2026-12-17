@@ -132,6 +132,27 @@ export function filterFlights(rows, f = {}) {
     (!status.length || !r.status || status.includes(r.status)));
 }
 
+/**
+ * Schedule flights grouped by city pair: one row per departure and arrival, with all its flight
+ * numbers in `flights` (sorted by number). Rows keep the order in which their pair first appears.
+ */
+export function groupPairs(legs) {
+  const pairs = new Map();
+  for (const l of legs) {
+    const key = `${l.dep}-${l.arr}`;
+    if (!pairs.has(key)) pairs.set(key, { key, airline: l.airline, dep: l.dep, arr: l.arr, distNm: l.distNm, flights: [] });
+    pairs.get(key).flights.push(l);
+  }
+  for (const p of pairs.values()) p.flights.sort((a, b) => a.flight.localeCompare(b.flight, "en", { numeric: true }));
+  return [...pairs.values()];
+}
+
+/** rows sorted by value(row): numbers numerically, text alphabetically; dir -1 reverses. Stable; does not change rows. */
+export function sortRows(rows, value, dir = 1) {
+  return rows.map((r, i) => [value(r), i, r]).sort(([a, i], [b, j]) =>
+    ((typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", { numeric: true })) || i - j) * (dir < 0 ? -1 : 1)).map(x => x[2]);
+}
+
 export function paginate(rows, page, per) {
   const pages = Math.max(1, Math.ceil(rows.length / per));
   const p = Math.min(Math.max(1, page), pages);
