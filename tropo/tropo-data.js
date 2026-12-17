@@ -9,8 +9,8 @@
 //   start  hourly rate (USD per block hour) when the pilot first flies the group; it rises $5 for every
 //          10 hours flown on the group (payRate in tropo-core.js)
 //   tier   size class, used to price airlines (AIRLINE_BANDS in tropo-core.js)
-//   rating price of the group's type rating: one rating covers the whole group, and it belongs to the
-//          pilot, so it is good at every airline they own
+//   rating price of each type rating in the group (RATINGS below); a rating belongs to the pilot, so it is
+//          good at every airline they own
 const G = (id, name, aircraft, start, tier, rating, types) => ({ id, name, aircraft, start, tier, rating, types: types.split(" ") });
 export const PAY_GROUPS = [
   G("reg", "Regional jets and turboprops", "CRJ, ERJ, E-Jets, BAe 146, Fokker 70, ATR, Dash 8, Saab, commuter and business aircraft", 100, "Regional", 2000,
@@ -25,8 +25,31 @@ export const PAY_GROUPS = [
     "B772 B77L B773 B77W B788 B789 B78X A359 A35K A332 A333 A338 A339 A337 A342 A343 A345 A346 B744 B748 MD11 DC10 IL96 IL76 A124"),
   G("a380", "A380", "A380", 250, "Widebody", 6000, "A388"),
 ];
-// Rating ids from the earlier, finer pay scale -> the groups that replace them (saved careers are moved over).
-export const OLD_RATINGS = { rj: ["reg"], tp: ["reg"], comm: ["reg"], biz: ["reg"], ejet: ["reg"], b717: ["a220"], b737: ["a320"], vlw: ["a380", "wide"] };
+// Type ratings: bought one at a time, per aircraft family. A rating's pay group (and its price) is the
+// PAY_GROUPS entry that holds its aircraft, so the A320 and the 737 are two purchases on one pay scale.
+const R = (id, name, types) => ({ id, name, types: types.split(" ") });
+export const RATINGS = [
+  R("CRJ", "CRJ", "CRJ1 CRJ2 CRJ7 CRJ9 CRJX"), R("ERJ", "ERJ-135 / 145", "E135 E145"), R("EJET", "E-Jet", "E170 E75L E75S E190 E195 E290 E295"),
+  R("BAE146", "BAe 146 / Avro RJ", "B461 B462 B463 RJ85 RJ1H"), R("F70", "Fokker 70", "F70"), R("D328", "Dornier 328JET", "J328"),
+  R("SSJ", "Superjet 100", "SU95"), R("ARJ21", "ARJ21", "AJ27"),
+  R("ATR", "ATR 42 / 72", "AT43 AT45 AT46 AT72 AT73 AT75 AT76"), R("DASH8", "Dash 8", "DH8A DH8B DH8C DH8D"), R("SAAB", "Saab 340 / 2000", "SF34 SB20"),
+  R("F50", "Fokker 50", "F50"), R("E120", "Brasilia", "E120"),
+  R("COMMUTER", "Commuter turboprops", "B190 JS41 C208 DHC6 PC12 BE20 P212"),
+  R("BIZJET", "Business jets", "GLEX GL5T GL7T GLF4 GLF5 GLF6 GA5C GA7C F900 FA7X E35L CL60 C56X C680 C68A C700 C750 C25B E55P E545 E550 LJ45 LJ60 CL30 CL35 GALX G280 F2TH PC24 H25B"),
+  R("A220", "A220", "BCS1 BCS3"), R("B717", "717", "B712"), R("MD80", "MD-80 / MD-90", "MD82 MD83 MD88 MD90"), R("F100", "Fokker 100", "F100"), R("C919", "C919", "C919"),
+  R("A320", "A320 family", "A318 A319 A19N A320 A20N A321 A21N"), R("B737", "737", "B733 B734 B735 B736 B737 B738 B739 B37M B38M B39M B3XM"),
+  R("B757", "757", "B752 B753"), R("B767", "767", "B762 B763 B764"), R("A300", "A300 / A310", "A306 A310"),
+  R("B777", "777", "B772 B77L B773 B77W"), R("B787", "787", "B788 B789 B78X"), R("A350", "A350", "A359 A35K"),
+  R("A330", "A330", "A332 A333 A338 A339 A337"), R("A340", "A340", "A342 A343 A345 A346"), R("B747", "747", "B744 B748"),
+  R("MD11", "MD-11 / DC-10", "MD11 DC10"), R("IL96", "Il-96", "IL96"), R("IL76", "Il-76", "IL76"), R("AN124", "An-124", "A124"),
+  R("A380", "A380", "A388"),
+];
+// Rating ids from the first pay scale (one rating per group) -> the ratings that replace them (saved careers are moved over).
+export const OLD_RATINGS = {
+  rj: ["CRJ", "ERJ", "EJET", "BAE146", "F70", "D328", "SSJ", "ARJ21"], ejet: ["EJET"], tp: ["ATR", "DASH8", "SAAB", "F50", "E120", "COMMUTER"], comm: ["COMMUTER"], biz: ["BIZJET"],
+  a220: ["A220"], b717: ["B717", "MD80", "F100", "C919"], a320: ["A320"], b737: ["B737"], b757: ["B757", "B767", "A300"],
+  wide: ["B777", "B787", "A350", "A330", "A340", "B767", "MD11", "IL96", "IL76"], vlw: ["A380", "B747", "AN124"],
+};
 
 
 
