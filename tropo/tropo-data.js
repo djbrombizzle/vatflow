@@ -6,25 +6,28 @@
  */
 
 // The global pay scale: one row per aircraft group, the same at every airline.
-//   top    Captain year-20 rate (USD per block hour); every other rate comes from it (payRate in tropo-core.js)
-//   tier   which Captain upgrade its flights count toward (CAPTAIN_FLIGHTS in tropo-core.js)
-//   rating price of the group's type rating. A rating belongs to the pilot: it is good at every airline they own.
-//          Each step costs more than the one below, and the gaps widen with the aircraft.
-const G = (id, name, aircraft, top, tier, rating, types) => ({ id, name, aircraft, top, tier, rating, types: types.split(" ") });
+//   start  hourly rate (USD per block hour) when the pilot first flies the group; it rises $5 for every
+//          10 hours flown on the group (payRate in tropo-core.js)
+//   tier   size class, used to price airlines (AIRLINE_BANDS in tropo-core.js)
+//   rating price of the group's type rating: one rating covers the whole group, and it belongs to the
+//          pilot, so it is good at every airline they own
+const G = (id, name, aircraft, start, tier, rating, types) => ({ id, name, aircraft, start, tier, rating, types: types.split(" ") });
 export const PAY_GROUPS = [
-  G("vlw", "Very large widebody", "A380, 747, An-124", 500, "Widebody", 35000, "A388 B744 B748 A124"),
-  G("wide", "Widebody", "777, 787, A350, A330, A340, 767-400, MD-11", 485, "Widebody", 25000, "B772 B77L B773 B77W B788 B789 B78X A359 A35K A332 A333 A338 A339 A337 A342 A343 A345 A346 B764 MD11 DC10 IL96 IL76"),
-  G("b757", "757 / 767 / A300", "757, 767-200/300, A300, A310", 405, "Narrowbody", 16000, "B752 B753 B762 B763 A306 A310"),
-  G("a320", "A320 family", "A318, A319, A320, A321 and neo", 390, "Narrowbody", 12000, "A318 A319 A19N A320 A20N A321 A21N"),
-  G("b737", "737 family", "737-300 to -900 and MAX", 390, "Narrowbody", 12000, "B733 B734 B735 B736 B737 B738 B739 B37M B38M B39M B3XM"),
-  G("a220", "A220", "A220-100/300", 370, "Narrowbody", 10000, "BCS1 BCS3"),
-  G("b717", "717 / MD-80 / C919", "717-200, MD-82/83/88/90, Fokker 100, C919", 360, "Narrowbody", 9000, "B712 MD82 MD83 MD88 MD90 F100 C919"),
-  G("ejet", "E-Jet E190/E195", "E190, E195 and E2", 290, "Narrowbody", 7500, "E190 E195 E290 E295"),
-  G("rj", "Regional jet", "CRJ, ERJ-135/145, E170, E175, BAe 146, Avro RJ, Fokker 70, Superjet, ARJ21", 225, "Regional", 5000, "CRJ1 CRJ2 CRJ7 CRJ9 CRJX E135 E145 E170 E75L E75S B461 B462 B463 RJ85 RJ1H F70 J328 SU95 AJ27"),
-  G("tp", "Turboprop", "ATR 42/72, Dash 8, Saab 340/2000, Fokker 50, Brasilia, Beech 1900", 150, "Regional", 3000, "AT43 AT45 AT46 AT72 AT73 AT75 AT76 DH8A DH8B DH8C DH8D SF34 SB20 F50 E120 B190 JS41"),
-  G("comm", "Commuter", "Caravan, Twin Otter, PC-12, King Air, Tecnam P2012", 100, "Regional", 2000, "C208 DHC6 PC12 BE20 P212"),
-  G("biz", "Business jet", "Global, Gulfstream, Falcon, Citation, Challenger, Learjet, Phenom, Praetor, PC-24", 225, "Regional", 6000, "GLEX GL5T GL7T GLF4 GLF5 GLF6 GA5C GA7C F900 FA7X E35L CL60 C56X C680 C68A C700 C750 C25B E55P E545 E550 LJ45 LJ60 CL30 CL35 GALX G280 F2TH PC24 H25B"),
+  G("reg", "Regional jets and turboprops", "CRJ, ERJ, E-Jets, BAe 146, Fokker 70, ATR, Dash 8, Saab, commuter and business aircraft", 100, "Regional", 2000,
+    "CRJ1 CRJ2 CRJ7 CRJ9 CRJX E135 E145 E170 E75L E75S E190 E195 E290 E295 B461 B462 B463 RJ85 RJ1H F70 J328 SU95 AJ27 " +
+    "AT43 AT45 AT46 AT72 AT73 AT75 AT76 DH8A DH8B DH8C DH8D SF34 SB20 F50 E120 B190 JS41 C208 DHC6 PC12 BE20 P212 " +
+    "GLEX GL5T GL7T GLF4 GLF5 GLF6 GA5C GA7C F900 FA7X E35L CL60 C56X C680 C68A C700 C750 C25B E55P E545 E550 LJ45 LJ60 CL30 CL35 GALX G280 F2TH PC24 H25B"),
+  G("a220", "A220 / 717", "A220, 717, MD-80, Fokker 100, C919", 150, "Narrowbody", 2500, "BCS1 BCS3 B712 MD82 MD83 MD88 MD90 F100 C919"),
+  G("a320", "A320 / 737", "A318 to A321 and neo, 737-300 to -900 and MAX", 175, "Narrowbody", 4000,
+    "A318 A319 A19N A320 A20N A321 A21N B733 B734 B735 B736 B737 B738 B739 B37M B38M B39M B3XM"),
+  G("b757", "757 / 767 / A300 / A310", "757, 767, A300, A310", 200, "Narrowbody", 4500, "B752 B753 B762 B763 B764 A306 A310"),
+  G("wide", "Widebody", "A330, A340, A350, 747, 777, 787, MD-11", 225, "Widebody", 5000,
+    "B772 B77L B773 B77W B788 B789 B78X A359 A35K A332 A333 A338 A339 A337 A342 A343 A345 A346 B744 B748 MD11 DC10 IL96 IL76 A124"),
+  G("a380", "A380", "A380", 250, "Widebody", 6000, "A388"),
 ];
+// Rating ids from the earlier, finer pay scale -> the groups that replace them (saved careers are moved over).
+export const OLD_RATINGS = { rj: ["reg"], tp: ["reg"], comm: ["reg"], biz: ["reg"], ejet: ["reg"], b717: ["a220"], b737: ["a320"], vlw: ["a380", "wide"] };
+
 
 
 // Other pilots (leaderboard, community, live map). Invented names.

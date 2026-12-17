@@ -179,7 +179,7 @@ export function hubPrice(airlineValue) {
 }
 
 // A new pilot's free rating: nothing above the 737 / A320.
-const STARTER_BIG = new Set(["b757", "wide", "vlw"]);
+const STARTER_BIG = new Set(["b757", "wide", "a380"]);
 /** Aircraft groups (PAY_GROUPS ids) of a fleet that a new pilot may take as the free first rating. */
 export function starterRatings(groupIds) {
   return groupIds.filter(id => !STARTER_BIG.has(id));
@@ -190,7 +190,7 @@ export function starterRatings(groupIds) {
  */
 export function starterAirline(category, groupIds) {
   if (category === "Regional") return true;
-  return category === "Minor" && groupIds.some(id => id === "a320" || id === "b737") && !groupIds.some(id => STARTER_BIG.has(id));
+  return category === "Minor" && groupIds.includes("a320") && !groupIds.some(id => STARTER_BIG.has(id));
 }
 
 /** Career Upgrades category: Cargo, Regional (nothing bigger than a regional jet), Major (400+ routes) or Minor. */
@@ -222,44 +222,42 @@ export function expandLegs(code, routes, airports) {
   return out;
 }
 
-/* ---------- pay and seat ---------- */
+/* ---------- pay ---------- */
 
-export const PAY_YEARS = 20;
-// A pilot moves up one pay year for every 100 flight hours, on every airline and aircraft at once.
-export const HOURS_PER_PAY_YEAR = 100;
-// Accepted flights in a tier's aircraft to move to the Captain pay scale there. Tiers are independent.
-export const CAPTAIN_FLIGHTS = { Regional: 125, Narrowbody: 100, Widebody: 25 };
-
-/** Pay year (1-20) from total flight hours. */
-export function payYear(hours) {
-  return Math.min(PAY_YEARS, Math.floor(Math.max(0, hours) / HOURS_PER_PAY_YEAR) + 1);
+// Pay on an aircraft group starts at the group's rate and rises $5 an hour for every 10 hours flown on it.
+export const PAY_STEP = 5, PAY_STEP_HOURS = 10;
+/** Hourly rate on an aircraft group from its starting rate and the pilot's minutes flown on that group. */
+export function payRate(start, minutesOnType = 0) {
+  return start + PAY_STEP * Math.floor(Math.max(0, minutesOnType) / (PAY_STEP_HOURS * 60));
 }
-
-/**
- * Hourly rate, rounded to the nearest $5, for an aircraft group, from its year-20 Captain rate.
- * Captain: 90% in year 1, rising evenly to 100% in year 20. First Officer: tops out at
- * 68% of Captain; half of that in year 1, 70% in year 2, then rising evenly.
- */
-export function payRate(top, seat, year) {
-  const y = Math.min(PAY_YEARS, Math.max(1, Math.round(year)));
-  const r5 = v => Math.round(v / 5) * 5;
-  if (seat === "Captain") return r5(top * (0.9 + (0.1 * (y - 1)) / (PAY_YEARS - 1)));
-  const fo = top * 0.68;
-  return r5(y === 1 ? fo * 0.5 : fo * (0.7 + (0.3 * (y - 2)) / (PAY_YEARS - 2)));
-}
-
-/**
- * Seat per tier from the logbook: { Regional: { flights, need, captain }, ... }.
- * tierOf(type) names the tier an aircraft type counts toward.
- */
-export function captainProgress(flights, tierOf) {
-  const out = Object.fromEntries(Object.entries(CAPTAIN_FLIGHTS).map(([tier, need]) => [tier, { flights: 0, need, captain: false }]));
+/** Minutes flown per aircraft group, from accepted flights: { groupId: minutes }. groupOf(type) names a type's group. */
+export function typeMinutes(flights, groupOf) {
+  const out = {};
   for (const f of flights) {
-    const t = out[tierOf(f.type)];
-    if (t && f.status === "Accepted") t.flights++;
+    const g = groupOf(f.type);
+    if (g && f.status === "Accepted") out[g] = (out[g] || 0) + f.minutes;
   }
-  for (const t of Object.values(out)) t.captain = t.flights >= t.need;
   return out;
+}
+
+// Sector bonus: on a day (UTC) with more than 3 flights, 5% of that day's flight pay for every flight over 3.
+// It is paid when the day ends, at 0000Z.
+export const BONUS_AFTER = 3, BONUS_PER_FLIGHT = 0.05;
+export const utcDay = ts => new Date(ts).toISOString().slice(0, 10);
+/** Bonus for a day of `count` flights that paid `pay` in total. 6 flights paying $500: 3 over, 15%, $75. */
+export function sectorBonus(count, pay) {
+  return count > BONUS_AFTER ? Math.round(pay * BONUS_PER_FLIGHT * (count - BONUS_AFTER) * 100) / 100 : 0;
+}
+/** A day's standing: { day, flights, pay, bonus } for the accepted flights filed on that UTC day. */
+export function dayTotals(flights, day) {
+  const mine = flights.filter(f => f.status === "Accepted" && utcDay(f.ts) === day);
+  const pay = Math.round(mine.reduce((s, f) => s + f.pay, 0) * 100) / 100;
+  return { day, flights: mine.length, pay, bonus: sectorBonus(mine.length, pay) };
+}
+/** Bonuses now due: finished days after `through` (the last day settled, "YYYY-MM-DD") and before `today` that earned one. */
+export function dueBonuses(flights, through, today) {
+  const days = [...new Set(flights.filter(f => f.status === "Accepted").map(f => utcDay(f.ts)))].filter(d => d > (through || "") && d < today).sort();
+  return days.map(d => dayTotals(flights, d)).filter(t => t.bonus > 0);
 }
 
 /* ---------- imported flights ---------- */

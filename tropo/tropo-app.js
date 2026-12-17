@@ -8,10 +8,10 @@
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payYear, payRate, captainProgress, PAY_YEARS, HOURS_PER_PAY_YEAR,
+  payRate, typeMinutes, dayTotals, dueBonuses, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -79,26 +79,23 @@ const $ = (sel, el = document) => el.querySelector(sel);
 
 /* ---------- state ---------- */
 
-/**
- * Where the pilot stands on the global pay scale: the pay year (from total hours) and the
- * seat in each tier (from flights in that tier). The same at every airline they own.
- */
-function career(flights = st.flights) {
-  return { year: payYear(pilotStats(flights).hours), tiers: captainProgress(flights, t => GROUP_OF[t]?.tier) };
-}
-const seatOf = (type, c) => (c.tiers[GROUP_OF[type]?.tier]?.captain ? "Captain" : "First Officer");
-const rateFor = (type, c = career()) => (GROUP_OF[type] ? payRate(GROUP_OF[type].top, seatOf(type, c), c.year) : 0);
+/** Minutes the pilot has flown on each aircraft group: their pay on a group rises with it. The same at every airline. */
+const career = (flights = st.flights) => typeMinutes(flights, t => GROUP_OF[t]?.id);
+const groupRate = (g, c = career()) => payRate(g.start, c[g.id] || 0);
+const rateFor = (type, c = career()) => (GROUP_OF[type] ? groupRate(GROUP_OF[type], c) : 0);
 function payFor(type, minutes, c = career()) { return flightPay(minutes, rateFor(type, c)); }
 
 // A career starts empty: the pilot picks a free first airline and rating (view.start).
-const newState = () => ({ v: 2, balance: 0, location: null, owned: {}, ratings: [], bids: [], flights: [], tx: [] });
+const newState = () => ({ v: 2, balance: 0, location: null, owned: {}, ratings: [], bids: [], flights: [], tx: [], bonusThrough: utcDay(Date.now() - 86400000) });
 const started = () => Object.keys(st.owned).length > 0;
 /** A saved career (from this browser or the pilot's account) made safe to use, or a new one if it cannot be. */
 function cleanState(s) {
   try {
     if (s && s.v === 2 && (s.location === null || AIRPORTS[s.location])) {
       // Airlines, hubs and ratings that are no longer in the data are dropped.
-      s.ratings = s.ratings.filter(id => GROUP[id]);
+      s.ratings = [...new Set(s.ratings.flatMap(id => OLD_RATINGS[id] || [id]))].filter(id => GROUP[id]);
+      // Sector bonuses are paid for days after this one; a career from before the bonus starts counting today.
+      s.bonusThrough ||= utcDay(Date.now() - 86400000);
       for (const [code, o] of Object.entries(s.owned)) {
         if (!AL[code]) { delete s.owned[code]; continue; }
         o.hubs = o.hubs.filter(h => AL[code].hubs.includes(h));
@@ -129,8 +126,27 @@ function takeCareer(career, rev) {
   account.dirty = false;
   st = cleanState(career);
   saveLocal();
+  settleDays();
   payGrants();
   render();
+}
+/** Pays the sector bonus of every day that has ended since the last settlement (days end at 0000Z). */
+function settleDays() {
+  const today = utcDay(Date.now()), due = dueBonuses(st.flights, st.bonusThrough, today);
+  const yesterday = utcDay(Date.now() - 86400000);
+  if (!due.length && st.bonusThrough === yesterday) return;
+  for (const d of due) charge(d.bonus, `Sector bonus ${d.day}: ${d.flights} flights, +${Math.round((d.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% of ${fmtMoney(d.pay)}`);
+  st.bonusThrough = yesterday;
+  save();
+  if (due.length) toast(`Sector bonus paid: ${fmtMoney(due.reduce((s, d) => s + d.bonus, 0))}`);
+}
+/** Today's flights so far and the bonus they would earn at 0000Z, as a sentence. */
+function todayLine() {
+  const t = dayTotals(st.flights, utcDay(Date.now()));
+  if (!t.flights) return `No flights yet today (UTC). More than ${BONUS_AFTER} flights in a day earns a sector bonus.`;
+  return t.bonus
+    ? `Today (UTC): ${t.flights} flights, ${fmtMoney(t.pay)} flight pay. Sector bonus so far: +${Math.round((t.flights - BONUS_AFTER) * BONUS_PER_FLIGHT * 100)}% = <b class="pos">${fmtMoney(t.bonus)}</b>, paid at 0000Z.`
+    : `Today (UTC): ${t.flights} ${t.flights === 1 ? "flight" : "flights"}, ${fmtMoney(t.pay)} flight pay. ${BONUS_AFTER + 1 - t.flights} more for a sector bonus.`;
 }
 /** Pays any one-time credit (GRANTS) owed to the signed-in pilot: once per career, once it has a first airline. */
 function payGrants() {
@@ -291,11 +307,11 @@ const view = {};
 view.dashboard = () => {
   const s = pilotStats(st.flights);
   const c = career();
-  const toNext = c.year < PAY_YEARS ? ` &middot; ${(c.year * HOURS_PER_PAY_YEAR - s.hours).toFixed(1)} h to year ${c.year + 1}` : "";
-  const seats = Object.entries(c.tiers).map(([tier, t]) => `
-    <div style="margin-top:12px"><div class="row" style="font-size:13px"><b>${tier}</b><span class="tag ${t.captain ? "ok" : ""}" style="white-space:nowrap">${t.captain ? "Captain" : "First Officer"}</span>
-      <span class="sp mono muted" style="white-space:nowrap">${t.flights} / ${t.need} flights</span></div>
-      <div class="bar"><i style="width:${Math.min(100, (t.flights / t.need) * 100)}%"></i></div></div>`).join("");
+  const stepMin = PAY_STEP_HOURS * 60;
+  const payRows = PAY_GROUPS.filter(g => st.ratings.includes(g.id)).map(g => `
+    <div style="margin-top:12px"><div class="row" style="font-size:13px"><b>${esc(g.name)}</b>
+      <span class="sp mono" style="white-space:nowrap">${fmtMoney(groupRate(g, c))}/h</span></div>
+      <div class="bar" title="${(((c[g.id] || 0) % stepMin) / 60).toFixed(1)} of ${PAY_STEP_HOURS} hours to the next $${PAY_STEP} raise"><i style="width:${(((c[g.id] || 0) % stepMin) / stepMin) * 100}%"></i></div></div>`).join("");
   const recent = [...st.flights].sort((a, b) => b.ts - a.ts).slice(0, 5);
   const bids = table([
     { h: "Flight", cell: flightCell },
@@ -319,7 +335,7 @@ view.dashboard = () => {
         ? `<span class="hub here" title="You are here">${h}</span>`
         : `<button class="hub" data-act="jump" data-to="${h}" data-free="1" title="${aptTitle(h)}">${h}</button>`).join("")}</div>
     </div></div>`).join("");
-  return page("Dashboard", `${esc(pilotName())} &middot; Pay year ${c.year}${toNext}`, `
+  return page("Dashboard", `${esc(pilotName())}`, `
     <div class="stats">
       <div class="stat hl"><b>${fmtMoney(st.balance)}</b><span>Balance</span></div>
       <div class="stat"><b>${s.flights}</b><span>Flights</span></div>
@@ -333,7 +349,7 @@ view.dashboard = () => {
       <div class="card"><header>Recent Flights<span class="sp"></span><a class="btn sm ghost" href="#/logbook">Logbook</a></header>${flights}</div>
     </div>
     <div class="grid g3" style="margin-top:16px">
-      <div class="card"><header>Seat<span class="sp"></span><a class="btn sm ghost" href="#/pay">Pay scale</a></header><div class="body" style="padding-top:4px">${seats}</div></div>
+      <div class="card"><header>Pay<span class="sp"></span><a class="btn sm ghost" href="#/pay">Pay scale</a></header><div class="body" style="padding-top:4px">${payRows}<p class="hint" style="margin-top:14px">${todayLine()}</p></div></div>
       ${owned}</div>`);
 };
 
@@ -457,7 +473,7 @@ view.schedules = () => {
       <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="sched">Reset</button></header><div class="body">
         <label class="f">Airline</label><select data-f="sched.airline">${mine.map(c => `<option value="${c}" ${c === f.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
         <label class="f">Aircraft</label><select data-f="sched.type">${types.map(t => `<option value="${t}" ${t === f.type ? "selected" : ""}>${acName(t)}</option>`).join("")}</select>
-        ${f.type ? `<p class="hint">${seatOf(f.type, career())}, year ${career().year}: ${fmtMoney(rateFor(f.type))} an hour.</p>` : ""}
+        ${f.type ? `<p class="hint">Your pay on this aircraft: ${fmtMoney(rateFor(f.type))} an hour.</p>` : ""}
         <label class="f">Departure</label><input type="text" data-f="sched.dep" value="${esc(f.dep || "")}" placeholder="DFW, JFK">
         <label class="f">Arrival</label><input type="text" data-f="sched.arr" value="${esc(f.arr || "")}" placeholder="DFW, JFK">
         <div class="checks" style="margin-top:14px">
@@ -478,14 +494,14 @@ view.leaderboard = () => {
   return page("Leaderboard", "", `<div class="card"><header>Pilots<span class="sp"></span><span class="acts">${tab("hours", "Hours")}${tab("flights", "Flights")}${tab("avgLanding", "Landing rate")}</span></header>${table([
     { h: "#", cell: r => `<span class="mono">${rows.indexOf(r) + 1}</span>` },
     { h: "Pilot", cell: r => esc(r.name) + (r.me ? ' <span class="tag warn">YOU</span>' : "") },
-    { h: "Pay year", cell: r => `Year ${payYear(r.hours)}` }, { h: "Base", cell: r => apt(r.base) },
+    { h: "Base", cell: r => apt(r.base) },
     { h: "Flights", cls: "r", cell: r => r.flights }, { h: "Hours", cls: "r", cell: r => r.hours.toFixed(1) },
     { h: "Avg landing", cls: "r", cell: r => `${r.avgLanding} fpm` },
   ], rows, { rowCls: r => (r.me ? "next" : "") })}</div>`);
 };
 
 view.community = () => page("Community", "Tropo pilots.", `<div class="grid g4">${PILOTS.map(p => `
-  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">Pay year ${payYear(p.hours)}</div></div></div>
+  <div class="card"><div class="body"><div class="row"><div class="badge-ico">${esc(p.name[0])}</div><div><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${p.hours.toLocaleString("en-US")} hours</div></div></div>
   <dl class="kv" style="margin:14px 0 0"><dt>Base</dt><dd>${p.base}</dd><dt>Hours</dt><dd>${p.hours.toFixed(1)}</dd><dt>Flights</dt><dd>${p.flights}</dd></dl></div></div>`).join("")}</div>`);
 
 view.map = () => page("Live Map", "", `<div class="card"><div class="map tall" id="map"></div></div>
@@ -554,7 +570,7 @@ view.start = () => {
     return page("Start your career", `Step 2 of 2: your first type rating and home hub at ${esc(a.name)}. Both are free.`, `
       <div class="card narrow"><header>${alBadge(a.code, true)}<span class="sp"></span><button class="btn sm ghost" data-act="start-back">Pick another airline</button></header><div class="body">
         <label class="f">Type rating</label><select data-f="start.rating">${groups.map(g => `<option value="${g.id}" ${g.id === f.rating ? "selected" : ""}>${esc(g.name)} (${a.types.filter(t => GROUP_OF[t] === g).join(", ")})</option>`).join("")}</select>
-        <p class="hint">First Officer, year 1: ${fmtMoney(payRate(GROUP[f.rating].top, "First Officer", 1))} an hour. The rating is yours for good, at every airline you own later.</p>
+        <p class="hint">Starts at ${fmtMoney(GROUP[f.rating].start)} an hour and rises $${PAY_STEP} for every ${PAY_STEP_HOURS} hours you fly it. The rating is yours for good, at every airline you own later.</p>
         <label class="f">Home hub</label><select data-f="start.hub">${a.hubs.map(h => `<option value="${h}" ${h === f.hub ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>
         <p class="hint">You start here with ${fmtMoney(0)}. Everything else (more ratings, hubs and airlines) you buy with flight pay.</p>
         <button class="btn pri" data-act="start-go" style="margin-top:14px">Start career</button>
@@ -629,7 +645,7 @@ view.airline = code => {
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
         { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => GROUP_OF[t] === g).map(acName).join(", ")}</div>` },
-        { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(rateFor(g.types[0]))}</span>` },
+        { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(groupRate(g))}</span>` },
         { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>' : buyBtn("buy-rating", g.id, g.rating) },
       ], groupsOf(a))}</div>
     </div>`);
@@ -694,32 +710,30 @@ view.assets = () => {
     </div></div>`).join("")}</div>
     <div class="card" style="margin-top:16px"><header>Type ratings<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Yours for good, at every airline you own</span></header>${table([
       { h: "Rating", cell: g => `<b>${esc(g.name)}</b> <span class="muted">${esc(g.aircraft)}</span>` },
-      { h: "Tier", cell: g => g.tier },
-      { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(payRate(g.top, c.tiers[g.tier].captain ? "Captain" : "First Officer", c.year))}</span>` },
+      { h: "Your pay / h", cls: "r", cell: g => `<span class="mono">${fmtMoney(groupRate(g, c))}</span>` },
       { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>'
         : `<button class="btn sm pri" data-act="buy-rating" data-id="${g.id}" ${st.balance < g.rating ? 'disabled title="Not enough balance"' : ""}>Buy ${fmtMoney(g.rating)}</button>` },
     ], PAY_GROUPS)}</div>`);
 };
 
-function payTable(seat, c) {
-  const years = Array.from({ length: PAY_YEARS }, (_, i) => i + 1);
-  return `<div class="card" style="margin-top:16px"><header>${seat}</header><div class="tbl-scroll"><table class="tbl pay"><thead><tr><th>Aircraft</th>${years.map(y => `<th class="r ${y === c.year ? "now" : ""}">${y}</th>`).join("")}</tr></thead><tbody>${
-    PAY_GROUPS.map(g => {
-      const mine = (c.tiers[g.tier].captain ? "Captain" : "First Officer") === seat;
-      return `<tr><td title="${esc(g.aircraft)}"><b>${esc(g.name)}</b></td>${years.map(y => `<td class="r ${y === c.year ? "now" : ""} ${y === c.year && mine ? "me" : ""}">${payRate(g.top, seat, y)}</td>`).join("")}</tr>`;
-    }).join("")}</tbody></table></div></div>`;
-}
 view.pay = () => {
-  const c = career(), s = pilotStats(st.flights);
-  return page("Pay Scales", "One global scale: dollars per block hour by aircraft, seat and pay year. It is the same at every airline, so your year and seat come with you when you buy another airline.", `
+  const c = career();
+  return page("Pay Scales", "One global scale, the same at every airline: your pay on an aircraft comes with you when you buy another airline.", `
     <div class="grid g2" style="align-items:start">
-      <div class="card"><header>Pay year</header><div class="body"><div class="row"><b style="font-size:20px" class="mono">Year ${c.year}</b><span class="sp muted">${s.hours} hours flown</span></div>
-        <div class="bar"><i style="width:${c.year >= PAY_YEARS ? 100 : ((s.hours % HOURS_PER_PAY_YEAR) / HOURS_PER_PAY_YEAR) * 100}%"></i></div>
-        <p class="hint">You move up one year for every ${HOURS_PER_PAY_YEAR} hours flown, on any aircraft, up to year ${PAY_YEARS}.</p></div></div>
-      <div class="card"><header>Seat</header><div class="body">${Object.entries(c.tiers).map(([tier, t]) => `<div class="row" style="margin-bottom:8px"><b>${tier}</b><span class="tag ${t.captain ? "ok" : ""}" style="white-space:nowrap">${t.captain ? "Captain" : "First Officer"}</span><span class="sp mono muted">${t.flights} / ${t.need} flights</span></div>`).join("")}
-        <p class="hint">Each tier moves to Captain pay on its own, in any order: fly that many accepted flights in its aircraft. Hover an aircraft row to see what it covers.</p></div></div>
+      <div class="card"><header>Hourly pay</header><div class="body">
+        <p style="margin-top:0">Each aircraft group has a starting rate per block hour. Your rate on a group rises <b>$${PAY_STEP} an hour for every ${PAY_STEP_HOURS} hours</b> you fly it.</p>
+        <p class="hint">Hours count per group: time on the A320 raises your A320 / 737 pay, not your widebody pay.</p></div></div>
+      <div class="card"><header>Sector bonus</header><div class="body">
+        <p style="margin-top:0">Fly <b>more than ${BONUS_AFTER} flights in a day</b> and you earn ${BONUS_PER_FLIGHT * 100}% of that day's flight pay for every flight over ${BONUS_AFTER}. Six flights paying $500 in total earn 15%: $75.</p>
+        <p class="hint">Days run on UTC and the bonus is paid when the day ends, at 0000Z. ${todayLine()}</p></div></div>
     </div>
-    ${payTable("Captain", c)}${payTable("First Officer", c)}`);
+    <div class="card" style="margin-top:16px">${table([
+      { h: "Aircraft", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${esc(g.aircraft)}</div>` },
+      { h: "Starts at", cls: "r", cell: g => `<span class="mono">${fmtMoney(g.start)}/h</span>` },
+      { h: "Type rating", cls: "r", cell: g => st.ratings.includes(g.id) ? '<span class="tag teal">Rated</span>' : `<span class="price">${fmtMoney(g.rating)}</span>` },
+      { h: "Your hours", cls: "r", cell: g => `<span class="mono">${((c[g.id] || 0) / 60).toFixed(1)}</span>` },
+      { h: "Your pay", cls: "r", cell: g => `<span class="mono ${st.ratings.includes(g.id) ? "pos" : ""}">${fmtMoney(groupRate(g, c))}/h</span>` },
+    ], PAY_GROUPS)}</div>`);
 };
 
 view.tracker = () => page("Tropo Tracker", "The desktop app that records your flights and files them to your logbook.", `
@@ -864,8 +878,8 @@ const act = {
     st.bids = st.bids.filter(x => x !== b);
     st.location = b.arr;
     charge(pay, `Flight pay ${b.flight} ${b.dep}-${b.arr}`);
-    const after = career(), tier = GROUP_OF[b.type]?.tier;
-    const news = (after.tiers[tier]?.captain && !before.tiers[tier]?.captain ? ` You are now a ${tier} Captain.` : "") + (after.year > before.year ? ` You moved up to pay year ${after.year}.` : "");
+    const g = GROUP_OF[b.type], now = g ? groupRate(g) : 0;
+    const news = g && now > groupRate(g, before) ? ` Your ${g.name} pay is now ${fmtMoney(now)} an hour.` : "";
     toast(`${b.flight} filed: ${landingRate} fpm, paid ${fmtMoney(pay)}. You are now at ${b.arr}.${news}`);
   },
   jump(d) {
@@ -902,7 +916,7 @@ const act = {
     ui.sched = { here: true, page: 1 };
     payGrants();
     location.hash = "#/dashboard";
-    toast(`Welcome to ${a.name}. You are a ${GROUP[f.rating].name} First Officer at ${f.hub}.`);
+    toast(`Welcome to ${a.name}. You are based at ${f.hub}, rated on ${GROUP[f.rating].name}.`);
   },
   "buy-airline"(d) {
     const a = AL[d.code];
@@ -940,6 +954,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]");
   if (!b || b.disabled) return;
   const before = location.hash;
+  settleDays();   // a day that ended while the page was open
   act[b.dataset.act]?.(b.dataset);
   save();
   if (location.hash === before) render();
@@ -996,7 +1011,7 @@ document.addEventListener("submit", async e => {
 window.addEventListener("hashchange", () => { ui.msg = {}; render(); });
 window.addEventListener("tropo-auth-changed", () => { if (st) { renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"); syncAccount(); } });
 $("#main").innerHTML = '<div class="wrap"><div class="empty">Loading Tropo&hellip;</div></div>';
-loadWorld().then(() => { st = loadState(); render(); loadImports(); syncAccount(); }, () => {
+loadWorld().then(() => { st = loadState(); settleDays(); render(); loadImports(); syncAccount(); }, () => {
   $("#main").innerHTML = '<div class="wrap"><div class="empty">Tropo could not load its airline data. Check your connection and reload.</div></div>';
 });
 // Restore the sign-in (syncAccount then loads the account's career); the site still works signed out, with a career kept in this browser.
