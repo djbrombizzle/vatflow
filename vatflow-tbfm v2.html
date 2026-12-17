@@ -1404,6 +1404,10 @@ details.help-acc[open] summary { border-bottom: 1px solid var(--border); }
 @keyframes restrflash { 0%, 100% { background: rgba(212, 92, 92, 0.08); } 50% { background: rgba(212, 92, 92, 0.18); } }
 .restrflash td { animation: restrflash 0.9s ease-in-out infinite; }
 .restrflash .restrinput { border-color: var(--alert); }
+.ntmlhead { margin: 22px 0 8px; padding: 0 20px; font-family: var(--font-display); font-size: 15px; color: var(--accent-text); }
+.ntmlwarn { display: block; margin: 0 0 8px 20px; color: var(--alert); }
+.ntml-on { color: var(--ok); font-size: 11px; font-weight: 600; }
+.ntml-pend { color: var(--text-muted); font-size: 11px; }
 
 .pilot-hero { font-size: 16px; }
 .form-note { font-size: 11px; color: var(--text-muted); margin-left: 10px; }
@@ -1635,6 +1639,24 @@ const tmuRates = {};        // ICAO -> { aar, trail }  (TMU programs, shared by 
 const restrictions = [];    // Current Restrictions entries (shared)
 const restrictFilters = { requesting: "", providing: "" };
 let restrictSub = "restr";  // restrictions page sub-tab: restr | gs
+/* vATCSCC NTML restrictions, read by the VATFLOW hub from the NTML channel followed into the
+   VATFLOW Discord (vatflow-hub ntml-discord.js). Read-only, kept apart from the hand-entered
+   rows above so a TMU save can never wipe them. Declared here: renderRestrict reads it. */
+const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
+const ntml = { items: [], at: 0, loaded: false, enabled: true, error: null, failed: false };
+function fetchNtml() {
+  if (Date.now() - ntml.at < 60000) return;            /* once a minute while the page is open */
+  ntml.at = Date.now();
+  fetch(NTML_URL, { cache: "no-store" }).then(r => r.json()).then(j => {
+    ntml.items = Array.isArray(j.items) ? j.items : [];
+    ntml.enabled = j.enabled !== false; ntml.error = j.error || null;
+    ntml.loaded = true; ntml.failed = false;
+  }, () => { ntml.failed = true; }).then(() => {
+    if (activeTab !== "restrict") return;
+    if (window.VFRefresh && window.VFRefresh.deferWhileTyping(renderContent)) return;
+    renderContent();
+  });
+}
 let tmuSub = "programs";  // TMU page sub-tab: programs | calc | event
 let meterSub = "summary";  // Apt Dashboard sub-tab: summary | map | aircraft | ladder | demand
 let staffingSub = "live";  // ATC Staffing sub-tab: live | historical | lookup
@@ -7873,6 +7895,7 @@ function renderHelp() {
     '<li><b>Rate Calculator</b> sub-tab recommends an AAR from staffing inputs.</li></ul></div></details>' +
     '<details class="help-acc"><summary>Restrictions</summary><div class="help-acc-body"><ul class="helplist">' +
     '<li>Free-form restriction entries shared live when connected to Live sync.</li>' +
+    '<li><b>NTML</b>: vATCSCC restrictions read automatically from the NTML Discord channel, shown read-only below your own entries. They drop off at their stop time.</li>' +
     '<li><b>Ground stops</b> hold ground departures into a named airport.</li></ul></div></details>' +
     '<details class="help-acc"><summary>Departures</summary><div class="help-acc-body"><ul class="helplist">' +
     '<li>Set your tower field in the header. Shows ground and prefiled departures only.</li>' +
@@ -8014,7 +8037,39 @@ function renderRestrict() {
     }
     h += '</tbody></table></div>';
   }
+  h += renderNtml(now, fReq, fProv);
   contentEl.innerHTML = h;
+}
+
+/* NTML (vATCSCC via Discord): read-only table under the TMU's own entries */
+function renderNtml(now, fReq, fProv) {
+  fetchNtml();
+  let h = '<div class="ntmlhead">NTML <span class="form-note">vATCSCC restrictions from the NTML channel, updated every minute. Read only.</span></div>';
+  if (!ntml.loaded) return h + '<div class="homenone homenone--pad">' + (ntml.failed ? 'NTML feed unavailable.' : 'Loading NTML\u2026') + '</div>';
+  if (!ntml.enabled) return h + '<div class="homenone homenone--pad">NTML feed not set up on the hub.</div>';
+  const items = ntml.items.filter(x => x.stopAt > now);
+  const visible = items.filter(x => {
+    if (fReq && (x.requesting || "").indexOf(fReq) === -1) return false;
+    if (fProv && (x.providing || "").indexOf(fProv) === -1) return false;
+    return true;
+  });
+  const warn = ntml.failed ? 'NTML feed unavailable, showing the last list.'
+    : ntml.error === "message_content_empty" ? 'NTML messages arrive empty: turn on the bot\'s Message Content intent.'
+    : ntml.error ? 'NTML feed error (' + ntml.error + '), showing the last list.' : '';
+  if (warn) h += '<div class="form-note ntmlwarn">' + esc(warn) + '</div>';
+  if (!items.length) return h + '<div class="homenone homenone--pad">No active NTML restrictions.</div>';
+  h += '<div class="tablewrap tablewrap--short"><table><thead><tr>' +
+    '<th class="td-w-16">REQUESTING</th><th class="td-w-16">PROVIDING</th>' +
+    '<th>RESTRICTION</th><th class="td-w-13">START TIME</th><th class="td-w-13">STOP TIME</th><th class="td-w-60"></th>' +
+    '</tr></thead><tbody>';
+  if (!visible.length) h += '<tr><td colspan="6" class="cell-empty">NO NTML RESTRICTIONS MATCH THE FILTER</td></tr>';
+  for (const x of visible) {
+    const active = x.startAt <= now;
+    h += '<tr title="' + esc(x.raw) + '"><td>' + esc(x.requesting) + '</td><td>' + esc(x.providing) + '</td>' +
+      '<td>' + esc(x.restriction) + '</td><td>' + esc(x.start) + '</td><td>' + esc(x.stop) + '</td>' +
+      '<td class="' + (active ? "ntml-on" : "ntml-pend") + '">' + (active ? "ACTIVE" : "PENDING") + '</td></tr>';
+  }
+  return h + '</tbody></table></div>';
 }
 
 function renderGroundStops(now) {
