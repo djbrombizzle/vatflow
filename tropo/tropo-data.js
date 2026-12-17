@@ -126,7 +126,7 @@ export const EQUIP = {
 // Flow-up: a pilot who flies FLOW_HOURS hours on regional aircraft for one of these regional airlines is
 // given its mainline partner free, like the flow-through agreements regional pilots have with the airline
 // they fly for. A regional that flies for several airlines (SkyWest, Republic) has no single one to flow
-// to: each of its partners sells to the pilot at FLOW_DISCOUNT off instead. regional code -> mainline codes.
+// to: one of its partners, the pilot's pick, sells to them at FLOW_DISCOUNT off instead, once. regional code -> mainline codes.
 // Only real ties: a subsidiary, a sister airline, or a long-running capacity agreement. An entry does
 // nothing unless the regional is in the data with a regional aircraft and a partner is in the data too.
 export const FLOW_HOURS = 150;
