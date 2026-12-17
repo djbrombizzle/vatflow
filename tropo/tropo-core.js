@@ -240,3 +240,21 @@ export function captainProgress(flights, tierOf) {
   for (const t of Object.values(out)) t.captain = t.flights >= t.need;
   return out;
 }
+
+/* ---------- imported flights ---------- */
+
+/**
+ * The aircraft type (ICAO) for a FlightStats equipment code: the first of its candidate types that the
+ * airline flies, else the first Tropo knows; null when the code or all its types are unknown.
+ * table: equipment code -> "TYPE TYPE"; known(type) says whether Tropo has that aircraft.
+ */
+export function equipType(equip, table, fleet, known) {
+  const types = (table[equip] || "").split(" ").filter(t => t && known(t));
+  return types.find(t => fleet.includes(t)) || types[0] || null;
+}
+
+/** Imports still on the schedule: added after the schedule data was built (builtAt, ISO). */
+export function liveImports(imports, builtAt) {
+  const built = Date.parse(builtAt || "") || 0;
+  return imports.filter(i => i.ts > built);
+}

@@ -7,11 +7,11 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payYear, payRate, captainProgress, PAY_YEARS, HOURS_PER_PAY_YEAR,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -21,7 +21,7 @@ const GROUP_OF = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t,
 
 /* ---------- world data (tropo/data/, built by scripts/build-tropo-data.mjs) ---------- */
 
-let AIRPORTS = {}, AIRCRAFT = {}, AIRLINES = [], AL = {}, DATA_AS_OF = "";
+let AIRPORTS = {}, AIRCRAFT = {}, AIRLINES = [], AL = {}, DATA_AS_OF = "", BUILT_AT = "";
 const getJson = async url => {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -39,6 +39,7 @@ async function loadWorld() {
   });
   AL = Object.fromEntries(AIRLINES.map(a => [a.code, a]));
   DATA_AS_OF = airlines.asOf;
+  BUILT_AT = airlines.builtAt || airlines.asOf;
 }
 // An airline's flights load the first time a page needs them. undefined: not asked, null: loading.
 const legsCache = {};
@@ -50,6 +51,28 @@ function legsOf(code) {
   }
   return legsCache[code];
 }
+
+/* Flights pilots imported (a FlightAware link the hub checked against FlightStats). They are on every
+   pilot's schedule for that airline until the schedule data is next rebuilt. */
+let IMPORTS = [];
+/** A hub import as a schedule row, with the real aircraft; null if Tropo lacks its airline, airports or aircraft. */
+function importRow(i) {
+  const a = AL[i.airline], dep = AIRPORTS[i.dep], arr = AIRPORTS[i.arr];
+  const type = a && equipType(i.equip, EQUIP, a.types, t => !!AIRCRAFT[t] && !!GROUP_OF[t]);
+  if (!a || !dep || !arr || !type) return null;
+  return { id: `imp-${i.id}`, flight: i.flight, airline: i.airline, dep: i.dep, arr: i.arr, distNm: Math.round(distNm(dep, arr)), imp: true, type, date: i.date, depTime: i.depTime, by: i.by };
+}
+async function loadImports() {
+  const r = await Auth.api("GET", "schedule/imports");
+  if (!r.ok || !Array.isArray(r.imports)) return;
+  IMPORTS = liveImports(r.imports, BUILT_AT).map(importRow).filter(Boolean);
+  if (st) render();
+}
+// The same flight on the same route. Published flights can carry a letter suffix (SKW619R); imports never do.
+const sameFlight = (a, b) => a.dep === b.dep && a.arr === b.arr && a.flight.replace(/\D+$/, "") === b.flight.replace(/\D+$/, "");
+/** Imported flights of an airline that are not already on its schedule. */
+const importsOf = (code, legs) => IMPORTS.filter(i => i.airline === code && !legs.some(l => sameFlight(l, i)));
+const zulu = iso => (iso ? `${iso.slice(8, 10)} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+iso.slice(5, 7) - 1]} ${iso.slice(11, 13)}${iso.slice(14, 16)}Z` : "");
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -269,6 +292,40 @@ view.logbook.after = () => {
 const fitsRange = (type, nm) => nm <= (AIRCRAFT[type]?.range || 0);
 const faLink = (dep, arr) => `https://www.flightaware.com/live/findflight?origin=${dep}&destination=${arr}`;
 
+/** Schedules: paste a FlightAware link to add a real flight that is missing from the schedule. */
+function importCard() {
+  const found = ui.imp, v = found && importVerdict(found);
+  const result = !found ? "" : `
+    <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:10px">${flightCell(found)}
+      <span>${apt(found.dep)} <span class="muted">${aptCity(found.dep)}</span> &rarr; ${apt(found.arr)} <span class="muted">${aptCity(found.arr)}</span></span>
+      <span class="muted">${esc(found.equipName || found.equip)} &middot; departs ${zulu(found.depTime)}</span>
+      <span class="sp">${v.ok ? '<button class="btn sm pri" data-act="import-add">Add to schedule</button>' : ""}</span></div>
+    ${v.ok ? "" : `<p class="form-msg" role="alert">${v.why}</p>`}`;
+  return `<div class="card" style="margin-bottom:16px"><header>Import a flight<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Checked against FlightStats</span></header><div class="body">
+    ${Auth.getPilot() ? `<form data-form="import" class="row" style="gap:10px">
+        <input type="text" name="link" required placeholder="https://www.flightaware.com/live/flight/DAL1588" value="${esc(ui.impLink || "")}" style="flex:1;min-width:0">
+        <button class="btn" type="submit">Check flight</button></form>
+      <p class="hint">Flying a real flight that is not listed? Paste its FlightAware link. If it is a real flight of an airline you own, on an aircraft you are rated on, within 7 days of today, you can add it. It then shows for every pilot until the next schedule update.</p>
+      ${formMsg("import")}${result}`
+    : '<p class="hint" style="margin:0">Flying a real flight that is not listed? <a href="#/signin" style="color:var(--dawn)">Sign in</a> to add it from its FlightAware link.</p>'}
+  </div></div>`;
+}
+/** Whether the pilot may add a flight the hub found: {ok} or {ok: false, why (HTML)}. */
+function importVerdict(fl) {
+  const a = AL[fl.airline];
+  if (!a) return { ok: false, why: `Tropo does not have ${esc(fl.airline)} as an airline.` };
+  if (!owns(fl.airline)) return { ok: false, why: `This is a ${esc(a.name)} flight, and you don't own ${esc(a.name)}. <a href="#/airline/${a.code}" style="color:var(--dawn)">See the airline</a>.` };
+  if (!AIRPORTS[fl.dep] || !AIRPORTS[fl.arr]) return { ok: false, why: "One of its airports is not in Tropo's data." };
+  const type = equipType(fl.equip, EQUIP, a.types, t => !!AIRCRAFT[t] && !!GROUP_OF[t]);
+  if (!type) return { ok: false, why: `Tropo does not know its aircraft yet (${esc(fl.equipName || fl.equip || "not given")}).` };
+  if (!rated(type)) return { ok: false, why: `It is flown by the ${acName(type)}: you need the ${esc(GROUP_OF[type].name)} rating. <a href="#/assets" style="color:var(--dawn)">Type ratings</a>.` };
+  // The hub says whether it is already listed (and checks again when the flight is submitted); the site's own copy is checked too.
+  if (fl.listed || (legsCache[fl.airline] || []).some(l => sameFlight(l, fl)) || IMPORTS.some(i => sameFlight(i, fl))) {
+    return { ok: false, why: `${esc(fl.flight)} ${fl.dep}-${fl.arr} is already on the schedule.` };
+  }
+  return { ok: true, type };
+}
+
 view.schedules = () => {
   const f = ui.sched, mine = Object.keys(st.owned);
   const head = "Real flights, listed under the airline that operates them. You see the airlines you own; pick an aircraft you are rated on, then bid.";
@@ -281,19 +338,22 @@ view.schedules = () => {
   if (!types.length) body = `<div class="empty">You hold no type rating for an aircraft ${esc(AL[f.airline].name)} flies. Get one on <a href="#/airline/${f.airline}" style="color:var(--dawn)">its page</a>.</div>`;
   else if (!all) body = '<div class="empty">Loading flights&hellip;</div>';
   else {
-    let rows = filterFlights(all, { dep: f.dep, arr: f.arr }).filter(s => fitsRange(f.type, s.distNm));
+    // Imported flights come with their real aircraft, so they show whatever aircraft is picked, as long as the pilot is rated on it.
+    const typeOf = s => s.type || f.type;
+    let rows = [...filterFlights(importsOf(f.airline, all), { dep: f.dep, arr: f.arr }).filter(s => rated(s.type)),
+      ...filterFlights(all, { dep: f.dep, arr: f.arr }).filter(s => fitsRange(f.type, s.distNm))];
     if (f.here) rows = rows.filter(s => s.dep === st.location);
-    rows.sort((a, b) => a.dep.localeCompare(b.dep) || a.arr.localeCompare(b.arr) || a.flight.localeCompare(b.flight, "en", { numeric: true }));
+    rows.sort((a, b) => !!b.imp - !!a.imp || a.dep.localeCompare(b.dep) || a.arr.localeCompare(b.arr) || a.flight.localeCompare(b.flight, "en", { numeric: true }));
     const p = paginate(rows, f.page, 15);
     f.page = p.page;
-    const kt = AIRCRAFT[f.type].kt, c = career(), bidIds = new Set(st.bids.map(b => b.id + b.dep));
+    const c = career(), bidIds = new Set(st.bids.map(b => b.id + b.dep)), block = s => blockMinutes(s.distNm, AIRCRAFT[typeOf(s)].kt);
     body = table([
-      { h: "Flight", cell: flightCell },
+      { h: "Flight", cell: s => flightCell(s) + (s.imp ? ` <span class="tag teal" title="Imported${s.by ? ` by ${esc(s.by)}` : ""} from a real ${acName(s.type)} flight departing ${zulu(s.depTime)}. Stays until the next schedule update.">Imported &middot; ${esc(s.type)}</span>` : "") },
       { h: "Dep", cell: s => `${apt(s.dep)} <span class="muted">${aptCity(s.dep)}</span>` },
       { h: "Arr", cell: s => `${apt(s.arr)} <span class="muted">${aptCity(s.arr)}</span>` },
       { h: "Distance", cls: "r", cell: s => `${s.distNm} nm` },
-      { h: "Block", cls: "r", cell: s => fmtDuration(blockMinutes(s.distNm, kt)) },
-      { h: "Pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(f.type, blockMinutes(s.distNm, kt), c))}</span>` },
+      { h: "Block", cls: "r", cell: s => fmtDuration(block(s)) },
+      { h: "Pay", cls: "r", cell: s => `<span class="mono">${fmtMoney(payFor(typeOf(s), block(s), c))}</span>` },
       { h: "", cls: "r", cell: s => `<span class="acts"><a class="btn sm ghost" href="${faLink(s.dep, s.arr)}" target="_blank" rel="noopener" title="Today's real flights ${s.dep} to ${s.arr} on FlightAware">FlightAware</a>${
         bidIds.has(s.id + s.dep) ? '<span class="tag teal">Bid</span>' : `<button class="btn sm pri" data-act="bid" data-id="${s.id}" data-dep="${s.dep}" data-arr="${s.arr}">Bid</button>`}</span>` },
     ], p.rows, { empty: f.here && !f.dep
@@ -301,6 +361,7 @@ view.schedules = () => {
       : "No flights match these filters." }) + pager(p, "sched");
   }
   return page("Schedules", head, `
+    ${importCard()}
     <div class="split">
       <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="sched">Reset</button></header><div class="body">
         <label class="f">Airline</label><select data-f="sched.airline">${mine.map(c => `<option value="${c}" ${c === f.airline ? "selected" : ""}>${esc(AL[c].name)}</option>`).join("")}</select>
@@ -573,7 +634,7 @@ view.pay = () => {
 /* ---------- account (Tropo's own sign-in, not VATSIM) ---------- */
 
 const field = (label, name, type, extra = "") => `<label class="f" for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" required ${extra}>`;
-const formMsg = key => (ui.msg?.[key] ? `<p class="form-msg ${ui.msg[key].ok ? "ok" : ""}" role="alert">${esc(ui.msg[key].text)}</p>` : "");
+const formMsg = key => (ui.msg?.[key]?.text ? `<p class="form-msg ${ui.msg[key].ok ? "ok" : ""}" role="alert">${esc(ui.msg[key].text)}</p>` : "");
 
 view.signin = () => {
   if (Auth.getPilot()) return view.account();
@@ -660,9 +721,12 @@ function render() {
 
 const act = {
   bid(d) {
-    const f = ui.sched, s = (legsCache[f.airline] || []).find(x => x.id === d.id && x.dep === d.dep && x.arr === d.arr);
-    if (!s || !owns(s.airline) || !flyable(s.airline).includes(f.type) || !fitsRange(f.type, s.distNm)) return;
-    st.bids.push({ ...s, type: f.type, minutes: blockMinutes(s.distNm, AIRCRAFT[f.type].kt), uid: `b${Date.now()}` });
+    const f = ui.sched, s = [...IMPORTS, ...(legsCache[f.airline] || [])].find(x => x.id === d.id && x.dep === d.dep && x.arr === d.arr);
+    if (!s || !owns(s.airline)) return;
+    // An imported flight is flown on its real aircraft; any other on the aircraft picked in the filters.
+    const type = s.imp ? s.type : f.type;
+    if (s.imp ? !rated(type) : !flyable(s.airline).includes(type) || !fitsRange(type, s.distNm)) return;
+    st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type, minutes: blockMinutes(s.distNm, AIRCRAFT[type].kt), uid: `b${Date.now()}` });
     toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
   },
   unbid(d) { st.bids = st.bids.filter(b => b.uid !== d.id); },
@@ -695,6 +759,17 @@ const act = {
     if (fare) charge(-fare, `Airfare ${st.location}-${d.to}`);
     st.location = d.to;
     toast(free ? `Jumpseated to ${d.to}` : `Flew to ${d.to} for ${fmtMoney(fare)}`);
+  },
+  "import-add"() {
+    const fl = ui.imp;
+    if (!fl || !importVerdict(fl).ok) return;
+    ui.imp = null;
+    Auth.api("POST", "schedule/import", { link: ui.impLink }).then(async r => {
+      if (r.ok) { ui.impLink = ""; ui.sched.type = importVerdict(fl).type; ui.sched.airline = fl.airline; ui.sched.here = false; ui.sched.dep = fl.dep; ui.sched.arr = fl.arr; ui.sched.page = 1; }
+      ui.msg = { import: { ok: r.ok, text: r.ok ? `${fl.flight} ${fl.dep}-${fl.arr} is on the ${AL[fl.airline].name} schedule until the next schedule update.` : r.error || "The flight could not be added. Try again." } };
+      await loadImports();
+      render();
+    });
   },
   "start-pick"(d) { ui.start.code = d.code; },
   "start-back"() { ui.start.code = null; },
@@ -772,6 +847,17 @@ const submit = {
   rename: f => Auth.rename(f.name),
   password: f => Auth.changePassword(f.current, f.next),
   delete: f => (confirm("Delete your Tropo account for good?") ? Auth.deleteAccount(f.password) : null),
+  // Check a FlightAware link: the hub looks the flight up on FlightStats; its airline's flights are loaded to spot one already listed.
+  async import(f) {
+    ui.impLink = f.link.trim();
+    ui.imp = null;
+    const r = await Auth.api("POST", "schedule/lookup", { link: ui.impLink });
+    if (r.ok && AL[r.flight.airline] && !legsCache[r.flight.airline]) {
+      legsCache[r.flight.airline] = await getJson(`data/routes/${r.flight.airline}.json`).then(x => expandLegs(r.flight.airline, x, AIRPORTS), () => []);
+    }
+    if (r.ok) ui.imp = { ...r.flight, listed: r.listed };
+    return r;
+  },
 };
 const DONE = { rename: "Name saved.", password: "Password changed." };
 document.addEventListener("submit", async e => {
@@ -791,7 +877,7 @@ document.addEventListener("submit", async e => {
 window.addEventListener("hashchange", () => { ui.msg = {}; render(); });
 window.addEventListener("tropo-auth-changed", () => st && renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard"));
 $("#main").innerHTML = '<div class="wrap"><div class="empty">Loading Tropo&hellip;</div></div>';
-loadWorld().then(() => { st = loadState(); render(); }, () => {
+loadWorld().then(() => { st = loadState(); render(); loadImports(); }, () => {
   $("#main").innerHTML = '<div class="wrap"><div class="empty">Tropo could not load its airline data. Check your connection and reload.</div></div>';
 });
 // Restore the sign-in; the site still works signed out, with a career kept in this browser.
