@@ -199,7 +199,27 @@ async function syncAccount() {
   else { account.rev = r.rev; if (started()) { account.dirty = true; pushCareer(); } payGrants(); if (st) render(); }
   renderShell(location.hash.replace(/^#\/?/, "").split("/")[0] || "dashboard");
 }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") pushCareer(); });
+/** Waits until this browser's career is saved to the account; false if it could not be. */
+async function flushCareer() {
+  clearTimeout(account.timer);
+  for (let i = 0; i < 100 && account.busy; i++) await new Promise(r => setTimeout(r, 100));
+  if (account.dirty) await pushCareer();
+  return !!account.pilot && !account.dirty && !account.busy;
+}
+/** Picks up changes made on the hub's side: a flight filed by TropoCARS, money from a friend. */
+async function refreshCareer() {
+  const id = account.pilot;
+  if (!id || account.dirty || account.busy || document.visibilityState === "hidden") return;
+  const r = await Auth.api("GET", "career");
+  if (account.pilot !== id || account.dirty || account.busy || !r.ok || !r.career || r.rev === account.rev) return;
+  const before = st;
+  takeCareer(r.career, r.rev);
+  const flown = st.flights.length - before.flights.length, got = st.tx.find(t => t.ts > (before.tx[0]?.ts || 0) && /^Received from /.test(t.desc));
+  if (flown > 0) toast(`TropoCARS filed ${flown === 1 ? "a flight" : `${flown} flights`}. You are now at ${st.location}.`);
+  else if (got) toast(`${got.desc}: ${fmtMoney(got.amt)}`);
+}
+setInterval(refreshCareer, 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") pushCareer(); else refreshCareer(); });
 
 function charge(amt, desc) {
   st.balance = Math.round((st.balance + amt) * 100) / 100;
@@ -759,18 +779,102 @@ view.pay = () => {
     ], PAY_GROUPS)}</div>`);
 };
 
-view.tracker = () => page("Tropo Tracker", "The desktop app that records your flights and files them to your logbook.", `
+/* ---------- friends ---------- */
+
+// What the hub says about the pilot's friends; loaded when a friends page opens.
+const social = { for: null, data: null, found: null, pilots: {} };
+async function loadFriends() {
+  const id = Auth.getPilot()?.id || null;
+  if (social.for !== id) Object.assign(social, { for: id, data: null, found: null, pilots: {} });
+  social.at = Date.now();
+  if (!id) return;
+  const r = await Auth.api("GET", "friends");
+  if (r.ok && social.for === id) { social.data = r; if (/^#\/friends?(\/|$)/.test(location.hash)) render(); }
+}
+const sendLeft = () => Math.max(0, Math.round(((social.data?.limit || 0) - (social.data?.sent7 || 0)) * 100) / 100);
+function sendCard(to) {
+  const d = social.data, friends = d?.friends || [];
+  if (!friends.length) return "";
+  return `<div class="card"><header>Send money<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${fmtMoney(sendLeft())} left of ${fmtMoney(d.limit)} this 7-day period</span></header><div class="body">
+    ${started() ? `<form data-form="friend-send" class="row" style="gap:10px;flex-wrap:wrap">
+      <select name="id" aria-label="Friend" style="flex:1;min-width:150px">${friends.map(f => `<option value="${f.id}" ${f.id === to ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select>
+      <input type="number" name="amount" min="0.01" max="${Math.min(sendLeft(), st.balance)}" step="0.01" required placeholder="Amount" aria-label="Amount" style="width:130px">
+      <button class="btn pri" type="submit">Send</button></form>
+    <p class="hint">Your balance is ${fmtMoney(st.balance)}. You can send up to ${fmtMoney(d.limit)} in any 7 days, to all friends together. Money you receive does not count.</p>${formMsg("friend-send")}`
+    : '<p class="hint" style="margin:0">Pick your first airline to send money.</p>'}</div></div>`;
+}
+
+view.friends = () => {
+  const head = "Add other Tropo pilots to see their logbook and current bids, and to send each other money.";
+  if (!Auth.getPilot()) return page("Friends", head, `<div class="card"><div class="empty"><a href="#/signin" style="color:var(--dawn)">Sign in</a> to add friends.</div></div>`);
+  const d = social.data;
+  if (!d) return page("Friends", head, '<div class="card"><div class="empty">Loading friends&hellip;</div></div>');
+  const linked = new Set([...d.friends, ...d.incoming, ...d.outgoing].map(p => p.id));
+  const found = social.found && (social.found.length ? table([
+    { h: "Pilot", cell: p => esc(p.name) },
+    { h: "", cls: "r", cell: p => linked.has(p.id) ? '<span class="tag teal">Already added</span>' : `<button class="btn sm pri" data-act="friend-request" data-id="${p.id}">Send request</button>` },
+  ], social.found) : '<p class="form-msg" role="alert">No pilot has exactly that name.</p>');
+  const reqs = [...d.incoming.map(p => ({ ...p, inc: true })), ...d.outgoing];
+  return page("Friends", head, `
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><header>Add a friend</header><div class="body">
+        <form data-form="friend-find" class="row" style="gap:10px"><input type="text" name="name" required minlength="2" maxlength="40" placeholder="Pilot name" style="flex:1;min-width:0"><button class="btn" type="submit">Find</button></form>
+        <p class="hint">Type their pilot name exactly as it shows on Tropo. They get a request to accept.</p>${formMsg("friend-find")}</div>${found || ""}</div>
+      ${sendCard()}
+    </div>
+    ${reqs.length ? `<div class="card" style="margin-top:16px"><header>Requests</header>${table([
+      { h: "Pilot", cell: p => esc(p.name) }, { h: "", cell: p => `<span class="muted">${p.inc ? "wants to be your friend" : "waiting for their answer"}</span>` },
+      { h: "", cls: "r", cell: p => `<span class="acts">${p.inc ? `<button class="btn sm pri" data-act="friend-accept" data-id="${p.id}">Accept</button>` : ""}<button class="btn sm ghost" data-act="friend-remove" data-id="${p.id}">${p.inc ? "Decline" : "Withdraw"}</button></span>` },
+    ], reqs)}</div>` : ""}
+    <div class="card" style="margin-top:16px"><header>Your friends</header>${table([
+      { h: "Pilot", cell: p => `<a href="#/friend/${p.id}" style="color:var(--dawn)"><b>${esc(p.name)}</b></a>` },
+      { h: "Now at", cell: p => p.location ? `${apt(p.location)} <span class="muted">${aptCity(p.location)}</span>` : '<span class="muted">No career yet</span>' },
+      { h: "Flights", cls: "r", cell: p => p.count }, { h: "Hours", cls: "r", cell: p => p.hours.toFixed(1) }, { h: "Bids", cls: "r", cell: p => p.bids },
+      { h: "", cls: "r", cell: p => `<span class="acts"><a class="btn sm" href="#/friend/${p.id}">Logbook and bids</a><button class="btn sm ghost" data-act="friend-remove" data-id="${p.id}" data-name="${esc(p.name)}" data-ask="1">Remove</button></span>` },
+    ], d.friends, { empty: "No friends yet. Find a pilot by name above." })}</div>`);
+};
+// Reloaded when the page opens, at most every 15 seconds (loading re-renders the page, which runs this again).
+view.friends.after = () => { if (Auth.getPilot() && Date.now() - (social.at || 0) > 15000) { social.at = Date.now(); loadFriends(); } };
+
+view.friend = id => {
+  const back = '<a href="#/friends" style="color:var(--dawn)">Back to Friends</a>', p = social.pilots[id];
+  if (!Auth.getPilot()) return view.friends();
+  if (p === undefined) {
+    social.pilots[id] = null;
+    if (!social.data) loadFriends();
+    Auth.api("GET", `friends/pilot?id=${encodeURIComponent(id)}`).then(r => { social.pilots[id] = r.ok ? r.pilot : false; if (location.hash === `#/friend/${id}`) render(); });
+  }
+  if (!p) return page("Friend", back, `<div class="card"><div class="empty">${p === false ? "That pilot is not one of your friends." : "Loading&hellip;"}</div></div>`);
+  const flights = [...p.flights].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return page(esc(p.name), `${p.location ? `Now at <b class="code">${esc(p.location)}</b> ${aptTitle(p.location)} &middot; ` : ""}${p.count} ${p.count === 1 ? "flight" : "flights"}, ${p.hours.toFixed(1)} hours &middot; ${back}`, `
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><header>Current bids</header>${table([
+        { h: "Flight", cell: flightCell }, { h: "Dep", cell: x => apt(x.dep) }, { h: "Arr", cell: x => apt(x.arr) }, { h: "Aircraft", cell: x => acName(x.type) },
+        { h: "Block", cls: "r", cell: x => fmtDuration(x.minutes) },
+      ], p.bids, { empty: `${esc(p.name)} has no bids right now.` })}</div>
+      ${sendCard(id)}
+    </div>
+    <div class="card" style="margin-top:16px"><header>Logbook</header>${table([
+      { h: "Flight", cell: flightCell }, { h: "Dep", cell: x => apt(x.dep) }, { h: "Arr", cell: x => apt(x.arr) },
+      { h: "Aircraft", cell: x => acName(x.type) }, { h: "Flight time", cls: "r", cell: x => fmtDuration(x.minutes) },
+      { h: "Distance", cls: "r", cell: x => `${x.distNm} nm` }, { h: "Landing", cls: "r", cell: x => `${x.landingRate} fpm` },
+      { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) },
+    ], flights, { empty: `${esc(p.name)} has not flown yet.` })}</div>`);
+};
+
+const CARS_RELEASES = "https://github.com/djbrombizzle/vatflow/releases";
+view.tracker = () => page("TropoCARS", "The desktop app that records your flights and files them to your logbook.", `
   <div class="grid g2" style="align-items:start">
-    <div class="card"><header>Download<span class="sp"></span><span class="tag warn">In development</span></header><div class="body">
-      <p style="margin-top:0" class="muted">The tracker is not built yet. This page is where the Windows installer and its manual will go.</p>
-      <button class="btn pri" disabled>Download for Windows</button>
-      <dl class="kv" style="margin:18px 0 0"><dt>Microsoft Flight Simulator 2020 / 2024</dt><dd>SimConnect</dd><dt>X-Plane 12</dt><dd>built-in web API (12.1.1+)</dd></dl>
+    <div class="card"><header>Download</header><div class="body">
+      <p style="margin-top:0" class="muted">A small Windows app. Unzip it anywhere and run TropoCARS.exe: there is nothing to install.</p>
+      <a class="btn pri" href="${CARS_RELEASES}" target="_blank" rel="noopener">Download for Windows</a>
+      <dl class="kv" style="margin:18px 0 0"><dt>Microsoft Flight Simulator 2020 / 2024</dt><dd>SimConnect</dd><dt>X-Plane 12</dt><dd>built-in UDP data output</dd></dl>
     </div></div>
-    <div class="card"><header>How a flight will work</header><div class="body"><ol class="steps">
+    <div class="card"><header>How a flight works</header><div class="body"><ol class="steps">
       <li><b>Bid</b> on a flight here (Schedules or Dispatcher).</li>
-      <li><b>Start the tracker</b> and sign in with your Tropo account. It shows your bids and checks you are parked at the departure airport.</li>
-      <li><b>Fly.</b> It records position, phase of flight, fuel, block and air time, and the landing rate at touchdown.</li>
-      <li><b>Park and shut down.</b> The flight is filed to your logbook, you are paid, and you now sit at the arrival airport.</li>
+      <li><b>Start TropoCARS</b> and sign in with your Tropo account. It shows your next bid.</li>
+      <li><b>Start Flight</b> once your simulator is running, then fly. It records the flight time and the landing rate at touchdown, and nothing else: it does not check the aircraft or the route.</li>
+      <li><b>End Flight</b> after you land. The flight is filed to your logbook, you are paid for the time flown, and you now sit at the arrival airport.</li>
     </ol></div></div>
   </div>`);
 
@@ -829,10 +933,10 @@ const ICON = {
 };
 const NAV = [
   ["", [["dashboard", "Dashboard", "home"], ["logbook", "Logbook", "book"], ["schedules", "Schedules", "cal"], ["leaderboard", "Leaderboard", "cup"],
-    ["community", "Community", "users"], ["map", "Live Map", "globe"], ["challenges", "Challenges", "flag"], ["achievements", "Achievements", "star"]]],
+    ["community", "Community", "users"], ["friends", "Friends", "users"], ["map", "Live Map", "globe"], ["challenges", "Challenges", "flag"], ["achievements", "Achievements", "star"]]],
   ["Career Mode", [["transactions", "Transactions", "list"], ["upgrades", "Career Upgrades", "bag"], ["dispatcher", "Dispatcher", "send"],
     ["airfare", "Purchase Airfare", "ticket"], ["assets", "Career Assets", "box"], ["pay", "Pay Scales", "coin"]]],
-  ["Resources", [["tracker", "Tropo Tracker", "down"]]],
+  ["Resources", [["tracker", "TropoCARS", "down"]]],
 ];
 // Pages that show the pilot's own career: before the first airline is picked, they lead to the start page.
 const NEEDS_CAREER = new Set(["dashboard", "logbook", "schedules", "transactions", "dispatcher", "airfare", "assets"]);
@@ -880,7 +984,7 @@ const act = {
     // An imported flight is flown on its real aircraft; any other on the aircraft chosen for the bid.
     const type = s.imp ? s.type : d.type;
     if (s.imp ? !rated(type) : !flyable(s.airline).includes(type) || !fitsRange(type, s.distNm)) return;
-    st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type, minutes: blockMinutes(s.distNm, AIRCRAFT[type].kt), uid: `b${Date.now()}` });
+    st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type, minutes: blockMinutes(s.distNm, AIRCRAFT[type].kt), uid: `b${Date.now()}`, airlineName: AL[s.airline]?.name, typeName: AIRCRAFT[type].name });
     f.pick = null;
     toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
   },
@@ -889,7 +993,7 @@ const act = {
   dispatch() {
     const d = ui.disp, nm = distNm(AIRPORTS[d.dep], AIRPORTS[d.arr]);
     const flight = `${d.airline}9${String(Math.round(nm) % 1000).padStart(3, "0")}`;
-    st.bids.push({ id: flight, uid: `b${Date.now()}`, flight, airline: d.airline, dep: d.dep, arr: d.arr, type: d.type, distNm: Math.round(nm), minutes: blockMinutes(nm, AIRCRAFT[d.type].kt) });
+    st.bids.push({ id: flight, uid: `b${Date.now()}`, flight, airline: d.airline, dep: d.dep, arr: d.arr, type: d.type, distNm: Math.round(nm), minutes: blockMinutes(nm, AIRCRAFT[d.type].kt), airlineName: AL[d.airline]?.name, typeName: AIRCRAFT[d.type].name });
     toast(`${flight} added to your bids`);
     location.hash = "#/dashboard";
   },
@@ -961,6 +1065,12 @@ const act = {
     charge(-g.price, `Type rating ${g.name}`);
     toast(`${g.name} rating added. It is good at every airline you own.`);
   },
+  "friend-request"(d) { Auth.api("POST", "friends/request", { id: d.id }).then(r => { toast(r.ok ? (r.friends ? "You are now friends" : "Request sent") : r.error || "Could not send the request."); loadFriends(); }); },
+  "friend-accept"(d) { Auth.api("POST", "friends/accept", { id: d.id }).then(r => { toast(r.ok ? "You are now friends" : r.error || "Could not accept."); loadFriends(); }); },
+  "friend-remove"(d) {
+    if (d.ask && !confirm(`Remove ${d.name} from your friends?`)) return;
+    Auth.api("POST", "friends/remove", { id: d.id }).then(() => { delete social.pilots[d.id]; loadFriends(); });
+  },
   "auth-mode"(d) { ui.authMode = d.m; ui.msg = {}; },
   signout() { pushCareer().then(() => Auth.logout()).then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },
   page(d) { ui[d.key].page += Number(d.d); },
@@ -1017,6 +1127,20 @@ const submit = {
     return r;
   },
 };
+submit["friend-find"] = async f => {
+  const r = await Auth.api("POST", "friends/find", { name: f.name });
+  social.found = r.ok ? r.matches : null;
+  return r;
+};
+// The hub moves the money between the two careers, so this browser's career is saved first and the hub's copy loaded after.
+submit["friend-send"] = async f => {
+  const amount = Math.round(Number(f.amount) * 100) / 100, name = social.data?.friends.find(p => p.id === f.id)?.name || "your friend";
+  if (!(await flushCareer())) return { ok: false, error: "Your career could not be saved just now. Try again." };
+  const r = await Auth.api("POST", "friends/send", { id: f.id, amount, rev: account.rev });
+  if (r.career) takeCareer(r.career, r.rev);
+  if (r.ok) { social.data.sent7 = r.sent7; toast(`Sent ${fmtMoney(amount)} to ${name}`); }
+  return { ...r, done: r.ok ? `Sent ${fmtMoney(amount)} to ${name}.` : "" };
+};
 const DONE = { rename: "Name saved.", password: "Password changed." };
 document.addEventListener("submit", async e => {
   const form = e.target.closest("[data-form]");
@@ -1027,7 +1151,7 @@ document.addEventListener("submit", async e => {
   btn.disabled = true;
   const r = await submit[kind](Object.fromEntries(new FormData(form)));
   if (!r) { btn.disabled = false; return; }
-  ui.msg = { [key]: { ok: r.ok, text: r.ok ? DONE[kind] || "" : r.error || "Something went wrong. Try again." } };
+  ui.msg = { [key]: { ok: r.ok, text: r.ok ? r.done || DONE[kind] || "" : r.error || "Something went wrong. Try again." } };
   if (r.ok && key === "auth") { toast(`Welcome, ${Auth.getPilot().name}`); location.hash = "#/dashboard"; }
   else if (r.ok && kind === "delete") { toast("Account deleted"); location.hash = "#/dashboard"; }
   else render();
