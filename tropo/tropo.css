@@ -37,7 +37,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .chip:empty { display: none; }
 .chip.money { color: #0c1a13; background: var(--green); border-color: var(--green); }
-.demo-chip { font: 600 10px var(--mono); letter-spacing: .1em; color: var(--dawn); border: 1px dashed #6b4a26; border-radius: 4px; padding: 3px 7px; }
 .icon-btn { display: none; background: none; border: 0; font-size: 18px; padding: 4px 8px; }
 
 /* Sidebar */
@@ -208,7 +207,7 @@ input:focus, select:focus { outline: 1px solid var(--dawn); border-color: var(--
   .side.open { transform: none; }
   main { margin-left: 0; padding: 18px 14px 50px; }
   .g2, .g3, .g4 { grid-template-columns: 1fr; }
-  .demo-chip, #chipPilot, .brand span { display: none; }
+  #chipPilot, .brand span { display: none; }
   .top { gap: 8px; padding: 0 8px; }
 }
 
