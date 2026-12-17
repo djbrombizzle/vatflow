@@ -6,6 +6,7 @@
 // With no path it clones the repository into a temp folder. Writes:
 //   tropo/data/airlines.json       every airline with flights: name, hubs, fleet, flights (legs) and routes (pairs)
 //   tropo/data/airports.json       every airport those flights use
+//   tropo/data/pay.json            the pay scale (from tropo-data.js), for vatflow-hub
 //   tropo/data/codes.json          ticket (IATA) codes of those airlines and airports, for vatflow-hub
 //   tropo/data/aircraft.json       every aircraft type in a fleet: name, pay category, cruise speed, range
 //   tropo/data/routes/<CODE>.json  that airline's flights: { dep: { arr: "flight numbers" } }
@@ -20,7 +21,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { distNm } from "../tropo/tropo-core.js";
+import { distNm, PAY_STEP, PAY_STEP_HOURS } from "../tropo/tropo-core.js";
+import { PAY_GROUPS } from "../tropo/tropo-data.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.join(ROOT, "tropo", "data");
@@ -254,6 +256,8 @@ fs.writeFileSync(path.join(OUT, "codes.json"), JSON.stringify({
   airlines: Object.fromEntries(airlines.map(a => [a.code, [iataOf(a.code), a.name]])),
   airports: Object.fromEntries([...usedAirports].sort().filter(c => /^[A-Z0-9]{3}$/.test(byIcao[c].iata || "")).map(c => [byIcao[c].iata, c])),
 }));
+// The pay scale, read by vatflow-hub to pay a flight filed by TropoCARS (tropo-cars.js).
+fs.writeFileSync(path.join(OUT, "pay.json"), JSON.stringify({ step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: PAY_GROUPS.map(g => ({ id: g.id, start: g.start, types: g.types })) }));
 // icao: [name, city, country, lat, lon]
 fs.writeFileSync(path.join(OUT, "airports.json"), JSON.stringify(Object.fromEntries([...usedAirports].sort().map(c => {
   const a = byIcao[c];

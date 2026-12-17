@@ -3,7 +3,7 @@ import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payRate, typeMinutes, sectorBonus, dayTotals, dueBonuses, utcDay, AIRLINE_BANDS,
+  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueBonuses, utcDay, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, RATINGS, OLD_RATINGS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
 
@@ -91,6 +91,9 @@ assert(ratedTypes.length === new Set(ratedTypes).size && ratedTypes.length === O
 assert(RATINGS.every(r => new Set(r.types.map(t => groupOf[t].id)).size === 1), "a type rating sits in one pay group");
 assert(ratingOf("A320") !== ratingOf("B738") && groupOf.A320 === groupOf.B738, "A320 and 737 are separate ratings on the same pay group");
 assert(Object.values(OLD_RATINGS).flat().every(id => RATINGS.some(r => r.id === id)), "old ratings map to ratings that exist");
+// pay.json is what vatflow-hub pays TropoCARS flights from: it must say what the site says.
+const payFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/pay.json", import.meta.url), "utf8"));
+assert(JSON.stringify(payFile) === JSON.stringify({ step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: PAY_GROUPS.map(g => ({ id: g.id, start: g.start, types: g.types })) }), "tropo/data/pay.json matches the pay scale (rebuild it after changing PAY_GROUPS)");
 const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
 assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
 assert(AIRLINES.length > 500, "worldwide airlines");
