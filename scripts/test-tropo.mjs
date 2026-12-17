@@ -66,7 +66,7 @@ const due = (through, today) => dueDays(logB, through, today).map(d => `${d.day}
 assert(due("2026-12-14", "2026-12-17") === "2026-12-15:75:50,2026-12-16:0:30", "finished days are settled: tax on each, a bonus only with more than 3 flights; today is not due yet");
 assert(due("2026-12-15", "2026-12-18") === "2026-12-16:0:30,2026-12-17:2:4" && due("2026-12-17", "2026-12-20") === "", "a day is settled once");
 
-assert(airlinePrice(4, "Regional", 1) === 1500 && airlinePrice(1510, "Regional", 1) === 6000 && airlinePrice(7495, "Narrowbody", 1) === 17000 && airlinePrice(1382, "Widebody", 6) === 36500, "airline price: a band by biggest aircraft, then routes and fleet");
+assert(airlinePrice(4, "Regional", 1) === 600 && airlinePrice(1510, "Regional", 1) === 1900 && airlinePrice(7495, "Narrowbody", 1) === 6500 && airlinePrice(1382, "Widebody", 6) === 17800, "airline price: a band by biggest aircraft, then routes and fleet");
 assert(airlinePrice(99999, "Regional", 9) <= airlinePrice(0, "Narrowbody", 1) && airlinePrice(99999, "Narrowbody", 9) <= airlinePrice(0, "Widebody", 1), "no number of routes lifts an airline above one with bigger aircraft");
 assert(airlinePrice(100, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 1) && airlinePrice(900, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 3), "fewer routes or fewer types is cheaper");
 assert(hubPrice(36500) === 1850 && hubPrice(7000) === 350 && hubPrice(500) === 50, "a hub is 5% of its airline");
