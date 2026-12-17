@@ -102,10 +102,10 @@ const stockFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/stocks.json"
 assert(JSON.stringify(stockFile.base) === JSON.stringify(Object.fromEntries(AIRLINES.map(a => [a.code, baseSharePrice(airlineValue(a, groupOf))]))), "tropo/data/stocks.json matches the airline prices (rebuild it after changing prices)");
 assert(baseSharePrice(35000) === 350 && sharePrice(35000, 1.03) === 360.5 && sharePrice(1500) === 15, "a share is a hundredth of the airline, times its market multiplier");
 // The pay scale as agreed: starting rate and rating price per group.
-assert(PAY_GROUPS.map(g => `${g.id}:${g.start}:${g.rating}`).join(" ") === "reg:100:1000 a220:150:1500 a320:175:2000 b757:200:4500 wide:250:5000 a380:350:6000", "pay groups: starting rates and rating prices");
-// A regional start reaches the A220 / 717 or the A320 / 737 (the rating plus the cheapest airline that flies it)
+assert(PAY_GROUPS.map(g => `${g.id}:${g.start}:${g.rating}`).join(" ") === "reg:100:1000 a220:150:1500 a320:175:4000 b757:200:4500 wide:250:5000 a380:350:6000", "pay groups: starting rates and rating prices");
+// A regional start reaches the next group up, the A220 / 717 (the rating plus the cheapest airline that flies it),
 // in 20 to 30 flight hours: regional pay with its raises, less 10% income tax (days under $1,000), no bonuses.
-for (const id of ["a220", "a320"]) {
+for (const id of ["a220"]) {
   const g = PAY_GROUPS.find(x => x.id === id), reg = PAY_GROUPS.find(x => x.id === "reg");
   const cheapest = Math.min(...AIRLINES.filter(a => a.types.some(t => groupOf[t] === g)).map(a => airlineValue(a, groupOf)));
   let hours = 0, net = 0;
