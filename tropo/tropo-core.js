@@ -273,6 +273,18 @@ export function dueDays(flights, through, today) {
   return days.map(d => dayTotals(flights, d)).filter(t => t.bonus > 0 || t.tax > 0);
 }
 
+/* ---------- stock market ---------- */
+
+/** An airline's purchase price from its data row; groupOf maps an aircraft type to its pay group ({id, tier}). */
+export function airlineValue(a, groupOf) {
+  const groups = [...new Set(a.types.map(t => groupOf[t]).filter(Boolean))];
+  return airlinePrice(a.pairs, ["Widebody", "Narrowbody", "Regional"].find(t => groups.some(g => g.tier === t)), groups.length);
+}
+/** Base share price: a hundredth of the airline's purchase price. The hub multiplies it by the airline's market multiplier. */
+export const SHARES_PER_AIRLINE = 100;
+export const baseSharePrice = value => Math.round(value / SHARES_PER_AIRLINE * 100) / 100;
+export const sharePrice = (value, mult = 1) => Math.round(baseSharePrice(value) * mult * 100) / 100;
+
 /* ---------- imported flights ---------- */
 
 /**

@@ -53,6 +53,22 @@ export const OLD_RATINGS = {
 
 
 
+// Pilot Shop: things a pilot buys for their profile. Friends see what is worn. Ids are saved in careers: don't reuse one.
+//   title  a line under the pilot's name      banner  the profile card's background (CSS)      badge  a small emblem (up to 3 worn)
+const P = (id, kind, name, price, look) => ({ id, kind, name, price, look });
+export const PROFILE_ITEMS = [
+  P("t-line", "title", "Line Pilot", 500), P("t-roadwarrior", "title", "Road Warrior", 1500), P("t-butter", "title", "Butter Merchant", 2500),
+  P("t-redeye", "title", "Red-Eye Regular", 2500), P("t-senior", "title", "Senior Captain", 5000), P("t-check", "title", "Check Airman", 10000),
+  P("t-chief", "title", "Chief Pilot", 20000), P("t-mogul", "title", "Airline Mogul", 50000),
+  P("b-dawn", "banner", "Dawn", 1000, "linear-gradient(120deg,#3b1d0f,#b4541e 55%,#f2a65a)"), P("b-ocean", "banner", "Oceanic", 1000, "linear-gradient(120deg,#07223a,#0e639c 60%,#3ecfb2)"),
+  P("b-night", "banner", "Night Shift", 2000, "linear-gradient(120deg,#0b0d1f,#2a2466 60%,#6c5ce7)"), P("b-forest", "banner", "Bush Strip", 2000, "linear-gradient(120deg,#0d2414,#1f6b3a 60%,#9bd36b)"),
+  P("b-carbon", "banner", "Carbon", 4000, "repeating-linear-gradient(45deg,#15181c 0 8px,#1f2429 8px 16px)"), P("b-gold", "banner", "Gold Card", 15000, "linear-gradient(120deg,#3a2c05,#b8860b 55%,#ffe08a)"),
+  P("g-wings", "badge", "Wings", 750, "\u2708"), P("g-star", "badge", "Star", 750, "\u2605"), P("g-globe", "badge", "Globe", 1500, "\u25CE"),
+  P("g-bolt", "badge", "Storm Chaser", 1500, "\u26A1"), P("g-moon", "badge", "Night Owl", 1500, "\u263E"), P("g-crown", "badge", "Crown", 7500, "\u265B"),
+  P("g-diamond", "badge", "Diamond", 12000, "\u25C6"),
+];
+export const MAX_BADGES = 3;
+
 // Other pilots (leaderboard, community, live map). Invented names.
 export const PILOTS = [
   ["Marlow Finch", "KDEN", 2140.5, 1012, -142], ["Ines Carrow", "EGLL", 1688.2, 731, -118], ["Teodor Vale", "KJFK", 1203.9, 640, -201],

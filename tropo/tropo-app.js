@@ -7,11 +7,11 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -37,10 +37,10 @@ async function loadWorld() {
   AIRCRAFT = Object.fromEntries(Object.entries(aircraft).map(([type, [name, cat, kt, range]]) => [type, { type, name, cat, kt, range }]));
   AIRLINES = airlines.airlines.map(a => {
     const groups = [...new Set(a.types.map(t => GROUP_OF[t]).filter(Boolean))], ids = groups.map(g => g.id);
-    const category = airlineCategory(a, AIRCRAFT), value = airlinePrice(a.pairs, ["Widebody", "Narrowbody", "Regional"].find(t => groups.some(g => g.tier === t)), groups.length);
+    const category = airlineCategory(a, AIRCRAFT), value = airlineValue(a, GROUP_OF);
     // starter: a new pilot may take it as the free first airline, with one of starterRatings as the free rating
     const free = new Set(starterRatings(ids));
-    return { ...a, category, value, hubValue: hubPrice(value), starter: starterAirline(category, ids),
+    return { ...a, category, value, starter: starterAirline(category, ids),
       starterRatings: [...new Set(a.types.map(t => RATING_OF[t]).filter(r => r && free.has(r.group.id)))].map(r => r.id) };
   });
   AL = Object.fromEntries(AIRLINES.map(a => [a.code, a]));
@@ -105,6 +105,14 @@ function cleanState(s) {
       for (const [code, o] of Object.entries(s.owned)) {
         if (!AL[code]) { delete s.owned[code]; continue; }
         o.hubs = o.hubs.filter(h => AL[code].hubs.includes(h));
+        // One crew base per airline now, chosen freely: extra hubs bought earlier are refunded at the old price (5% of the airline).
+        if (o.hubs.length > 1) {
+          const back = hubPrice(AL[code].value) * (o.hubs.length - 1);
+          s.balance = Math.round((s.balance + back) * 100) / 100;
+          s.tx.unshift({ ts: Date.now(), desc: `Refund: ${o.hubs.length - 1} extra ${o.hubs.length === 2 ? "hub" : "hubs"} at ${AL[code].name} (hubs are free now)`, amt: back });
+          o.hubs = o.hubs.slice(0, 1);
+        }
+        if (!o.hubs.length) o.hubs = AL[code].hubs.slice(0, 1);
       }
       s.bids = s.bids.filter(b => AIRPORTS[b.dep] && AIRPORTS[b.arr] && AIRCRAFT[b.type]);
       if (!Object.keys(s.owned).length) return newState();
@@ -231,7 +239,10 @@ function charge(amt, desc) {
   st.tx.unshift({ ts: Date.now(), desc, amt });
 }
 const owns = code => !!st.owned[code];
-const hasHub = (code, icao) => !!st.owned[code]?.hubs.includes(icao);
+const hasHub = (code, icao) => !!st.owned[code]?.hubs.includes(icao);   // owned[code].hubs holds the airline's one crew base
+// Airfare is free for now. Set to false to charge airfare(nm) again.
+const AIRFARE_FREE = true;
+const fareTo = nm => (AIRFARE_FREE ? 0 : airfare(nm));
 const rated = type => st.ratings.includes(RATING_OF[type]?.id);
 const holds = g => st.ratings.some(id => RATING[id].group === g);   // any rating in this pay group
 /** Aircraft of an airline the pilot may fly: the airline has it and the pilot holds its rating. */
@@ -333,7 +344,7 @@ function liveTraffic(now = Date.now()) {
 
 /* ---------- views ---------- */
 
-const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, fare: {}, buy: {}, lb: "hours" };
+const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, fare: {}, buy: {}, stocks: { page: 1 }, lb: "hours" };
 /** The hub that comes free with an airline: the one picked on its page, else its first. */
 const freeHub = a => (a.hubs.includes(ui.buy[a.code]) ? ui.buy[a.code] : a.hubs[0]);
 const view = {};
@@ -364,13 +375,14 @@ view.dashboard = () => {
   const owned = Object.keys(st.owned).map(code => `
     <div class="card"><div class="body">
       <div class="row">${alBadge(code, true)}<span class="sp tag teal">${flyable(code).length} of ${AL[code].types.length} types rated</span></div>
-      <div class="muted" style="margin-top:10px;font-size:12px">Jumpseat to an owned hub (free)</div>
+      <div class="muted" style="margin-top:10px;font-size:12px">Crew base (click to go there)</div>
       <div class="hubs">${st.owned[code].hubs.map(h => h === st.location
         ? `<span class="hub here" title="You are here">${h}</span>`
-        : `<button class="hub" data-act="jump" data-to="${h}" data-free="1" title="${aptTitle(h)}">${h}</button>`).join("")}</div>
+        : `<button class="hub" data-act="jump" data-to="${h}" title="${aptTitle(h)}">${h}</button>`).join("")}</div>
     </div></div>`).join("");
-  return page("Dashboard", `${esc(pilotName())}`, `
-    <div class="stats">
+  return page("Dashboard", "", `
+    ${profileCard(pilotName(), profile(), `<a href="#/shop">Pilot Shop</a>`)}
+    <div class="stats" style="margin-top:16px">
       <div class="stat hl"><b>${fmtMoney(st.balance)}</b><span>Balance</span></div>
       <div class="stat"><b>${s.flights}</b><span>Flights</span></div>
       <div class="stat"><b>${s.hours}</b><span>Hours</span></div>
@@ -681,13 +693,13 @@ view.airline = code => {
   const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
   return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     <div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
-      <div class="muted" style="font-size:12px">${mine ? "Add hubs below. Type ratings are yours at every airline." : `Includes one hub of your choice, free; more hubs are ${fmtMoney(a.hubValue)} each. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
-      <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Free hub</label>
+      <div class="muted" style="font-size:12px">${mine ? "Pick your crew base below; you can move it whenever you like. Type ratings are yours at every airline." : `You pick one crew base, and can move it whenever you like. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
+      <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Crew base</label>
         <select id="buyHub" style="width:auto" data-f="buy.${code}">${a.hubs.map(h => `<option value="${h}" ${h === freeHub(a) ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>${buyBtn("buy-airline", "", a.value, "Buy airline")}</span>`}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
-      <div class="card"><header>Hubs</header>${table([
+      <div class="card"><header>Crew base<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">One per airline, free to move</span></header>${table([
         { h: "Airport", cell: h => `${apt(h)} <span class="muted">${aptCity(h)}</span>` },
-        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, a.hubValue) : h === freeHub(a) ? '<span class="tag teal">Free with the airline</span>' : `<span class="price">${fmtMoney(a.hubValue)}</span>` },
+        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Your base</span>' : mine ? `<button class="btn sm" data-act="set-hub" data-code="${code}" data-id="${h}">Move here</button>` : h === freeHub(a) ? '<span class="tag teal">Chosen</span>' : "" },
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
         { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => RATING_OF[t] === g).map(acName).join(", ")}</div>` },
@@ -727,31 +739,143 @@ view.dispatcher = () => {
     </div>`);
 };
 
+/* ---------- stock market ---------- */
+
+// The hub's market: multipliers of the airlines that have moved, the rules, and the pilot's shares.
+const market = { data: null, at: 0 };
+async function loadMarket() {
+  market.at = Date.now();
+  const r = await Auth.api("GET", "stocks");
+  if (r.ok) { market.data = r; if (location.hash.startsWith("#/stocks")) render(); }
+}
+const stockOf = code => market.data?.market[code] || { m: 1, d: 0, h: 0 };
+const priceOf = code => sharePrice(AL[code].value, stockOf(code).m);
+const pct = (v, digits = 1) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(digits)}%`;
+/** Runs a hub call that changes the career: this browser's copy is saved first and the hub's answer loaded after. */
+async function hubChange(route, body) {
+  if (!(await flushCareer())) return { ok: false, error: "Your career could not be saved just now. Try again." };
+  const r = await Auth.api("POST", route, { ...body, rev: account.rev });
+  if (r.career) takeCareer(r.career, r.rev);
+  return r;
+}
+
+view.stocks = () => {
+  const head = "One share price per airline, the same for every pilot. Prices move once a day, at 0000Z, and only with flying: more hours flown for an airline this week than last pushes it up, fewer pulls it down.";
+  const d = market.data;
+  if (!d) return page("Stock Market", head, '<div class="card"><div class="empty">Loading the market&hellip;</div></div>');
+  const f = ui.stocks, R = d.rules, mine = d.mine?.pos || {}, q = (f.q || "").trim().toLowerCase();
+  const held = Object.entries(mine).filter(([c]) => AL[c]);
+  const worth = held.reduce((s, [c, p]) => s + p.n * priceOf(c), 0), paid = held.reduce((s, [, p]) => s + p.cost, 0);
+  let rows = AIRLINES.filter(a => (!q || a.name.toLowerCase().includes(q) || a.code.toLowerCase().includes(q)) && (!f.mine || mine[a.code]) && (!f.flown || stockOf(a.code).h > 0));
+  const SORT = { name: a => a.name, price: a => priceOf(a.code), day: a => stockOf(a.code).d, hours: a => stockOf(a.code).h, yours: a => mine[a.code]?.n || 0, value: a => (mine[a.code]?.n || 0) * priceOf(a.code) };
+  const sort = SORT[f.sort?.col] ? f.sort : null;
+  // Unsorted: your shares first, then the most flown, then the most expensive.
+  rows = sort ? sortRows(sortRows(rows, a => a.name), SORT[sort.col], sort.dir)
+    : rows.sort((a, b) => (mine[b.code]?.n || 0) - (mine[a.code]?.n || 0) || stockOf(b.code).h - stockOf(a.code).h || b.value - a.value || a.name.localeCompare(b.name));
+  const p = paginate(rows, f.page, 12);
+  f.page = p.page;
+  const pick = AL[f.pick] ? f.pick : null, pos = pick && mine[pick], price = pick && priceOf(pick);
+  const trade = !pick ? '<p class="hint" style="margin:0">Press Trade on an airline to buy or sell its shares.</p>' : `
+    <div class="row" style="flex-wrap:wrap;gap:10px">${alBadge(pick, true)}<span class="mono">${fmtMoney(price)} a share</span>
+      <span class="muted">You hold ${pos?.n || 0} of ${R.sharesMax}${pos ? `, bought for ${fmtMoney(pos.cost)}` : ""}</span></div>
+    ${Auth.getPilot() ? `<form data-form="stock-trade" class="row" style="gap:10px;margin-top:12px;flex-wrap:wrap">
+      <input type="hidden" name="airline" value="${pick}">
+      <input type="number" name="shares" min="1" max="${R.sharesMax}" step="1" required placeholder="Shares" aria-label="Shares" style="width:110px">
+      <button class="btn pri" type="submit" name="side" value="buy">Buy</button>
+      <button class="btn" type="submit" name="side" value="sell" ${pos ? "" : "disabled"}>Sell</button></form>
+    ${formMsg("stock-trade")}` : '<p class="hint"><a href="#/signin" style="color:var(--dawn)">Sign in</a> to trade.</p>'}`;
+  return page("Stock Market", head, `
+    <div class="stats">
+      <div class="stat hl"><b>${fmtMoney(worth)}</b><span>Your shares</span></div>
+      <div class="stat"><b class="${worth - paid < 0 ? "neg" : worth - paid > 0 ? "pos" : ""}">${fmtMoney(worth - paid)}</b><span>Gain since buying</span></div>
+      <div class="stat"><b>${fmtMoney(d.mine?.div || 0)}</b><span>Dividends to collect</span></div>
+      <div class="stat"><b>${fmtMoney(st.balance)}</b><span>Balance</span></div>
+    </div>
+    <div class="grid g2" style="margin-top:16px;align-items:start">
+      <div class="card"><header>Trade<span class="sp"></span>${d.mine?.div > 0 ? '<button class="btn sm pri" data-act="stock-collect">Collect dividends</button>' : ""}</header><div class="body">${trade}</div></div>
+      <div class="card"><header>How it works</header><div class="body">
+        <p style="margin-top:0" class="hint">Only flights filed by TropoCARS count. Each day an airline moves up to ${R.dailyCap * 100}%, by how many more (or fewer) hours all pilots flew for it in the last 7 days than in the 7 before. No flying, no change. Buying and selling never move a price.</p>
+        <p class="hint" style="margin-bottom:0">Up to ${R.sharesMax} shares of one airline. Every trade has a ${R.fee * 100}% fee, and ${R.gainsTax * 100}% of the profit on a sale goes in tax. A share earns ${R.dividend * 100}% of its price on each day its airline is flown. Prices as of ${esc(d.day)} (UTC).</p></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><header>Airlines<span class="sp"></span>
+      <span class="acts" style="align-items:center"><label class="muted" style="font-size:12px"><input type="checkbox" data-f="stocks.mine" ${f.mine ? "checked" : ""}> Mine</label>
+      <label class="muted" style="font-size:12px"><input type="checkbox" data-f="stocks.flown" ${f.flown ? "checked" : ""}> Flown this week</label>
+      <input type="search" data-f="stocks.q" value="${esc(f.q || "")}" placeholder="Airline or code" style="max-width:200px"></span></header>${table([
+      { h: "Airline", sort: "name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>` },
+      { h: "Price", sort: "price", cls: "r", cell: a => `<span class="mono">${fmtMoney(priceOf(a.code))}</span>` },
+      { h: "Last day", sort: "day", cls: "r", cell: a => { const v = stockOf(a.code).d; return `<span class="mono ${v > 0 ? "pos" : v < 0 ? "neg" : "muted"}">${v ? pct(v) : "0.0%"}</span>`; } },
+      { h: "Hours, 7 days", sort: "hours", cls: "r", cell: a => stockOf(a.code).h.toFixed(1) },
+      { h: "Yours", sort: "yours", cls: "r", cell: a => mine[a.code]?.n || '<span class="muted">0</span>' },
+      { h: "Value", sort: "value", cls: "r", cell: a => mine[a.code] ? `<span class="mono">${fmtMoney(mine[a.code].n * priceOf(a.code))}</span>` : "" },
+      { h: "", cls: "r", cell: a => `<button class="btn sm ${pick === a.code ? "pri" : ""}" data-act="stock-pick" data-code="${a.code}">Trade</button>` },
+    ], p.rows, { sort: { key: "stocks", ...(sort || { col: "", dir: 1 }) }, empty: "No airline matches." })}${pager(p, "stocks")}</div>`);
+};
+// Reloaded when the page opens, at most every 30 seconds (loading re-renders the page, which runs this again).
+view.stocks.after = () => { if (Date.now() - market.at > 30000) loadMarket(); };
+
+/* ---------- profile and Pilot Shop ---------- */
+
+const ITEM = Object.fromEntries(PROFILE_ITEMS.map(i => [i.id, i]));
+/** The pilot's profile: what they bought in the Pilot Shop and what they wear. */
+function profile() {
+  const p = st.profile ||= {};
+  p.owned = (p.owned || []).filter(id => ITEM[id]);
+  p.badges = (p.badges || []).filter(id => p.owned.includes(id) && ITEM[id].kind === "badge").slice(0, MAX_BADGES);
+  for (const k of ["title", "banner"]) if (!p.owned.includes(p[k]) || ITEM[p[k]].kind !== k) p[k] = null;
+  return p;
+}
+/** A pilot's profile card. `worn` is {title, banner, badges} of item ids (the pilot's own, or a friend's from the hub). */
+function profileCard(name, worn, sub = "") {
+  const w = worn || {}, banner = ITEM[w.banner]?.kind === "banner" ? ITEM[w.banner].look : "", title = ITEM[w.title]?.kind === "title" ? ITEM[w.title].name : "";
+  const badges = (Array.isArray(w.badges) ? w.badges : []).map(id => ITEM[id]).filter(i => i?.kind === "badge").slice(0, MAX_BADGES);
+  return `<div class="profile ${banner ? "worn" : ""}" ${banner ? `style="background:${banner}"` : ""}>
+    <div class="badge-ico">${esc(name[0] || "?")}</div>
+    <div class="who"><b>${esc(name)}</b>${title ? `<span class="title">${esc(title)}</span>` : ""}${sub ? `<span class="sub">${sub}</span>` : ""}</div>
+    <span class="sp"></span>${badges.map(i => `<span class="emblem" title="${esc(i.name)}">${i.look}</span>`).join("")}</div>`;
+}
+
+view.shop = () => {
+  const p = profile(), KIND = { title: "Titles", banner: "Banners", badge: "Badges" };
+  const cell = it => {
+    const own = p.owned.includes(it.id), on = it.kind === "badge" ? p.badges.includes(it.id) : p[it.kind] === it.id;
+    return `<div class="item ${on ? "on" : ""}">
+      ${it.kind === "banner" ? `<div class="swatch" style="background:${it.look}"></div>` : it.kind === "badge" ? `<div class="swatch"><span class="emblem">${it.look}</span></div>` : `<div class="swatch"><span class="title">${esc(it.name)}</span></div>`}
+      <div class="row"><b>${esc(it.name)}</b><span class="sp"></span>${own
+        ? `<button class="btn sm ${on ? "" : "pri"}" data-act="shop-wear" data-id="${it.id}">${on ? "Take off" : "Wear"}</button>`
+        : `<button class="btn sm pri" data-act="shop-buy" data-id="${it.id}" ${st.balance < it.price ? 'disabled title="Not enough balance"' : ""}>Buy ${fmtMoney(it.price)}</button>`}</div></div>`;
+  };
+  return page("Pilot Shop", "Titles, banners and badges for your profile. Your friends see what you wear.", `
+    <div class="card"><header>Your profile</header><div class="body">${profileCard(pilotName(), p, st.location ? `Now at ${st.location}` : "")}
+      ${Auth.getPilot() ? "" : '<p class="hint"><a href="#/signin" style="color:var(--dawn)">Sign in</a> so friends can see it.</p>'}</div></div>
+    ${Object.entries(KIND).map(([kind, label]) => `<div class="card" style="margin-top:16px"><header>${label}<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${kind === "badge" ? `Wear up to ${MAX_BADGES}` : "Wear one at a time"}</span></header>
+      <div class="body"><div class="shop">${PROFILE_ITEMS.filter(i => i.kind === kind).map(cell).join("")}</div></div></div>`).join("")}`);
+};
+
 view.airfare = () => {
   const here = AIRPORTS[st.location], q = (ui.fare.q || "").trim().toUpperCase();
   const hubs = new Set(Object.values(st.owned).flatMap(o => o.hubs));
-  let rows = Object.values(AIRPORTS).filter(a => a.icao !== st.location).map(a => ({ ...a, nm: distNm(here, a), free: hubs.has(a.icao) }));
-  // With no search: your hubs, then the 25 nearest airports.
+  let rows = Object.values(AIRPORTS).filter(a => a.icao !== st.location).map(a => ({ ...a, nm: distNm(here, a), base: hubs.has(a.icao) }));
+  // With no search: your crew bases, then the 25 nearest airports.
   rows = q ? rows.filter(a => a.icao.includes(q) || a.name.toUpperCase().includes(q) || a.city.toUpperCase().includes(q))
-    : [...rows.filter(a => a.free), ...rows.filter(a => !a.free).sort((a, b) => a.nm - b.nm).slice(0, 25)];
-  rows = rows.sort((a, b) => b.free - a.free || a.nm - b.nm).slice(0, 60);
-  return page("Purchase Airfare", `You are at <b class="code">${st.location}</b> ${aptTitle(st.location)}. Buy a seat to reposition without flying; owned hubs are free.`, `
+    : [...rows.filter(a => a.base), ...rows.filter(a => !a.base).sort((a, b) => a.nm - b.nm).slice(0, 25)];
+  rows = rows.sort((a, b) => b.base - a.base || a.nm - b.nm).slice(0, 60);
+  return page("Purchase Airfare", `You are at <b class="code">${st.location}</b> ${aptTitle(st.location)}. Take a seat to reposition without flying.${AIRFARE_FREE ? " <b>Airfare is free for now.</b>" : ""}`, `
     <div class="card"><header>Where to?<span class="sp"></span><input type="search" data-f="fare.q" value="${esc(ui.fare.q || "")}" placeholder="Search ICAO, airport or city" style="max-width:260px"></header>${table([
-    { h: "Airport", cell: a => `${apt(a.icao)} <span class="muted">${esc(a.name)}${a.city ? `, ${esc(a.city)}` : ""}</span>${a.free ? ' <span class="tag teal">Owned hub</span>' : ""}` },
+    { h: "Airport", cell: a => `${apt(a.icao)} <span class="muted">${esc(a.name)}${a.city ? `, ${esc(a.city)}` : ""}</span>${a.base ? ' <span class="tag teal">Crew base</span>' : ""}` },
     { h: "Distance", cls: "r", cell: a => `${Math.round(a.nm).toLocaleString("en-US")} nm` },
-    { h: "Fare", cls: "r", cell: a => (a.free ? '<span class="pos mono">Free</span>' : `<span class="price">${fmtMoney(airfare(a.nm))}</span>`) },
-    { h: "", cls: "r", cell: a => `<button class="btn sm pri" data-act="jump" data-to="${a.icao}" ${a.free ? 'data-free="1"' : ""} ${!a.free && st.balance < airfare(a.nm) ? "disabled" : ""}>${a.free ? "Jumpseat" : "Buy"}</button>` },
+    { h: "Fare", cls: "r", cell: a => (fareTo(a.nm) ? `<span class="price">${fmtMoney(fareTo(a.nm))}</span>` : '<span class="pos mono">Free</span>') },
+    { h: "", cls: "r", cell: a => `<button class="btn sm pri" data-act="jump" data-to="${a.icao}" ${st.balance < fareTo(a.nm) ? "disabled" : ""}>${fareTo(a.nm) ? "Buy" : "Go"}</button>` },
   ], rows, { empty: "No airport matches that search." })}</div>`);
 };
 
 view.assets = () => {
   const codes = Object.keys(st.owned);
-  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * AL[c].hubValue, 0) + st.ratings.reduce((s, id) => s + RATING[id].price, 0);
+  const worth = codes.reduce((s, c) => s + AL[c].value, 0) + st.ratings.reduce((s, id) => s + RATING[id].price, 0);
   const c = career();
   return page("Career Assets", `${codes.length} airlines &middot; ${st.ratings.length} type ratings &middot; purchase value <b class="price">${fmtMoney(worth)}</b>`, `
     <div class="grid g2">${codes.map(code => `
-    <div class="card"><header><a href="#/airline/${code}">${alBadge(code, true)}</a><span class="sp"></span><a class="btn sm" href="#/airline/${code}">Add hubs</a></header><div class="body">
-      <div class="muted" style="font-size:12px">Hubs</div><div class="hubs">${st.owned[code].hubs.map(h => `<span class="hub ${h === st.location ? "here" : ""}">${h}</span>`).join("")}</div>
+    <div class="card"><header><a href="#/airline/${code}">${alBadge(code, true)}</a><span class="sp"></span><a class="btn sm" href="#/airline/${code}">Move crew base</a></header><div class="body">
+      <div class="muted" style="font-size:12px">Crew base</div><div class="hubs">${st.owned[code].hubs.map(h => `<span class="hub ${h === st.location ? "here" : ""}">${h}</span>`).join("")}</div>
       <div class="muted" style="font-size:12px;margin-top:14px">Aircraft you can fly here</div><div class="hubs">${flyable(code).map(t => `<span class="hub locked" title="${acName(t)}">${t}</span>`).join("") || '<span class="muted">None yet: you hold no rating for its aircraft.</span>'}</div>
     </div></div>`).join("")}</div>
     <div class="card" style="margin-top:16px"><header>Type ratings<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Yours for good, at every airline you own</span></header>${table([
@@ -800,7 +924,8 @@ async function loadFriends() {
   social.at = Date.now();
   if (!id) return;
   const r = await Auth.api("GET", "friends");
-  if (r.ok && social.for === id) { social.data = r; if (/^#\/friends?(\/|$)/.test(location.hash)) render(); }
+  const w = r.ok ? await Auth.api("GET", "wagers") : null;
+  if (r.ok && social.for === id) { social.data = r; social.wagers = w?.ok ? w : null; if (/^#\/friends?(\/|$)/.test(location.hash)) render(); }
 }
 const sendLeft = () => Math.max(0, Math.round(((social.data?.limit || 0) - (social.data?.sent7 || 0)) * 100) / 100);
 function sendCard(to) {
@@ -813,6 +938,29 @@ function sendCard(to) {
       <button class="btn pri" type="submit">Send</button></form>
     <p class="hint">Your balance is ${fmtMoney(st.balance)}. You can send up to ${fmtMoney(d.limit)} in any 7 days, to all friends together. Money you receive does not count.</p>${formMsg("friend-send")}`
     : '<p class="hint" style="margin:0">Pick your first airline to send money.</p>'}</div></div>`;
+}
+
+/** Wagers with friends: who lands softer on their next TropoCARS flight. */
+function wagerCard() {
+  const d = social.data, w = social.wagers;
+  if (!d?.friends.length || !w) return "";
+  const fpm = v => (v === null ? "not flown yet" : `${v} fpm`), left = t => { const h = Math.max(0, Math.round((t - Date.now()) / 3600000)); return h >= 48 ? `${Math.round(h / 24)} days` : `${h} hours`; };
+  const status = x => x.state === "offered" ? (x.mine ? `Waiting for ${esc(x.with.name)} to answer (${left(x.endsAt)} left)` : `${esc(x.with.name)} wagers you on the softer landing (${left(x.endsAt)} to answer)`)
+    : x.state === "open" ? `On: your landing ${fpm(x.myRate)}, theirs ${fpm(x.theirRate)} (${left(x.endsAt)} left to fly)`
+    : x.state === "won" ? (x.won ? `<b class="pos">You won ${fmtMoney(x.amount)}</b>: ${fpm(x.myRate)} against ${x.theirRate === null ? "no flight" : fpm(x.theirRate)}` : `<b class="neg">You lost ${fmtMoney(x.amount)}</b>: ${x.myRate === null ? "no flight" : fpm(x.myRate)} against ${fpm(x.theirRate)}`)
+    : x.state === "tie" ? `A tie at ${fpm(x.myRate)}: stakes returned` : x.state === "declined" ? "Declined: stake returned" : "Not flown or not answered in time: stakes returned";
+  return `<div class="card" style="margin-top:16px"><header>Wagers<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Softer landing on your next TropoCARS flight wins both stakes</span></header><div class="body">
+    ${started() ? `<form data-form="wager-offer" class="row" style="gap:10px;flex-wrap:wrap">
+      <select name="id" aria-label="Friend" style="flex:1;min-width:150px">${d.friends.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select>
+      <input type="number" name="amount" min="1" max="${Math.min(w.maxStake, Math.floor(st.balance))}" step="1" required placeholder="Stake" aria-label="Stake" style="width:130px">
+      <button class="btn pri" type="submit">Offer wager</button></form>
+    <p class="hint">Up to ${fmtMoney(w.maxStake)}, one wager at a time with each friend. Your stake is held when you offer; theirs when they accept. Then each pilot's next flight filed by TropoCARS is their landing. If only one of you flies within 7 days, that pilot wins.</p>${formMsg("wager-offer")}`
+    : '<p class="hint" style="margin:0">Pick your first airline to make a wager.</p>'}</div>
+    ${w.wagers.length ? table([
+      { h: "Friend", cell: x => esc(x.with.name) }, { h: "Stake", cls: "r", cell: x => `<span class="mono">${fmtMoney(x.amount)}</span>` },
+      { h: "", cell: x => `<span style="white-space:normal">${status(x)}</span>` },
+      { h: "", cls: "r", cell: x => x.state !== "offered" ? "" : `<span class="acts">${x.mine ? "" : `<button class="btn sm pri" data-act="wager-accept" data-id="${x.id}" ${st.balance < x.amount ? 'disabled title="Not enough balance"' : ""}>Accept</button>`}<button class="btn sm ghost" data-act="wager-decline" data-id="${x.id}">${x.mine ? "Withdraw" : "Decline"}</button></span>` },
+    ], w.wagers) : ""}</div>`;
 }
 
 view.friends = () => {
@@ -837,8 +985,9 @@ view.friends = () => {
       { h: "Pilot", cell: p => esc(p.name) }, { h: "", cell: p => `<span class="muted">${p.inc ? "wants to be your friend" : "waiting for their answer"}</span>` },
       { h: "", cls: "r", cell: p => `<span class="acts">${p.inc ? `<button class="btn sm pri" data-act="friend-accept" data-id="${p.id}">Accept</button>` : ""}<button class="btn sm ghost" data-act="friend-remove" data-id="${p.id}">${p.inc ? "Decline" : "Withdraw"}</button></span>` },
     ], reqs)}</div>` : ""}
+    ${wagerCard()}
     <div class="card" style="margin-top:16px"><header>Your friends</header>${table([
-      { h: "Pilot", cell: p => `<a href="#/friend/${p.id}" style="color:var(--dawn)"><b>${esc(p.name)}</b></a>` },
+      { h: "Pilot", cell: p => `<a href="#/friend/${p.id}" style="color:var(--dawn)"><b>${esc(p.name)}</b></a>${ITEM[p.profile?.title]?.kind === "title" ? ` <span class="muted">${esc(ITEM[p.profile.title].name)}</span>` : ""}` },
       { h: "Now at", cell: p => p.location ? `${apt(p.location)} <span class="muted">${aptCity(p.location)}</span>` : '<span class="muted">No career yet</span>' },
       { h: "Flights", cls: "r", cell: p => p.count }, { h: "Hours", cls: "r", cell: p => p.hours.toFixed(1) }, { h: "Bids", cls: "r", cell: p => p.bids },
       { h: "", cls: "r", cell: p => `<span class="acts"><a class="btn sm" href="#/friend/${p.id}">Logbook and bids</a><button class="btn sm ghost" data-act="friend-remove" data-id="${p.id}" data-name="${esc(p.name)}" data-ask="1">Remove</button></span>` },
@@ -858,7 +1007,8 @@ view.friend = id => {
   if (!p) return page("Friend", back, `<div class="card"><div class="empty">${p === false ? "That pilot is not one of your friends." : "Loading&hellip;"}</div></div>`);
   const flights = [...p.flights].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   return page(esc(p.name), `${p.location ? `Now at <b class="code">${esc(p.location)}</b> ${aptTitle(p.location)} &middot; ` : ""}${p.count} ${p.count === 1 ? "flight" : "flights"}, ${p.hours.toFixed(1)} hours &middot; ${back}`, `
-    <div class="grid g2" style="align-items:start">
+    ${profileCard(p.name, p.profile)}
+    <div class="grid g2" style="align-items:start;margin-top:16px">
       <div class="card"><header>Current bids</header>${table([
         { h: "Flight", cell: flightCell }, { h: "Dep", cell: x => apt(x.dep) }, { h: "Arr", cell: x => apt(x.arr) }, { h: "Aircraft", cell: x => acName(x.type) },
         { h: "Block", cls: "r", cell: x => fmtDuration(x.minutes) },
@@ -948,11 +1098,11 @@ const NAV = [
   ["", [["dashboard", "Dashboard", "home"], ["logbook", "Logbook", "book"], ["schedules", "Schedules", "cal"], ["leaderboard", "Leaderboard", "cup"],
     ["community", "Community", "users"], ["friends", "Friends", "users"], ["map", "Live Map", "globe"], ["challenges", "Challenges", "flag"], ["achievements", "Achievements", "star"]]],
   ["Career Mode", [["transactions", "Transactions", "list"], ["upgrades", "Career Upgrades", "bag"], ["dispatcher", "Dispatcher", "send"],
-    ["airfare", "Purchase Airfare", "ticket"], ["assets", "Career Assets", "box"], ["pay", "Pay Scales", "coin"]]],
+    ["airfare", "Purchase Airfare", "ticket"], ["assets", "Career Assets", "box"], ["stocks", "Stock Market", "list"], ["shop", "Pilot Shop", "star"], ["pay", "Pay Scales", "coin"]]],
   ["Resources", [["tracker", "TropoCARS", "down"]]],
 ];
 // Pages that show the pilot's own career: before the first airline is picked, they lead to the start page.
-const NEEDS_CAREER = new Set(["dashboard", "logbook", "schedules", "transactions", "dispatcher", "airfare", "assets"]);
+const NEEDS_CAREER = new Set(["dashboard", "logbook", "schedules", "transactions", "dispatcher", "airfare", "assets", "shop"]);
 const pilotName = () => Auth.getPilot()?.name || "Demo Pilot";
 
 function renderShell(cur) {
@@ -1025,12 +1175,11 @@ const act = {
   jump(d) {
     const to = AIRPORTS[d.to];
     if (!to || d.to === st.location) return;
-    const free = d.free && Object.values(st.owned).some(o => o.hubs.includes(d.to));
-    const fare = free ? 0 : airfare(distNm(AIRPORTS[st.location], to));
+    const fare = fareTo(distNm(AIRPORTS[st.location], to));
     if (fare > st.balance) return toast("Not enough balance for that fare.");
     if (fare) charge(-fare, `Airfare ${st.location}-${d.to}`);
     st.location = d.to;
-    toast(free ? `Jumpseated to ${d.to}` : `Flew to ${d.to} for ${fmtMoney(fare)}`);
+    toast(fare ? `Flew to ${d.to} for ${fmtMoney(fare)}` : `You are now at ${d.to}`);
   },
   "import-add"() {
     const fl = ui.imp;
@@ -1063,13 +1212,43 @@ const act = {
     if (!a || owns(a.code) || st.balance < a.value) return;
     const hub = freeHub(a);
     st.owned[a.code] = { hubs: [hub] };
-    charge(-a.value, `Airline ${a.name} with the ${hub} hub`);
-    toast(`You now own ${a.name}, with a hub at ${hub}`);
+    charge(-a.value, `Airline ${a.name}, crew base ${hub}`);
+    toast(`You now own ${a.name}, based at ${hub}`);
   },
-  "buy-hub"(d) {
-    if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id) || st.balance < AL[d.code].hubValue) return;
-    st.owned[d.code].hubs.push(d.id);
-    charge(-AL[d.code].hubValue, `Hub ${d.id} (${AL[d.code].name})`);
+  "set-hub"(d) {
+    if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id)) return;
+    st.owned[d.code].hubs = [d.id];
+    toast(`Your ${AL[d.code].name} crew base is now ${d.id}`);
+  },
+  "stock-pick"(d) { ui.stocks.pick = d.code; ui.msg = {}; window.scrollTo({ top: 0, behavior: "smooth" }); },
+  "stock-collect"() {
+    hubChange("stocks/collect", {}).then(r => { if (r.ok) { market.data.mine = r.mine; toast("Dividends collected"); } else toast(r.error || "Could not collect."); render(); });
+    return "hub";
+  },
+  "wager-accept"(d) {
+    hubChange("wagers/accept", { wager: d.id }).then(r => { toast(r.ok ? "Wager on. Your next TropoCARS flight is your landing." : r.error || "Could not accept."); loadFriends(); });
+    return "hub";
+  },
+  "wager-decline"(d) {
+    flushCareer().then(() => Auth.api("POST", "wagers/decline", { wager: d.id })).then(r => { if (r.career) takeCareer(r.career, r.rev); loadFriends(); });
+    return "hub";
+  },
+  // Pilot Shop: buy an item, then wear it or take it off. One title and one banner at a time, up to MAX_BADGES badges.
+  "shop-buy"(d) {
+    const it = ITEM[d.id], p = profile();
+    if (!it || p.owned.includes(it.id) || st.balance < it.price) return;
+    p.owned.push(it.id);
+    charge(-it.price, `Pilot Shop: ${it.name} ${it.kind}`);
+    act["shop-wear"](d);
+  },
+  "shop-wear"(d) {
+    const it = ITEM[d.id], p = profile();
+    if (!it || !p.owned.includes(it.id)) return;
+    if (it.kind === "badge") {
+      if (p.badges.includes(it.id)) p.badges = p.badges.filter(x => x !== it.id);
+      else if (p.badges.length < MAX_BADGES) p.badges.push(it.id);
+      else toast(`You can wear ${MAX_BADGES} badges. Take one off first.`);
+    } else p[it.kind] = p[it.kind] === it.id ? null : it.id;
   },
   "buy-rating"(d) {
     const g = RATING[d.id];
@@ -1088,7 +1267,7 @@ const act = {
   signout() { pushCareer().then(() => Auth.logout()).then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },
   page(d) { ui[d.key].page += Number(d.d); },
   lb(d) { ui.lb = d.k; },
-  reset(d) { ui[d.key] = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 } }[d.key]; },
+  reset(d) { ui[d.key] = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, stocks: { page: 1 } }[d.key]; },
   "reset-demo"() {
     if (!confirm("Reset your Tropo career? Bids, flights, purchases and balance are wiped and you pick a new first airline.")) return;
     st = newState();
@@ -1102,8 +1281,8 @@ document.addEventListener("click", e => {
   if (!b || b.disabled) return;
   const before = location.hash;
   settleDays();   // a day that ended while the page was open
-  act[b.dataset.act]?.(b.dataset);
-  save();
+  // An action that has the hub change the career returns "hub": the career is then loaded from the hub, not saved from here.
+  if (act[b.dataset.act]?.(b.dataset) !== "hub") save();
   if (location.hash === before) render();
 });
 document.addEventListener("change", e => {
@@ -1154,6 +1333,18 @@ submit["friend-send"] = async f => {
   if (r.ok) { social.data.sent7 = r.sent7; toast(`Sent ${fmtMoney(amount)} to ${name}`); }
   return { ...r, done: r.ok ? `Sent ${fmtMoney(amount)} to ${name}.` : "" };
 };
+submit["stock-trade"] = async f => {
+  const n = Math.round(Number(f.shares)), sell = f.side === "sell";
+  const r = await hubChange("stocks/trade", { airline: f.airline, shares: sell ? -n : n });
+  if (r.ok) { market.data.mine = r.mine; toast(`${sell ? "Sold" : "Bought"} ${n} ${f.airline} ${n === 1 ? "share" : "shares"}`); }
+  return { ...r, done: r.ok ? st.tx[0]?.desc + "." : "" };
+};
+submit["wager-offer"] = async f => {
+  const name = social.data?.friends.find(p => p.id === f.id)?.name || "your friend";
+  const r = await hubChange("wagers/offer", { id: f.id, amount: Math.round(Number(f.amount)) });
+  if (r.ok) loadFriends();
+  return { ...r, done: r.ok ? `Wager offered to ${name}. Your stake is held until it is decided.` : "" };
+};
 const DONE = { rename: "Name saved.", password: "Password changed." };
 document.addEventListener("submit", async e => {
   const form = e.target.closest("[data-form]");
@@ -1162,7 +1353,9 @@ document.addEventListener("submit", async e => {
   const kind = form.dataset.form, key = kind === "login" || kind === "register" ? "auth" : kind;
   const btn = form.querySelector("[type=submit]");
   btn.disabled = true;
-  const r = await submit[kind](Object.fromEntries(new FormData(form)));
+  const fields = Object.fromEntries(new FormData(form));
+  if (e.submitter?.name) fields[e.submitter.name] = e.submitter.value;
+  const r = await submit[kind](fields);
   if (!r) { btn.disabled = false; return; }
   ui.msg = { [key]: { ok: r.ok, text: r.ok ? r.done || DONE[kind] || "" : r.error || "Something went wrong. Try again." } };
   if (r.ok && key === "auth") { toast(`Welcome, ${Auth.getPilot().name}`); location.hash = "#/dashboard"; }

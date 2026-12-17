@@ -194,3 +194,18 @@ input:focus, select:focus { outline: 1px solid var(--dawn); border-color: var(--
   .demo-chip, #chipPilot, .brand span { display: none; }
   .top { gap: 8px; padding: 0 8px; }
 }
+
+/* Profile card (dashboard, friend page, Pilot Shop) and the shop's item grid */
+.profile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.profile .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.profile .who b { font-size: 17px; }
+.profile .title { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dawn); }
+.profile .sub, .profile .sub a { font-size: 12px; color: var(--dim); }
+.profile.worn { border-color: transparent; text-shadow: 0 1px 2px rgba(0, 0, 0, .65); }
+.profile.worn .title, .profile.worn .sub, .profile.worn .sub a { color: #fff; }
+.emblem { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 17px; background: rgba(0, 0, 0, .45); border: 1px solid rgba(255, 255, 255, .35); color: #ffd98a; flex: none; }
+.shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.shop .item { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.shop .item.on { border-color: var(--dawn); }
+.shop .swatch { height: 56px; border-radius: 8px; display: grid; place-items: center; background: #0f1317; border: 1px solid var(--line); }
+.shop .swatch .title { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dawn); }

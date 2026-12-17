@@ -3,9 +3,9 @@ import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, AIRLINE_BANDS,
+  payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, RATINGS, OLD_RATINGS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, RATINGS, OLD_RATINGS, LIVE_SAMPLE, EQUIP, GRANTS, PROFILE_ITEMS } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -96,6 +96,11 @@ assert(Object.values(OLD_RATINGS).flat().every(id => RATINGS.some(r => r.id === 
 // pay.json is what vatflow-hub pays TropoCARS flights from: it must say what the site says.
 const payFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/pay.json", import.meta.url), "utf8"));
 assert(JSON.stringify(payFile) === JSON.stringify({ step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: PAY_GROUPS.map(g => ({ id: g.id, start: g.start, types: g.types })) }), "tropo/data/pay.json matches the pay scale (rebuild it after changing PAY_GROUPS)");
+assert(new Set(PROFILE_ITEMS.map(i => i.id)).size === PROFILE_ITEMS.length && PROFILE_ITEMS.every(i => ["title", "banner", "badge"].includes(i.kind) && i.price > 0 && i.name && (i.kind === "title" || i.look)), "Pilot Shop items: unique ids, a kind, a price and a look");
+// stocks.json is what vatflow-hub prices shares from: a hundredth of each airline's purchase price.
+const stockFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/stocks.json", import.meta.url), "utf8"));
+assert(JSON.stringify(stockFile.base) === JSON.stringify(Object.fromEntries(AIRLINES.map(a => [a.code, baseSharePrice(airlineValue(a, groupOf))]))), "tropo/data/stocks.json matches the airline prices (rebuild it after changing prices)");
+assert(baseSharePrice(35000) === 350 && sharePrice(35000, 1.03) === 360.5 && sharePrice(1500) === 15, "a share is a hundredth of the airline, times its market multiplier");
 const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
 assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
 assert(AIRLINES.length > 500, "worldwide airlines");

@@ -7,6 +7,7 @@
 //   tropo/data/airlines.json       every airline with flights: name, hubs, fleet, flights (legs) and routes (pairs)
 //   tropo/data/airports.json       every airport those flights use
 //   tropo/data/pay.json            the pay scale (from tropo-data.js), for vatflow-hub
+//   tropo/data/stocks.json         base share price of every airline, for vatflow-hub
 //   tropo/data/codes.json          ticket (IATA) codes of those airlines and airports, for vatflow-hub
 //   tropo/data/aircraft.json       every aircraft type in a fleet: name, pay category, cruise speed, range
 //   tropo/data/routes/<CODE>.json  that airline's flights: { dep: { arr: "flight numbers" } }
@@ -21,7 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { distNm, PAY_STEP, PAY_STEP_HOURS } from "../tropo/tropo-core.js";
+import { distNm, PAY_STEP, PAY_STEP_HOURS, airlineValue, baseSharePrice } from "../tropo/tropo-core.js";
 import { PAY_GROUPS } from "../tropo/tropo-data.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -258,6 +259,9 @@ fs.writeFileSync(path.join(OUT, "codes.json"), JSON.stringify({
 }));
 // The pay scale, read by vatflow-hub to pay a flight filed by TropoCARS (tropo-cars.js).
 fs.writeFileSync(path.join(OUT, "pay.json"), JSON.stringify({ step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: PAY_GROUPS.map(g => ({ id: g.id, start: g.start, types: g.types })) }));
+// Base share prices for the stock market, read by vatflow-hub (tropo-stocks.js): a hundredth of each airline's purchase price.
+const payGroupOf = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));
+fs.writeFileSync(path.join(OUT, "stocks.json"), JSON.stringify({ base: Object.fromEntries(airlines.map(a => [a.code, baseSharePrice(airlineValue(a, payGroupOf))])) }));
 // icao: [name, city, country, lat, lon]
 fs.writeFileSync(path.join(OUT, "airports.json"), JSON.stringify(Object.fromEntries([...usedAirports].sort().map(c => {
   const a = byIcao[c];
