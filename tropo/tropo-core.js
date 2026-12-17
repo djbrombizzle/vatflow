@@ -161,9 +161,9 @@ export function paginate(rows, page, per) {
 
 // Airline price bands by the biggest aircraft tier in the fleet: [cheapest, dearest]. No band reaches
 // into the widebody one, so an airline without widebodies never costs more than one with them. The
-// smallest narrowbody airlines cost about what a regional does: that keeps a regional pilot's first
-// step up (see the test in scripts/test-tropo.mjs) to 20-30 flight hours.
-export const AIRLINE_BANDS = { Regional: [500, 2000], Narrowbody: [400, 6000], Widebody: [6000, 18000] };
+// smallest narrowbody airlines cost about what a regional does, so a regional pilot's first step up
+// is a few hours away. Type ratings cost no money (see trainingBond), so airlines are the money gate.
+export const AIRLINE_BANDS = { Regional: [500, 2000], Narrowbody: [400, 6000], Widebody: [10000, 22000] };
 /**
  * Price of an airline. Its band comes from the biggest tier it flies; inside the band it
  * moves up with its routes (70%, full at 2,500 routes) and with how many aircraft groups it
@@ -286,6 +286,26 @@ export function airlineValue(a, groupOf) {
 export const SHARES_PER_AIRLINE = 100;
 export const baseSharePrice = value => Math.round(value / SHARES_PER_AIRLINE * 100) / 100;
 export const sharePrice = (value, mult = 1) => Math.round(baseSharePrice(value) * mult * 100) / 100;
+
+/* ---------- training bonds and flow-up ---------- */
+
+/**
+ * A type rating costs the pilot nothing: the airline that trains them pays, and the pilot owes it a bond
+ * of the rating's price. Flight pay earned for that airline on the rating's aircraft counts the bond down
+ * (the pay itself is not reduced). While a bond is open no airline trains the pilot again; they can also
+ * pay off what is left. bond: { rating, name, airline, amt, left, types }.
+ * Returns what is left of the bond after a flight ({ airline, type, pay }); 0 means cleared.
+ */
+export function bondAfter(bond, flight) {
+  if (!bond || flight.airline !== bond.airline || !bond.types.includes(flight.type)) return bond ? bond.left : 0;
+  return Math.max(0, Math.round((bond.left - (Number(flight.pay) || 0)) * 100) / 100);
+}
+
+/** Hours flown for one airline on the given aircraft types (accepted flights only). */
+export function hoursFor(flights, airline, types) {
+  const set = new Set(types);
+  return flights.filter(f => f.status === "Accepted" && f.airline === airline && set.has(f.type)).reduce((n, f) => n + (Number(f.minutes) || 0), 0) / 60;
+}
 
 /* ---------- imported flights ---------- */
 

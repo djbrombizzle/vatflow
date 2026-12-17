@@ -123,6 +123,26 @@ export const EQUIP = {
   CNC: "C208", DHT: "DHC6", PL2: "PC12",
 };
 
+// Flow-up: a pilot who flies FLOW_HOURS hours on regional aircraft for one of these regional airlines is
+// given a mainline partner free, like the flow-through agreements regional pilots have with the airline
+// they fly for. regional airline code -> mainline codes (the pilot picks one where there are several).
+// Only real ties: a subsidiary, a sister airline, or a long-running capacity agreement. An entry does
+// nothing unless the regional is in the data with a regional aircraft and a partner is in the data too.
+export const FLOW_HOURS = 150;
+export const FLOW_UPS = {
+  // North America
+  ENY: ["AAL"], JIA: ["AAL"], PDT: ["AAL"], EGF: ["AAL"], AWI: ["AAL", "UAL"],
+  EDV: ["DAL"], GJS: ["UAL"], ASH: ["UAL"], QXE: ["ASA"],
+  SKW: ["UAL", "DAL", "AAL", "ASA"], RPA: ["AAL", "DAL", "UAL"],
+  JZA: ["ACA"], WEN: ["WJA"],
+  // Europe
+  ANE: ["IBE"], BCY: ["SAS"], EAI: ["EIN"], EAG: ["EIN"], FXI: ["ICE"], OAL: ["AEE"], WIF: ["NOZ"],
+  DLA: ["DLH"], KLC: ["KLM"], HOP: ["AFR"], CFE: ["BAW"], OAW: ["SWR"],
+  // Africa, Asia, Oceania, South America
+  JMA: ["KQA"], WON: ["LNI"], MDA: ["CAL"], MWG: ["MAS"], VFC: ["HVN"], IBX: ["ANA"],
+  QLK: ["QFA"], NZM: ["ANZ"], RLK: ["ANZ"], FJA: ["FJI"], AVR: ["AVA"],
+};
+
 // One-time credits for named pilots, e.g. test funds. Each is paid once per career, the first time a
 // signed-in pilot with that name (any letter case) has a career open; the career remembers the ids it was paid.
 // A pilot name is not unique, so anyone who takes the name gets the credit too: remove an entry when it has done its job.
