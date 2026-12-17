@@ -161,7 +161,7 @@ export function paginate(rows, page, per) {
 
 // Airline price bands by the biggest aircraft tier in the fleet: [cheapest, dearest]. The bands
 // do not overlap, so an airline without widebodies never costs more than one with them.
-export const AIRLINE_BANDS = { Regional: [1500, 10000], Narrowbody: [10000, 20000], Widebody: [20000, 40000] };
+export const AIRLINE_BANDS = { Regional: [500, 3000], Narrowbody: [3000, 8000], Widebody: [8000, 20000] };
 /**
  * Price of an airline. Its band comes from the biggest tier it flies; inside the band it
  * moves up with its routes (70%, full at 2,500 routes) and with how many aircraft groups it
@@ -170,7 +170,7 @@ export const AIRLINE_BANDS = { Regional: [1500, 10000], Narrowbody: [10000, 2000
 export function airlinePrice(pairs, topTier, groupCount) {
   const [lo, hi] = AIRLINE_BANDS[topTier] || AIRLINE_BANDS.Regional;
   const t = 0.7 * Math.min(1, Math.sqrt(pairs / 2500)) + 0.3 * Math.min(1, Math.max(0, groupCount - 1) / 4);
-  return Math.round((lo + (hi - lo) * t) / 500) * 500;
+  return Math.round((lo + (hi - lo) * t) / 100) * 100;
 }
 
 /** An extra hub costs 5% of its airline's price. */
