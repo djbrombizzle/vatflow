@@ -9,7 +9,7 @@
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
+  payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
 import {
   PAY_GROUPS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT,
@@ -484,7 +484,7 @@ view.logbook = () => {
         { h: "Flight", cell: flightCell }, { h: "Dep", cell: x => apt(x.dep) }, { h: "Arr", cell: x => apt(x.arr) },
         { h: "Aircraft", cell: x => acName(x.type) }, { h: "Flight time", cls: "r", cell: x => fmtDuration(x.minutes) },
         { h: "Distance", cls: "r", cell: x => `${x.distNm} nm` }, { h: "Landing", cls: "r", cell: x => `${x.landingRate} fpm` },
-        { h: "Pay", cls: "r", cell: x => `<span class="pos mono">${fmtMoney(x.pay)}</span>` },
+        { h: "Pay", cls: "r", cell: x => `<span class="pos mono">${fmtMoney(x.pay)}</span>${x.bonus > 0 ? `<div class="muted mono" style="font-size:11px" title="Flight bonus, not taxed">+${fmtMoney(x.bonus)} bonus</div>` : ""}` },
         { h: "Flown", cls: "r", cell: x => timeAgo(x.ts) }, { h: "Status", cls: "r", cell: x => (x.divert ? `<span class="tag warn" title="Planned to ${esc(x.planned || "")}">Diverted</span>` : `<span class="tag ok">${x.status}</span>`) },
       ], rows, { empty: "No flights match these filters." })}</div>
     </div>`);
@@ -988,12 +988,16 @@ view.pay = () => {
       <div class="card"><header>Hourly pay</header><div class="body">
         <p style="margin-top:0">Each aircraft group has a starting rate per block hour. Your rate on a group rises <b>$${PAY_STEP} an hour for every ${PAY_STEP_HOURS} hours</b> you fly it.</p>
         <p class="hint">Type ratings are taken one aircraft at a time (the A320 and the 737 are separate ratings), but hours count per pay group: time on the A320 also raises your 737 pay.</p></div></div>
+      <div class="card"><header>Flight bonuses<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Not taxed</span></header><div class="body">
+        <dl class="kv" style="margin:0"><dt>International flight</dt><dd>$${FLIGHT_BONUS.intl} per flight hour</dd><dt>Domestic flight</dt><dd>$${FLIGHT_BONUS.dom} per flight hour</dd>
+          <dt>Cargo flight (red eye bonus)</dt><dd>${FLIGHT_BONUS.cargoHours} hours of your pay</dd></dl>
+        <p class="hint">Paid with each flight TropoCARS files, on the time you flew. International means the flight ends in a different country than it started in. A cargo airline's flight earns the red eye bonus on top of the international or domestic one.</p></div></div>
       <div class="card"><header>Sector bonus</header><div class="body">
         <p style="margin-top:0">Fly <b>more than ${BONUS_AFTER} flights in a day</b> and you earn ${BONUS_PER_FLIGHT * 100}% of that day's flight pay for every flight over ${BONUS_AFTER}. Six flights paying $500 in total earn 15%: $75.</p>
         <p class="hint">Days run on UTC and the bonus is paid when the day ends, at 0000Z. It is worked out on the day's pay before tax and is not taxed.</p></div></div>
     </div>
     <div class="card" style="margin-top:16px"><header>Income tax<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">Charged at 0000Z on the day's flight pay</span></header><div class="body">
-      <p style="margin-top:0">Each rate applies only to the part of the day's flight pay inside its bracket. A day paying $10,000 is taxed ${fmtMoney(incomeTax(10000))} (${(incomeTax(10000) / 100).toFixed(1)}%). Sector bonuses and money from friends are not taxed.</p>
+      <p style="margin-top:0">Each rate applies only to the part of the day's flight pay inside its bracket. A day paying $10,000 is taxed ${fmtMoney(incomeTax(10000))} (${(incomeTax(10000) / 100).toFixed(1)}%). Flight bonuses, sector bonuses and money from friends are not taxed.</p>
       <p class="hint">${todayLine()}</p></div>${table([
       { h: "Day's flight pay", cell: r => r.to === Infinity ? `${fmtMoney(r.from)} or more` : `${fmtMoney(r.from)} to ${fmtMoney(r.to - 0.01)}` },
       { h: "Rate on that part", cls: "r", cell: r => `<span class="mono">${Math.round(r.rate * 100)}%</span>` },

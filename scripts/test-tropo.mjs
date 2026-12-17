@@ -4,6 +4,7 @@ import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS, bondAfter, hoursFor,
+ FLIGHT_BONUS, flightBonuses, payFile as payFileOf,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT } from "../tropo/tropo-data.js";
 
@@ -53,6 +54,12 @@ const gOf = t => ({ CRJ9: "reg", A320: "a320", B738: "a320" })[t];
 const mins = typeMinutes([{ type: "A320", minutes: 300, status: "Accepted" }, { type: "B738", minutes: 400, status: "Accepted" }, { type: "CRJ9", minutes: 90, status: "Accepted" },
   { type: "A320", minutes: 999, status: "Rejected" }, { type: "XXXX", minutes: 50, status: "Accepted" }], gOf);
 assert(mins.a320 === 700 && mins.reg === 90 && Object.keys(mins).length === 2 && payRate(175, mins.a320) === 180, "hours count per group, accepted flights only");
+// Flight bonuses (not taxed): $5 a flight hour international, $3 domestic; a cargo flight adds half an hour of pay.
+assert(FLIGHT_BONUS.intl === 5 && FLIGHT_BONUS.dom === 3 && FLIGHT_BONUS.cargoHours === 0.5, "bonus rates");
+assert(JSON.stringify(flightBonuses({ minutes: 120, rate: 100, intl: true, cargo: false })) === JSON.stringify({ route: 10, redEye: 0, total: 10 }), "2 h international: $10");
+assert(JSON.stringify(flightBonuses({ minutes: 90, rate: 100, intl: false, cargo: false })) === JSON.stringify({ route: 4.5, redEye: 0, total: 4.5 }), "1.5 h domestic: $4.50");
+assert(JSON.stringify(flightBonuses({ minutes: 60, rate: 210, intl: true, cargo: true })) === JSON.stringify({ route: 5, redEye: 105, total: 110 }), "cargo: half an hour of pay on top");
+assert(sectorBonus(6, 50 + 25 + 75 + 100 + 200 + 50) === 75, "six flights paying $500 in a day: +15% = $75");
 // Sector bonus: 5% of the day's pay for every flight over 3, paid when the UTC day ends.
 assert(sectorBonus(6, 500) === 75 && sectorBonus(3, 500) === 0 && sectorBonus(4, 200) === 10 && sectorBonus(0, 0) === 0, "6 flights paying $500: 15%, $75");
 const at = (day, hh, pay, status = "Accepted") => ({ ts: Date.parse(`${day}T${hh}:00:00Z`), pay, status });
@@ -95,7 +102,7 @@ assert(ratingOf("A320") !== ratingOf("B738") && groupOf.A320 === groupOf.B738, "
 assert(Object.values(OLD_RATINGS).flat().every(id => RATINGS.some(r => r.id === id)), "old ratings map to ratings that exist");
 // pay.json is what vatflow-hub pays TropoCARS flights from: it must say what the site says.
 const payFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/pay.json", import.meta.url), "utf8"));
-assert(JSON.stringify(payFile) === JSON.stringify({ step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: PAY_GROUPS.map(g => ({ id: g.id, start: g.start, types: g.types })) }), "tropo/data/pay.json matches the pay scale (rebuild it after changing PAY_GROUPS)");
+assert(JSON.stringify(payFile) === JSON.stringify(payFileOf(PAY_GROUPS, AIRLINES)), "tropo/data/pay.json matches the pay scale, bonuses and cargo airlines (rebuild it after changing them)");
 assert(new Set(PROFILE_ITEMS.map(i => i.id)).size === PROFILE_ITEMS.length && PROFILE_ITEMS.every(i => ["title", "banner", "badge"].includes(i.kind) && i.price > 0 && i.name && (i.kind === "title" || i.look)), "Pilot Shop items: unique ids, a kind, a price and a look");
 // stocks.json is what vatflow-hub prices shares from: a hundredth of each airline's purchase price.
 const stockFile = JSON.parse(fs.readFileSync(new URL("../tropo/data/stocks.json", import.meta.url), "utf8"));

@@ -242,6 +242,25 @@ export function typeMinutes(flights, groupOf) {
   return out;
 }
 
+// Flight bonuses, paid with each flight and never taxed: a dollar amount per flight hour (international: the
+// flight ends in another country than it started in; otherwise domestic), and on a cargo airline's flight
+// half an hour of pay at the pilot's rate (the red eye bonus). vatflow-hub pays them from pay.json.
+export const FLIGHT_BONUS = { intl: 5, dom: 3, cargoHours: 0.5 };
+/** Bonuses for one flight: { route, redEye, total } in dollars. rate: the pilot's hourly pay on the aircraft. */
+export function flightBonuses({ minutes, rate, intl, cargo }) {
+  const cents = n => Math.round(n * 100) / 100;
+  const route = cents((Math.max(0, minutes) / 60) * (intl ? FLIGHT_BONUS.intl : FLIGHT_BONUS.dom));
+  const redEye = cargo ? cents(rate * FLIGHT_BONUS.cargoHours) : 0;
+  return { route, redEye, total: cents(route + redEye) };
+}
+/** What tropo/data/pay.json holds for vatflow-hub: the pay scale, the flight bonuses and the cargo airlines. */
+export function payFile(groups, airlines) {
+  return {
+    step: PAY_STEP, stepHours: PAY_STEP_HOURS, groups: groups.map(g => ({ id: g.id, start: g.start, types: g.types })),
+    bonus: FLIGHT_BONUS, cargo: airlines.filter(a => a.cargo).map(a => a.code).sort(),
+  };
+}
+
 // Sector bonus: on a day (UTC) with more than 3 flights, 5% of that day's flight pay for every flight over 3.
 // It is paid when the day ends, at 0000Z, and is worked out on the day's pay before tax.
 export const BONUS_AFTER = 3, BONUS_PER_FLIGHT = 0.05;
