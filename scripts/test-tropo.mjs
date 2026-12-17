@@ -3,7 +3,7 @@ import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
-  payYear, payRate, captainProgress, PAY_YEARS, CAPTAIN_FLIGHTS,
+  payRate, typeMinutes, sectorBonus, dayTotals, dueBonuses, utcDay, AIRLINE_BANDS,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, LIVE_SAMPLE, EQUIP, GRANTS } from "../tropo/tropo-data.js";
 
@@ -47,27 +47,30 @@ const p = paginate([1, 2, 3, 4, 5], 9, 2);
 assert(p.page === 3 && p.pages === 3 && p.rows.join() === "5" && p.from === 5 && p.to === 5, "page past the end clamps to the last page");
 assert(paginate([], 1, 10).from === 0, "empty list");
 
-// Global pay scale: pay year from hours, seat per tier from flights.
-assert(payYear(0) === 1 && payYear(99.9) === 1 && payYear(100) === 2 && payYear(450) === 5 && payYear(99999) === PAY_YEARS, "one pay year per 100 hours, up to year 20");
-assert(payRate(484, "Captain", 20) === 485 && payRate(484, "Captain", 1) === 435 && payRate(484, "Captain", 5) === 445, "Captain: 90% in year 1 to 100% in year 20, to the nearest $5");
-assert(payRate(484, "First Officer", 1) === 165 && payRate(484, "First Officer", 2) === 230 && payRate(484, "First Officer", 20) === 330, "First Officer: half in year 1, 70% in year 2, 68% of Captain at the top");
-for (const seat of ["Captain", "First Officer"]) for (const g of PAY_GROUPS) for (let y = 2; y <= PAY_YEARS; y++) {
-  if (payRate(g.top, seat, y) < payRate(g.top, seat, y - 1)) throw new Error(`pay falls in year ${y}: ${g.name} ${seat}`);
-}
-assert(PAY_GROUPS.every(g => payRate(g.top, "First Officer", 20) < payRate(g.top, "Captain", 1)), "a Captain always earns more than a First Officer on the same aircraft");
-const tierOf = t => ({ CRJ9: "Regional", A320: "Narrowbody", B77W: "Widebody" })[t];
-const log = [...Array(25).fill({ type: "B77W", status: "Accepted" }), ...Array(99).fill({ type: "A320", status: "Accepted" }), { type: "A320", status: "Rejected" }, { type: "XXXX", status: "Accepted" }];
-const seats = captainProgress(log, tierOf);
-assert(seats.Widebody.captain && !seats.Narrowbody.captain && seats.Narrowbody.flights === 99 && seats.Regional.flights === 0, "each tier upgrades on its own, on accepted flights only");
-assert(CAPTAIN_FLIGHTS.Regional === 125 && CAPTAIN_FLIGHTS.Narrowbody === 100 && CAPTAIN_FLIGHTS.Widebody === 25, "flights to Captain per tier");
+// Pay: a starting rate per aircraft group, +$5 an hour for every 10 hours flown on the group.
+assert(payRate(100) === 100 && payRate(100, 599) === 100 && payRate(100, 600) === 105 && payRate(175, 25 * 60) === 185 && payRate(250, 100 * 60) === 300, "$5 more for every 10 hours on type");
+const gOf = t => ({ CRJ9: "reg", A320: "a320", B738: "a320" })[t];
+const mins = typeMinutes([{ type: "A320", minutes: 300, status: "Accepted" }, { type: "B738", minutes: 400, status: "Accepted" }, { type: "CRJ9", minutes: 90, status: "Accepted" },
+  { type: "A320", minutes: 999, status: "Rejected" }, { type: "XXXX", minutes: 50, status: "Accepted" }], gOf);
+assert(mins.a320 === 700 && mins.reg === 90 && Object.keys(mins).length === 2 && payRate(175, mins.a320) === 180, "hours count per group, accepted flights only");
+// Sector bonus: 5% of the day's pay for every flight over 3, paid when the UTC day ends.
+assert(sectorBonus(6, 500) === 75 && sectorBonus(3, 500) === 0 && sectorBonus(4, 200) === 10 && sectorBonus(0, 0) === 0, "6 flights paying $500: 15%, $75");
+const at = (day, hh, pay, status = "Accepted") => ({ ts: Date.parse(`${day}T${hh}:00:00Z`), pay, status });
+const logB = [...[50, 25, 75, 100, 200, 50].map((pay, i) => at("2026-12-15", `0${i}`, pay)), at("2026-12-15", "23", 999, "Rejected"),
+  at("2026-12-16", "01", 100), at("2026-12-16", "02", 100), at("2026-12-16", "03", 100),
+  at("2026-12-17", "00", 10), at("2026-12-17", "01", 10), at("2026-12-17", "02", 10), at("2026-12-17", "03", 10)];
+assert(utcDay(Date.parse("2026-12-15T23:59:59Z")) === "2026-12-15" && utcDay(Date.parse("2026-12-16T00:00:00Z")) === "2026-12-16", "days end at 0000Z");
+assert(JSON.stringify(dayTotals(logB, "2026-12-15")) === JSON.stringify({ day: "2026-12-15", flights: 6, pay: 500, bonus: 75 }), "a day's flights, pay and bonus");
+assert(dueBonuses(logB, "2026-12-14", "2026-12-17").map(d => `${d.day}:${d.bonus}`).join() === "2026-12-15:75", "only finished days with more than 3 flights; today is not due yet");
+assert(dueBonuses(logB, "2026-12-15", "2026-12-18").map(d => `${d.day}:${d.bonus}`).join() === "2026-12-17:2" && dueBonuses(logB, "2026-12-17", "2026-12-20").length === 0, "a day is paid once");
 
 assert(airlinePrice(4, "Regional", 1) === 1500 && airlinePrice(1510, "Regional", 1) === 6000 && airlinePrice(7495, "Narrowbody", 1) === 17000 && airlinePrice(1382, "Widebody", 6) === 36500, "airline price: a band by biggest aircraft, then routes and fleet");
 assert(airlinePrice(99999, "Regional", 9) <= airlinePrice(0, "Narrowbody", 1) && airlinePrice(99999, "Narrowbody", 9) <= airlinePrice(0, "Widebody", 1), "no number of routes lifts an airline above one with bigger aircraft");
 assert(airlinePrice(100, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 1) && airlinePrice(900, "Narrowbody", 1) < airlinePrice(900, "Narrowbody", 3), "fewer routes or fewer types is cheaper");
 assert(hubPrice(36500) === 1850 && hubPrice(7000) === 350 && hubPrice(500) === 50, "a hub is 5% of its airline");
-assert(starterAirline("Regional", ["rj"]) && starterAirline("Minor", ["a320", "tp"]) && starterAirline("Minor", ["b737"]), "a new pilot starts at a regional or a small A320 / 737 airline");
-assert(!starterAirline("Major", ["b737"]) && !starterAirline("Minor", ["a320", "wide"]) && !starterAirline("Minor", ["a220"]) && !starterAirline("Cargo", ["b737"]), "not at a major, a cargo airline, or one with bigger aircraft");
-assert(starterRatings(["a320", "wide", "b757", "rj"]).join() === "a320,rj", "the free first rating stops at the 737 / A320");
+assert(starterAirline("Regional", ["reg"]) && starterAirline("Minor", ["a320", "reg"]) && starterAirline("Minor", ["a320"]), "a new pilot starts at a regional or a small A320 / 737 airline");
+assert(!starterAirline("Major", ["a320"]) && !starterAirline("Minor", ["a320", "wide"]) && !starterAirline("Minor", ["a220"]) && !starterAirline("Cargo", ["a320"]), "not at a major, a cargo airline, or one with bigger aircraft");
+assert(starterRatings(["a320", "wide", "b757", "a380", "reg"]).join() === "a320,reg", "the free first rating stops at the 737 / A320");
 const AC = { CRJ9: { cat: "Regional jet" }, A320: { cat: "Narrowbody" } };
 assert(airlineCategory({ cargo: true, types: ["A320"], pairs: 9000 }, AC) === "Cargo", "cargo airline");
 assert(airlineCategory({ types: ["CRJ9"], pairs: 9000 }, AC) === "Regional", "nothing bigger than a regional jet");
@@ -81,7 +84,7 @@ assert(Math.abs(legs[0].distNm - 340) < 8, "leg distance");
 assert(Object.values(AIRCRAFT).every(a => a.cat && a.kt > 100 && a.range > 300), "every aircraft has a category, a speed and a range");
 const groupOf = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));
 assert(PAY_GROUPS.flatMap(g => g.types).length === Object.keys(groupOf).length, "no aircraft type is in two pay groups");
-assert(PAY_GROUPS.every(g => g.top > 0 && g.rating > 0 && CAPTAIN_FLIGHTS[g.tier]), "every pay group has a rate, a rating price and a tier");
+assert(PAY_GROUPS.every(g => g.start > 0 && g.rating > 0 && AIRLINE_BANDS[g.tier]) && PAY_GROUPS.every((g, i) => !i || (g.start > PAY_GROUPS[i - 1].start && g.rating > PAY_GROUPS[i - 1].rating)), "every pay group has a rate, a rating price and a tier, each bigger than the last");
 const noGroup = [...new Set(AIRLINES.flatMap(a => a.types))].filter(t => !groupOf[t]);
 assert(noGroup.length === 0, "every aircraft type an airline flies is on the pay scale: " + noGroup.join(" "));
 assert(AIRLINES.length > 500, "worldwide airlines");
