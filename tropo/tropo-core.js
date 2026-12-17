@@ -94,6 +94,45 @@ export function flightPay(minutes, ratePerHour) {
   return Math.round((minutes / 60) * ratePerHour * 100) / 100;
 }
 
+/**
+ * The parts of a METAR a pilot looks at first, for the flight briefing page. Returns null for text that is not
+ * a METAR, else { icao, time ("172051Z"), wind, vis, sky, ceilingFt (lowest broken or overcast layer, or null),
+ * visSm (statute miles, or null), temp, altimeter, category }, each a short plain sentence part or "".
+ * category is the US flight category from ceiling and visibility: VFR, MVFR, IFR or LIFR ("" if neither is given).
+ */
+export function parseMetar(raw) {
+  const text = String(raw || "").trim().replace(/^(METAR|SPECI)\s+/, ""), body = text.split(/\s(?:RMK|TEMPO|BECMG)\b/)[0];
+  const m = /^([A-Z0-9]{4})\s+(\d{6}Z)\b/.exec(body);
+  if (!m) return null;
+  const w = /\b(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)\b/.exec(body);
+  const unit = w && (w[4] === "MPS" ? "m/s" : "kt");
+  const wind = !w ? "" : +w[2] === 0 ? "Calm" : `${w[1] === "VRB" ? "Variable" : `${w[1]}\u00B0`} at ${+w[2]} ${unit}${w[3] ? `, gusting ${+w[3]}` : ""}`;
+  // Visibility: statute miles ("10SM", "1 1/2SM", "3/4SM", "M1/4SM"), or metres as four digits ("9999" is 10 km or more).
+  let visSm = null, vis = "";
+  const sm = /(?:^|\s)(M)?(?:(\d+)\s)?(\d+)(?:\/(\d+))?SM\b/.exec(body), met = /\s(\d{4})(?:NDV)?\s/.exec(body.slice(m[0].length - 1) + " ");
+  if (/\bCAVOK\b/.test(body)) { visSm = 10; vis = "10 km or more"; }
+  else if (sm) {
+    visSm = sm[4] ? (+(sm[2] || 0)) + +sm[3] / +sm[4] : +sm[3];
+    vis = `${sm[1] ? "Less than " : ""}${sm[2] ? `${sm[2]} ` : ""}${sm[3]}${sm[4] ? `/${sm[4]}` : ""} SM`;
+  } else if (met) {
+    const metres = +met[1];
+    visSm = metres >= 9999 ? 10 : metres / 1609.344;
+    vis = metres >= 9999 ? "10 km or more" : metres >= 5000 ? `${Math.round(metres / 1000)} km` : `${metres} m`;
+  }
+  const COVER = { FEW: "Few", SCT: "Scattered", BKN: "Broken", OVC: "Overcast", VV: "Sky obscured, vertical visibility" };
+  const layers = [...body.matchAll(/\b(FEW|SCT|BKN|OVC|VV)(\d{3})(CB|TCU)?\b/g)].map(l => ({ cover: l[1], ft: +l[2] * 100, cb: l[3] || "" }));
+  const ceil = layers.filter(l => ["BKN", "OVC", "VV"].includes(l.cover)).map(l => l.ft), ceilingFt = ceil.length ? Math.min(...ceil) : null;
+  const clear = /\b(CAVOK|SKC|CLR|NSC|NCD)\b/.test(body);
+  const sky = layers.length ? layers.map(l => `${COVER[l.cover]} ${l.ft.toLocaleString("en-US")} ft${l.cb ? ` (${l.cb})` : ""}`).join(", ") : clear ? "Clear" : "";
+  const t = /\s(M?\d{2})\/(M?\d{2})?(?=\s|$)/.exec(body), c = v => (v == null ? null : (v[0] === "M" ? -1 : 1) * +v.replace("M", ""));
+  const temp = t ? `${c(t[1])}\u00B0C${t[2] ? `, dew point ${c(t[2])}\u00B0C` : ""}` : "";
+  const a = /\bA(\d{4})\b/.exec(body), q = /\bQ(\d{4})\b/.exec(body);
+  const altimeter = a ? `${a[1].slice(0, 2)}.${a[1].slice(2)} inHg` : q ? `${+q[1]} hPa` : "";
+  const cl = ceilingFt ?? Infinity, v = visSm ?? Infinity;
+  const category = ceilingFt == null && visSm == null && !clear ? "" : cl < 500 || v < 1 ? "LIFR" : cl < 1000 || v < 3 ? "IFR" : cl <= 3000 || v <= 5 ? "MVFR" : "VFR";
+  return { icao: m[1], time: m[2], wind, vis, sky, ceilingFt, visSm, temp, altimeter, category };
+}
+
 /** Jumpseat / airfare price between two airports. */
 export function airfare(nm) {
   return Math.round((25 + nm * 0.06) * 100) / 100;
