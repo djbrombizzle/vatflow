@@ -159,9 +159,11 @@ export function paginate(rows, page, per) {
   return { page: p, pages, total: rows.length, from: rows.length ? (p - 1) * per + 1 : 0, to: Math.min(rows.length, p * per), rows: rows.slice((p - 1) * per, p * per) };
 }
 
-// Airline price bands by the biggest aircraft tier in the fleet: [cheapest, dearest]. The bands
-// do not overlap, so an airline without widebodies never costs more than one with them.
-export const AIRLINE_BANDS = { Regional: [500, 2000], Narrowbody: [2000, 6000], Widebody: [6000, 18000] };
+// Airline price bands by the biggest aircraft tier in the fleet: [cheapest, dearest]. No band reaches
+// into the widebody one, so an airline without widebodies never costs more than one with them. The
+// smallest narrowbody airlines cost about what a regional does: that keeps a regional pilot's first
+// step up (see the test in scripts/test-tropo.mjs) to 20-30 flight hours.
+export const AIRLINE_BANDS = { Regional: [500, 2000], Narrowbody: [400, 6000], Widebody: [6000, 18000] };
 /**
  * Price of an airline. Its band comes from the biggest tier it flies; inside the band it
  * moves up with its routes (70%, full at 2,500 routes) and with how many aircraft groups it
