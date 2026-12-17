@@ -244,6 +244,7 @@ export const IDST_HELP = {
       items: [
         "<b>Unscheduled</b> — needs RDY; advisory hold only (not a clearance).",
         "<b>Released</b> — frozen CFR after RDY (green time is speakable). Before RDY no CFR time or crossing time is shown, only the estimated hold.",
+        "<b>Swap slots</b>: two released aircraft in the same FCA can trade slots. Select one and pick the other under <b>Swap slot</b>, or drag one released row onto the other. Each takes the other's crossing slot at the line and gets a new CFR time from its own taxi and flight time, so the FCA spacing doesn't change. A swap that would put either release in the past or before its ready time (ART) is greyed out. Swapped times show ⇄; give both pilots their new times.",
         "Select a row to open flight detail and issue/cancel.",
       ],
     },

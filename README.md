@@ -24,7 +24,7 @@ Download or test via this link here https://vatflow.io/vatflow-tbfm%20v2.html (a
 - Applies **miles-in-trail (MIT)** and **minutes-in-trail** restrictions, including per-gate.
 - Adjusts enroute estimates using **winds aloft** from the Aviation Weather Center.
 - Syncs programs and restrictions across **multiple controllers**.
-- **Call For Release (CFR) / RDY** is issued from an **active FCA** in IDST (or FCA Builder / Overview), not from Airport TMU. FCA pages show a CFR time only once it is issued: until then a departure shows NOT ISSUED (with an estimated hold), never a projected time. A CFR is based on when the pilot is ready; an **EDCT** belongs to a ground delay program and is based on proposed departure times. The two are kept apart.
+- **Call For Release (CFR) / RDY** is issued from an **active FCA** in IDST (or FCA Builder / Overview), not from Airport TMU. FCA pages show a CFR time only once it is issued: until then a departure shows NOT ISSUED (with an estimated hold), never a projected time. A CFR is based on when the pilot is ready; an **EDCT** belongs to a ground delay program and is based on proposed departure times. The two are kept apart. In IDST two released aircraft in the same FCA can **swap slots** (pick the partner in the detail panel or drag one released row onto the other): each takes the other's crossing slot and gets a new CFR time from its own transit time (`swapReleases` in `shared/fca-metering.js`), refused if either release would be past or before its ready time.
 
 ---
 
