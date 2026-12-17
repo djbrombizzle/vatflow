@@ -52,6 +52,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .side a svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .side a:hover { color: var(--text); background: var(--panel); }
 .side a.on { color: var(--dawn); background: #1f1a14; }
+.side a.locked { opacity: .45; }
 .side a .count { margin-left: auto; font: 600 11px var(--mono); color: var(--teal); border: 1px solid #1f5a4f; border-radius: 4px; padding: 0 6px; }
 .side .foot { margin: 22px 10px 0; font-size: 11px; color: var(--dim); line-height: 1.6; }
 .side .foot button { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font-size: 11px; }

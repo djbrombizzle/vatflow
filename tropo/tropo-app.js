@@ -474,7 +474,7 @@ view.start = () => {
     .sort((x, y) => y.pairs - x.pairs || x.name.localeCompare(y.name));
   const p = paginate(rows, f.page, 10);
   f.page = p.page;
-  return page("Start your career", "Step 1 of 2: pick your first airline. It is free. You can start at a regional airline, or at a small airline that flies the A320 or 737 and nothing bigger.", `
+  return page("Start your career", "Step 1 of 2: pick your first airline. It is free. You can start at a regional airline, or at a small airline that flies the A320 or 737 and nothing bigger. Your dashboard, logbook, schedules and the other career pages open once you have picked.", `
     <div class="split">
       <div class="card"><header>Filters</header><div class="body">
         <label class="f">Airline name or code</label><input type="text" data-f="start.name" value="${esc(f.name || "")}">
@@ -631,6 +631,21 @@ view.pay = () => {
     ${payTable("Captain", c)}${payTable("First Officer", c)}`);
 };
 
+view.tracker = () => page("Tropo Tracker", "The desktop app that records your flights and files them to your logbook.", `
+  <div class="grid g2" style="align-items:start">
+    <div class="card"><header>Download<span class="sp"></span><span class="tag warn">In development</span></header><div class="body">
+      <p style="margin-top:0" class="muted">The tracker is not built yet. This page is where the Windows installer and its manual will go.</p>
+      <button class="btn pri" disabled>Download for Windows</button>
+      <dl class="kv" style="margin:18px 0 0"><dt>Microsoft Flight Simulator 2020 / 2024</dt><dd>SimConnect</dd><dt>X-Plane 12</dt><dd>built-in web API (12.1.1+)</dd></dl>
+    </div></div>
+    <div class="card"><header>How a flight will work</header><div class="body"><ol class="steps">
+      <li><b>Bid</b> on a flight here (Schedules or Dispatcher).</li>
+      <li><b>Start the tracker</b> and sign in with your Tropo account. It shows your bids and checks you are parked at the departure airport.</li>
+      <li><b>Fly.</b> It records position, phase of flight, fuel, block and air time, and the landing rate at touchdown.</li>
+      <li><b>Park and shut down.</b> The flight is filed to your logbook, you are paid, and you now sit at the arrival airport.</li>
+    </ol></div></div>
+  </div>`);
+
 /* ---------- account (Tropo's own sign-in, not VATSIM) ---------- */
 
 const field = (label, name, type, extra = "") => `<label class="f" for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" required ${extra}>`;
@@ -691,12 +706,14 @@ const NAV = [
     ["airfare", "Purchase Airfare", "ticket"], ["assets", "Career Assets", "box"], ["pay", "Pay Scales", "coin"]]],
   ["Resources", [["tracker", "Tropo Tracker", "down"]]],
 ];
+// Pages that show the pilot's own career: before the first airline is picked, they lead to the start page.
+const NEEDS_CAREER = new Set(["dashboard", "logbook", "schedules", "transactions", "dispatcher", "airfare", "assets"]);
 const pilotName = () => Auth.getPilot()?.name || "Demo Pilot";
 
 function renderShell(cur) {
-  const on = cur === "airline" ? "upgrades" : cur;
+  const on = cur === "airline" ? "upgrades" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
   $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
-    `<a href="#/${id}" class="${id === on ? "on" : ""}"><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? '<span class="count">5</span>' : ""}</a>`).join("")).join("") +
+    `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? '<span class="count">5</span>' : ""}</a>`).join("")).join("") +
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
      <div class="foot">Your career (bids, flights, balance) is kept in this browser for now.<br><button data-act="reset-demo">Reset career</button></div>`;
   $("#chipPilot").textContent = pilotName();
@@ -709,8 +726,8 @@ function render() {
   if (!st) return;   // world data still loading
   dropMap();
   const [name = "dashboard", arg] = location.hash.replace(/^#\/?/, "").split("/");
-  // Until the pilot has a first airline, the career pages give way to the start page.
-  const v = !started() && !["signin", "account", "tracker"].includes(name) ? "start" : view[name] && name !== "start" ? name : "dashboard";
+  // Until the pilot has a first airline, the pages that need a career give way to the start page.
+  const v = !started() && NEEDS_CAREER.has(view[name] ? name : "dashboard") ? "start" : view[name] && name !== "start" ? name : "dashboard";
   renderShell(v);
   $("#main").innerHTML = view[v](arg);
   $("#side").classList.remove("open");
