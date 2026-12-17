@@ -7,16 +7,15 @@
  */
 import {
   distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, airlineValue, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payYear, payRate, captainProgress, PAY_YEARS, HOURS_PER_PAY_YEAR,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, HUB_PRICE, PILOTS, CHALLENGES, ACHIEVEMENTS, SEED_FLIGHTS, SEED_OWNED, SEED_RATINGS, LIVE_SAMPLE,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, LIVE_SAMPLE,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
 const LS = "tropo.state.v1";
-const DAY = 86400000;
 const GROUP = Object.fromEntries(PAY_GROUPS.map(g => [g.id, g]));
 const GROUP_OF = Object.fromEntries(PAY_GROUPS.flatMap(g => g.types.map(t => [t, g])));   // aircraft type -> its pay group
 
@@ -32,7 +31,12 @@ async function loadWorld() {
   const [airlines, airports, aircraft] = await Promise.all(["airlines", "airports", "aircraft"].map(n => getJson(`data/${n}.json`)));
   AIRPORTS = Object.fromEntries(Object.entries(airports).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
   AIRCRAFT = Object.fromEntries(Object.entries(aircraft).map(([type, [name, cat, kt, range]]) => [type, { type, name, cat, kt, range }]));
-  AIRLINES = airlines.airlines.map(a => ({ ...a, value: airlineValue(a.pairs), category: airlineCategory(a, AIRCRAFT) }));
+  AIRLINES = airlines.airlines.map(a => {
+    const groups = [...new Set(a.types.map(t => GROUP_OF[t]).filter(Boolean))], ids = groups.map(g => g.id);
+    const category = airlineCategory(a, AIRCRAFT), value = airlinePrice(a.pairs, ["Widebody", "Narrowbody", "Regional"].find(t => groups.some(g => g.tier === t)), groups.length);
+    // starter: a new pilot may take it as the free first airline, with one of starterGroups as the free rating
+    return { ...a, category, value, hubValue: hubPrice(value), starter: starterAirline(category, ids), starterGroups: starterRatings(ids) };
+  });
   AL = Object.fromEntries(AIRLINES.map(a => [a.code, a]));
   DATA_AS_OF = airlines.asOf;
 }
@@ -63,41 +67,25 @@ const seatOf = (type, c) => (c.tiers[GROUP_OF[type]?.tier]?.captain ? "Captain" 
 const rateFor = (type, c = career()) => (GROUP_OF[type] ? payRate(GROUP_OF[type].top, seatOf(type, c), c.year) : 0);
 function payFor(type, minutes, c = career()) { return flightPay(minutes, rateFor(type, c)); }
 
-const NEW_HIRE = { year: 1, tiers: {} };
-function seedState() {
-  const now = Date.now();
-  const flights = SEED_FLIGHTS.map(([flight, dep, arr, type, days, landingRate], i) => {
-    const nm = distNm(AIRPORTS[dep], AIRPORTS[arr]);
-    const minutes = blockMinutes(nm, AIRCRAFT[type].kt);
-    return { id: `s${i}`, flight, airline: flight.slice(0, 3), dep, arr, type, distNm: Math.round(nm), minutes, landingRate, ts: now - days * DAY - i * 3600000, status: "Accepted", pay: payFor(type, minutes, NEW_HIRE) };
-  });
-  return {
-    v: 1, balance: 2500, location: "KMIA", owned: structuredClone(SEED_OWNED), ratings: [...SEED_RATINGS], bids: [], flights,
-    tx: [
-      { ts: now - 5 * DAY, desc: "Flight pay DAL1588 KATL-KMIA", amt: flights[0].pay },
-      { ts: now - 8 * DAY, desc: "Flight pay DAL1921 KATL-KCHS", amt: flights[1].pay },
-      { ts: now - 22 * DAY, desc: "Type rating A320 family", amt: -GROUP.a320.rating },
-      { ts: now - 24 * DAY, desc: "Hub KMIA (American Airlines)", amt: -HUB_PRICE },
-    ],
-  };
-}
+// A career starts empty: the pilot picks a free first airline and rating (view.start).
+const newState = () => ({ v: 2, balance: 0, location: null, owned: {}, ratings: [], bids: [], flights: [], tx: [] });
+const started = () => Object.keys(st.owned).length > 0;
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(LS));
-    if (s && s.v === 1 && AIRPORTS[s.location]) {
+    if (s && s.v === 2 && (s.location === null || AIRPORTS[s.location])) {
       // Airlines, hubs and ratings that are no longer in the data are dropped.
-      // Ratings used to be kept per airline and per type: they are the pilot's now, one per aircraft group.
-      s.ratings = [...new Set([...(s.ratings || []), ...Object.values(s.owned).flatMap(o => (o.types || []).map(t => GROUP_OF[t]?.id))])].filter(id => GROUP[id]);
+      s.ratings = s.ratings.filter(id => GROUP[id]);
       for (const [code, o] of Object.entries(s.owned)) {
         if (!AL[code]) { delete s.owned[code]; continue; }
         o.hubs = o.hubs.filter(h => AL[code].hubs.includes(h));
-        delete o.types;
       }
       s.bids = s.bids.filter(b => AIRPORTS[b.dep] && AIRPORTS[b.arr] && AIRCRAFT[b.type]);
+      if (!Object.keys(s.owned).length) return newState();
       return s;
     }
-  } catch { /* fall through to a fresh demo */ }
-  return seedState();
+  } catch { /* fall through to a new career */ }
+  return newState();
 }
 let st = null;
 function save() { try { localStorage.setItem(LS, JSON.stringify(st)); } catch { /* private mode: state lasts for the visit */ } }
@@ -403,6 +391,46 @@ view.transactions = () => page("Transactions", `Balance <b class="price">${fmtMo
   { h: "Amount", cls: "r", cell: t => `<span class="mono ${t.amt < 0 ? "neg" : "pos"}">${t.amt < 0 ? "" : "+"}${fmtMoney(t.amt)}</span>` },
 ], st.tx)}</div>`);
 
+/* ---------- start a career: one free airline and one free rating ---------- */
+
+view.start = () => {
+  const f = ui.start ||= { page: 1 }, a = AL[f.code];
+  if (a?.starter) {
+    const groups = a.starterGroups.map(id => GROUP[id]);
+    if (!a.starterGroups.includes(f.rating)) f.rating = groups[0].id;
+    if (!a.hubs.includes(f.hub)) f.hub = a.hubs[0];
+    return page("Start your career", `Step 2 of 2: your first type rating and home hub at ${esc(a.name)}. Both are free.`, `
+      <div class="card narrow"><header>${alBadge(a.code, true)}<span class="sp"></span><button class="btn sm ghost" data-act="start-back">Pick another airline</button></header><div class="body">
+        <label class="f">Type rating</label><select data-f="start.rating">${groups.map(g => `<option value="${g.id}" ${g.id === f.rating ? "selected" : ""}>${esc(g.name)} (${a.types.filter(t => GROUP_OF[t] === g).join(", ")})</option>`).join("")}</select>
+        <p class="hint">First Officer, year 1: ${fmtMoney(payRate(GROUP[f.rating].top, "First Officer", 1))} an hour. The rating is yours for good, at every airline you own later.</p>
+        <label class="f">Home hub</label><select data-f="start.hub">${a.hubs.map(h => `<option value="${h}" ${h === f.hub ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>
+        <p class="hint">You start here with ${fmtMoney(0)}. Everything else (more ratings, hubs and airlines) you buy with flight pay.</p>
+        <button class="btn pri" data-act="start-go" style="margin-top:14px">Start career</button>
+      </div></div>`);
+  }
+  const q = (f.name || "").trim().toLowerCase();
+  const rows = AIRLINES.filter(x => x.starter && (!q || x.name.toLowerCase().includes(q) || x.code.toLowerCase() === q) && (!f.region || x.region === f.region) && (!f.cat || x.category === f.cat))
+    .sort((x, y) => y.pairs - x.pairs || x.name.localeCompare(y.name));
+  const p = paginate(rows, f.page, 10);
+  f.page = p.page;
+  return page("Start your career", "Step 1 of 2: pick your first airline. It is free. You can start at a regional airline, or at a small airline that flies the A320 or 737 and nothing bigger.", `
+    <div class="split">
+      <div class="card"><header>Filters</header><div class="body">
+        <label class="f">Airline name or code</label><input type="text" data-f="start.name" value="${esc(f.name || "")}">
+        <label class="f">Region</label><select data-f="start.region">${options([...new Set(AIRLINES.filter(x => x.starter).map(x => x.region))].sort().map(r => [r, r]), f.region)}</select>
+        <label class="f">Kind</label><select data-f="start.cat">${options([["Regional", "Regional airline"], ["Minor", "Small A320 / 737 airline"]], f.cat)}</select>
+      </div></div>
+      <div class="card">${table([
+        { h: "Name", cell: x => alBadge(x.code, true) },
+        { h: "Kind", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>` },
+        { h: "Region", cell: x => x.region },
+        { h: "Flies", cell: x => `<span style="white-space:normal">${x.starterGroups.map(id => esc(GROUP[id].name)).join(", ")}</span>` },
+        { h: "Routes", cls: "r", cell: x => x.pairs.toLocaleString("en-US") },
+        { h: "", cls: "r", cell: x => `<button class="btn sm pri" data-act="start-pick" data-code="${x.code}">Choose</button>` },
+      ], p.rows, { empty: "No starting airlines match these filters." })}${pager(p, "start")}</div>
+    </div>`);
+};
+
 const CATS = ["Major", "Regional", "Minor", "Cargo"];
 view.upgrades = () => {
   const f = ui.up, q = (f.name || "").trim().toLowerCase(), code = (f.code || "").trim().toUpperCase(), hub = (f.hub || "").trim().toUpperCase();
@@ -440,12 +468,12 @@ view.airline = code => {
   const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
   return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     <div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
-      <div class="muted" style="font-size:12px">${mine ? "Add hubs below. Type ratings are yours at every airline." : `Includes the ${a.hubs[0]} hub. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
+      <div class="muted" style="font-size:12px">${mine ? "Add hubs below. Type ratings are yours at every airline." : `Includes the ${a.hubs[0]} hub; more hubs are ${fmtMoney(a.hubValue)} each. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
       <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : buyBtn("buy-airline", "", a.value, "Buy airline")}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Hubs</header>${table([
         { h: "Airport", cell: h => `${apt(h)} <span class="muted">${aptCity(h)}</span>` },
-        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, HUB_PRICE) : `<span class="price">${fmtMoney(HUB_PRICE)}</span>` },
+        { h: "", cls: "r", cell: h => hasHub(code, h) ? '<span class="tag teal">Owned</span>' : mine ? buyBtn("buy-hub", h, a.hubValue) : `<span class="price">${fmtMoney(a.hubValue)}</span>` },
       ], a.hubs)}</div>
       <div class="card"><header>Type ratings${a.fleetGuess ? '<span class="sp"></span><span class="tag warn" title="This airline\'s real fleet is not in the data yet, so it has one stand-in aircraft that can fly its longest flight.">Stand-in fleet</span>' : ""}</header>${table([
         { h: "Rating", cell: g => `<b>${esc(g.name)}</b><div class="muted" style="font-size:12px;white-space:normal">${a.types.filter(t => GROUP_OF[t] === g).map(acName).join(", ")}</div>` },
@@ -504,7 +532,7 @@ view.airfare = () => {
 
 view.assets = () => {
   const codes = Object.keys(st.owned);
-  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * HUB_PRICE, 0) + st.ratings.reduce((s, id) => s + GROUP[id].rating, 0);
+  const worth = codes.reduce((s, c) => s + AL[c].value + (st.owned[c].hubs.length - 1) * AL[c].hubValue, 0) + st.ratings.reduce((s, id) => s + GROUP[id].rating, 0);
   const c = career();
   return page("Career Assets", `${codes.length} airlines &middot; ${st.ratings.length} type ratings &middot; purchase value <b class="price">${fmtMoney(worth)}</b>`, `
     <div class="grid g2">${codes.map(code => `
@@ -611,7 +639,7 @@ function renderShell(cur) {
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
      <div class="foot">Your career (bids, flights, balance) is kept in this browser for now.<br><button data-act="reset-demo">Reset career</button></div>`;
   $("#chipPilot").textContent = pilotName();
-  $("#chipApt").textContent = st.location;
+  $("#chipApt").textContent = st.location || "No base";
   $("#chipBal").textContent = fmtMoney(st.balance);
   $("#authBtn").textContent = Auth.getPilot() ? "Account" : "Sign in";
 }
@@ -620,7 +648,8 @@ function render() {
   if (!st) return;   // world data still loading
   dropMap();
   const [name = "dashboard", arg] = location.hash.replace(/^#\/?/, "").split("/");
-  const v = view[name] ? name : "dashboard";
+  // Until the pilot has a first airline, the career pages give way to the start page.
+  const v = !started() && !["signin", "account", "tracker"].includes(name) ? "start" : view[name] && name !== "start" ? name : "dashboard";
   renderShell(v);
   $("#main").innerHTML = view[v](arg);
   $("#side").classList.remove("open");
@@ -667,6 +696,20 @@ const act = {
     st.location = d.to;
     toast(free ? `Jumpseated to ${d.to}` : `Flew to ${d.to} for ${fmtMoney(fare)}`);
   },
+  "start-pick"(d) { ui.start.code = d.code; },
+  "start-back"() { ui.start.code = null; },
+  "start-go"() {
+    const f = ui.start, a = AL[f?.code];
+    if (started() || !a?.starter || !a.starterGroups.includes(f.rating) || !a.hubs.includes(f.hub)) return;
+    st.owned[a.code] = { hubs: [f.hub] };
+    st.ratings = [f.rating];
+    st.location = f.hub;
+    charge(0, `Type rating ${GROUP[f.rating].name} (first rating, free)`);
+    charge(0, `Airline ${a.name} (first airline, free)`);
+    ui.sched = { here: true, page: 1 };
+    location.hash = "#/dashboard";
+    toast(`Welcome to ${a.name}. You are a ${GROUP[f.rating].name} First Officer at ${f.hub}.`);
+  },
   "buy-airline"(d) {
     const a = AL[d.code];
     if (!a || owns(a.code) || st.balance < a.value) return;
@@ -675,9 +718,9 @@ const act = {
     toast(`You now own ${a.name}`);
   },
   "buy-hub"(d) {
-    if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id) || st.balance < HUB_PRICE) return;
+    if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id) || st.balance < AL[d.code].hubValue) return;
     st.owned[d.code].hubs.push(d.id);
-    charge(-HUB_PRICE, `Hub ${d.id} (${AL[d.code].name})`);
+    charge(-AL[d.code].hubValue, `Hub ${d.id} (${AL[d.code].name})`);
   },
   "buy-rating"(d) {
     const g = GROUP[d.id];
@@ -692,8 +735,9 @@ const act = {
   lb(d) { ui.lb = d.k; },
   reset(d) { ui[d.key] = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 } }[d.key]; },
   "reset-demo"() {
-    if (!confirm("Reset your Tropo career in this browser? Bids, flights, purchases and balance go back to the start.")) return;
-    st = seedState();
+    if (!confirm("Reset your Tropo career in this browser? Bids, flights, purchases and balance are wiped and you pick a new first airline.")) return;
+    st = newState();
+    ui.start = { page: 1 };
     toast("Career reset");
   },
 };
