@@ -1,8 +1,9 @@
 /**
  * Tropo virtual airline: site template (views, routing, demo state).
  *
- * Everything a pilot does here (bids, purchases, flights) is kept in this
- * browser (localStorage "tropo.state.v2") until the hub stores it. Flights are
+ * Signed out, the page is the landing page and the sign-in page only. A signed-in
+ * pilot's career (bids, purchases, flights) is saved to their account on the hub,
+ * with a copy in this browser (localStorage "tropo.state.v2"). Flights are
  * filed by TropoCARS only.
  */
 import {
@@ -395,6 +396,7 @@ async function loadLive() {
   const r = await Auth.api("GET", "cars/live");
   if (r.ok && Array.isArray(r.flights)) live.flights = r.flights.filter(f => f && Number.isFinite(f.lat) && Number.isFinite(f.lon));
   for (const el of document.querySelectorAll(".count[data-live]")) { el.textContent = live.flights.length; el.hidden = !live.flights.length; }
+  fillLanding();
 }
 const LIVE_PHASE = { Preflight: "At the gate", Airborne: "In flight", Landed: "Landed" };
 /** Share of the planned distance already covered, 0 to 1, or null when an airport is not known. */
@@ -616,7 +618,7 @@ async function loadPilots() {
   const r = await Auth.api("GET", "pilots");
   others.failed = !(r.ok && Array.isArray(r.pilots));
   if (!others.failed) others.list = r.pilots.filter(p => p && typeof p.name === "string" && Number.isFinite(p.hours) && Number.isFinite(p.flights));
-  if (/^#\/(leaderboard|community)/.test(location.hash)) render();
+  if (guest()) fillLanding(); else if (/^#\/(leaderboard|community)/.test(location.hash)) render();
 }
 const noPilots = () => (others.failed ? "The pilot list could not be loaded. Try again in a minute." : others.at ? "No pilots yet." : "Loading pilots...");
 
@@ -1133,6 +1135,92 @@ view.tracker = () => page("TropoCARS", "The desktop app that records your flight
     </ol></div></div>
   </div>`);
 
+/* ---------- landing page (signed out) ---------- */
+
+const LAND_STEPS = [
+  ["Pick your first airline", "It is free, and so is your first type rating. Start at a regional, or at a small airline that flies the A320 or 737."],
+  ["Bid on a real flight", "Choose from your airline's real-world schedule, or build your own leg in the Dispatcher."],
+  ["Fly it in your simulator", "Run TropoCARS next to Microsoft Flight Simulator or X-Plane 12. It records your flight time and your landing."],
+  ["Land, get paid, move up", "The flight goes in your logbook and the pay lands in your balance. Spend it on the next airline."],
+];
+const LAND_FEATURES = [
+  ["cal", "Real schedules, worldwide", () => `Fly real flight numbers for ${AIRLINES.length.toLocaleString("en-US")} airlines across ${Object.keys(AIRPORTS).length.toLocaleString("en-US")} airports. A flight missing? Add it from a FlightAware link.`],
+  ["coin", "Pay that grows with you", () => `Regional pilots start at $${PAY_GROUPS[0].start} an hour. Every 10 hours on an aircraft group adds a raise, and bigger aircraft pay more.`],
+  ["bag", "Buy your way up", () => "Each airline you buy opens its whole schedule and its fleet. Pick a crew base, then go where the flying takes you."],
+  ["star", "Your airline trains you", () => "A new type rating costs you nothing up front. The airline pays for it, and you fly the training bond off at that airline."],
+  ["send", "Flow-up, like the real thing", () => `Fly ${FLOW_HOURS} hours for a regional and its mainline partner is yours free, or half price when it flies for several.`],
+  ["down", "TropoCARS", () => "A small Windows app that follows your flight, shows you on the live map and files the flight when you land at your destination."],
+  ["list", "Stock market", () => "Buy shares in the airlines. Prices move with how much Tropo pilots fly them."],
+  ["users", "Friends and wagers", () => "Add friends, send them money, and bet on who flies more."],
+  ["globe", "Live map and leaderboard", () => "See who is in the air right now, and where you rank on hours, flights and landing rate."],
+];
+const landIcon = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+const landCta = (cls = "") => `<div class="land-cta ${cls}">
+  <a class="btn pri lg" href="#/signin" data-act="auth-mode" data-m="new">Create your account</a>
+  <a class="btn ghost lg" href="#/signin" data-act="auth-mode" data-m="in">Sign in</a></div>`;
+
+view.landing = () => `<div class="land">
+  <section class="land-hero">
+    <svg class="land-sky" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="landArc" x1="0" x2="1"><stop offset="0" stop-color="#ffa24a" stop-opacity="0"/><stop offset=".25" stop-color="#ffa24a"/><stop offset="1" stop-color="#ffd9a8"/></linearGradient>
+        <radialGradient id="landSun" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffa24a" stop-opacity=".55"/><stop offset="1" stop-color="#ffa24a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <circle cx="1010" cy="120" r="210" fill="url(#landSun)"/>
+      <g class="land-strata">${[0, 1, 2, 3, 4].map(i => `<path d="M-40 ${300 + i * 26} C 260 ${276 + i * 26}, 520 ${326 + i * 26}, 800 ${296 + i * 26} S 1140 ${286 + i * 26}, 1260 ${306 + i * 26}"/>`).join("")}</g>
+      <path id="landPath" class="land-arc" d="M600 404 C 800 400, 860 190, 1010 120" pathLength="1">
+        <animate attributeName="stroke-dashoffset" dur="8s" repeatCount="indefinite" values="1;0;0" keyTimes="0;.8;1" calcMode="spline" keySplines=".4 0 .3 1;0 0 1 1"/>
+        <animate attributeName="opacity" dur="8s" repeatCount="indefinite" values="1;1;0" keyTimes="0;.88;1"/></path>
+      <path class="land-plane" d="M-13 0 L4 -3.200 L15 0 L4 3.200 Z M-1 -2 L-7 -13 L-3 -13 L6 -2.500 Z M-1 2 L-7 13 L-3 13 L6 2.500 Z M-12 -1 L-16 -6 L-13.500 -6 L-8 -1 Z M-12 1 L-16 6 L-13.500 6 L-8 1 Z">
+        <animateMotion dur="8s" repeatCount="indefinite" rotate="auto" path="M600 404 C 800 400, 860 190, 1010 120" keyPoints="0;1;1" keyTimes="0;.8;1" calcMode="spline" keySplines=".4 0 .3 1;0 0 1 1"/>
+        <animate attributeName="opacity" dur="8s" repeatCount="indefinite" values="1;1;0" keyTimes="0;.88;1"/></path>
+    </svg>
+    <div class="land-hero-in">
+      <p class="land-eyebrow">Tropo Virtual Airline</p>
+      <h1>Every flight you fly<br><span>builds a career.</span></h1>
+      <p class="land-lead">Tropo is a career-mode virtual airline for flight simulator pilots. Start at a regional on $${PAY_GROUPS[0].start} an hour, fly real-world schedules in your own sim, and work your way up to the airlines and aircraft you actually want to fly.</p>
+      ${landCta()}
+      <p class="land-note">Free to play. Every dollar here is in-game money. Tropo has its own accounts and does not use your VATSIM login.</p>
+    </div>
+  </section>
+
+  <section class="land-stats" aria-label="Tropo in numbers">
+    <div><b>${AIRLINES.length.toLocaleString("en-US")}</b><span>airlines to fly for</span></div>
+    <div><b>${Object.keys(AIRPORTS).length.toLocaleString("en-US")}</b><span>airports worldwide</span></div>
+    <div><b id="landPilots">$${PAY_GROUPS[0].start}</b><span id="landPilotsLbl">an hour to start</span></div>
+    <div><b id="landLive">Free</b><span id="landLiveLbl">first airline and type rating</span></div>
+  </section>
+
+  <section class="land-sec">
+    <h2>Why Tropo</h2>
+    <p class="land-p">Flying for the sake of flying gets old. Tropo gives each leg a reason: the hours count, the pay adds up, and what you fly next is something you earned. It is built so the regional-jet stage is short, and so a widebody does not buy you everything overnight.</p>
+  </section>
+
+  <section class="land-sec">
+    <h2>How it works</h2>
+    <ol class="land-steps">${LAND_STEPS.map(([t, d], i) => `<li><span class="n">${i + 1}</span><h3>${t}</h3><p>${d}</p></li>`).join("")}</ol>
+  </section>
+
+  <section class="land-sec">
+    <h2>What you can do</h2>
+    <div class="land-grid">${LAND_FEATURES.map(([ico, t, d]) => `<article>${landIcon(ico)}<h3>${t}</h3><p>${d()}</p></article>`).join("")}</div>
+  </section>
+
+  <section class="land-end">
+    <h2>Ready for your first leg?</h2>
+    <p>Create an account, pick an airline, and you can be flying in a few minutes.</p>
+    ${landCta("center")}
+  </section>
+  <footer class="land-foot">Part of <a href="../index.html">VATFLOW</a>. For flight simulation only.</footer>
+</div>`;
+/** The landing page's last two figures turn into live numbers once there are pilots, and flights in the air. */
+function fillLanding() {
+  const set = (id, n, label) => { const el = document.getElementById(id); if (el && n > 0) { el.textContent = n.toLocaleString("en-US"); document.getElementById(id + "Lbl").textContent = label; } };
+  set("landPilots", others.list.length, others.list.length === 1 ? "pilot flying a career" : "pilots flying careers");
+  set("landLive", live.flights.length, "in the air right now");
+}
+view.landing.after = () => { fillLanding(); loadPilots(); };
+
 /* ---------- account (Tropo's own sign-in, not VATSIM) ---------- */
 
 const field = (label, name, type, extra = "") => `<label class="f" for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" required ${extra}>`;
@@ -1195,14 +1283,18 @@ const NAV = [
 ];
 // Pages that show the pilot's own career: before the first airline is picked, they lead to the start page.
 const NEEDS_CAREER = new Set(["dashboard", "logbook", "schedules", "transactions", "dispatcher", "airfare", "assets", "shop"]);
-const pilotName = () => Auth.getPilot()?.name || "Demo Pilot";
+const pilotName = () => Auth.getPilot()?.name || "";
+// A visitor who is not signed in sees the landing page and the sign-in page, nothing else. While a saved
+// sign-in is still being restored, they are not treated as a visitor (no flash of the landing page).
+let authChecked = false;
+const guest = () => !Auth.getPilot() && (authChecked || !Auth.hasToken());
 
 function renderShell(cur) {
   const on = cur === "airline" ? "upgrades" : cur, locked = id => !started() && NEEDS_CAREER.has(id);
   $("#side").innerHTML = NAV.map(([title, items]) => (title ? `<h4>${title}</h4>` : "") + items.map(([id, label, ico]) =>
     `<a href="#/${id}" class="${id === on ? "on" : ""} ${locked(id) ? "locked" : ""}" ${locked(id) ? 'title="Pick your first airline to open this page"' : ""}><svg viewBox="0 0 24 24"><path d="${ICON[ico]}"/></svg>${label}${id === "map" ? `<span class="count" data-live ${live.flights.length ? "" : "hidden"}>${live.flights.length}</span>` : ""}</a>`).join("")).join("") +
     `<a href="../index.html"><svg viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg>VATFLOW</a>
-     <div class="foot">${account.pilot ? "Your career is saved to your Tropo account." : 'Your career is kept in this browser only. <a href="#/signin" style="display:inline;padding:0;color:var(--dawn)">Sign in</a> to save it to an account.'}<br><button data-act="reset-demo">Reset career</button></div>`;
+     <div class="foot">Your career is saved to your Tropo account.<br><button data-act="reset-demo">Reset career</button></div>`;
   $("#chipPilot").textContent = pilotName();
   $("#chipApt").textContent = st.location || "No base";
   $("#chipBal").textContent = fmtMoney(st.balance);
@@ -1212,6 +1304,16 @@ function renderShell(cur) {
 function render() {
   if (!st) return;   // world data still loading
   dropMap();
+  const out = guest();
+  document.body.classList.toggle("guest", out);
+  if (!out && !Auth.getPilot()) { $("#main").innerHTML = '<div class="wrap"><div class="empty">Loading Tropo&hellip;</div></div>'; return; }   // sign-in being restored
+  if (out) {
+    const signin = /^#\/signin/.test(location.hash);
+    renderShell("");
+    $("#main").innerHTML = signin ? view.signin() : view.landing();
+    if (!signin) view.landing.after();
+    return;
+  }
   const [name = "dashboard", arg] = location.hash.replace(/^#\/?/, "").split("/");
   // Until the pilot has a first airline, the pages that need a career give way to the start page.
   const want = view[name] && name !== "start" ? name : "dashboard";   // #/start itself is the dashboard's gate
@@ -1366,7 +1468,7 @@ const act = {
     Auth.api("POST", "friends/remove", { id: d.id }).then(() => { delete social.pilots[d.id]; loadFriends(); });
   },
   "auth-mode"(d) { ui.authMode = d.m; ui.msg = {}; },
-  signout() { pushCareer().then(() => Auth.logout()).then(() => { toast("Signed out"); location.hash = "#/dashboard"; }); },
+  signout() { pushCareer().then(() => Auth.logout()).then(() => { toast("Signed out"); location.hash = "#/"; }); },
   page(d) { ui[d.key].page += Number(d.d); },
   lb(d) { ui.lb = d.k; },
   reset(d) { ui[d.key] = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: [], page: 1 }, stocks: { page: 1 } }[d.key]; },
@@ -1401,7 +1503,7 @@ document.addEventListener("change", e => {
   render();
 });
 $("#navToggle").addEventListener("click", () => $("#side").classList.toggle("open"));
-$("#authBtn").addEventListener("click", () => { location.hash = Auth.getPilot() ? "#/account" : "#/signin"; });
+$("#authBtn").addEventListener("click", () => { if (!Auth.getPilot()) ui.authMode = "in"; location.hash = Auth.getPilot() ? "#/account" : "#/signin"; });
 
 const submit = {
   login: f => Auth.login(f.email, f.password),
@@ -1461,7 +1563,7 @@ document.addEventListener("submit", async e => {
   if (!r) { btn.disabled = false; return; }
   ui.msg = { [key]: { ok: r.ok, text: r.ok ? r.done || DONE[kind] || "" : r.error || "Something went wrong. Try again." } };
   if (r.ok && key === "auth") { toast(`Welcome, ${Auth.getPilot().name}`); location.hash = "#/dashboard"; }
-  else if (r.ok && kind === "delete") { toast("Account deleted"); location.hash = "#/dashboard"; }
+  else if (r.ok && kind === "delete") { toast("Account deleted"); location.hash = "#/"; }
   else render();
 });
 window.addEventListener("hashchange", () => { ui.msg = {}; render(); });
@@ -1470,5 +1572,5 @@ $("#main").innerHTML = '<div class="wrap"><div class="empty">Loading Tropo&helli
 loadWorld().then(() => { st = loadState(); settleDays(); render(); loadImports(); syncAccount(); }, () => {
   $("#main").innerHTML = '<div class="wrap"><div class="empty">Tropo could not load its airline data. Check your connection and reload.</div></div>';
 });
-// Restore the sign-in (syncAccount then loads the account's career); the site still works signed out, with a career kept in this browser.
-Auth.restore().then(p => { if (p) render(); });
+// Restore the sign-in (syncAccount then loads the account's career). Signed out, the site is its landing page.
+Auth.restore().then(() => { authChecked = true; render(); });

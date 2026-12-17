@@ -41,6 +41,8 @@ function signedIn(r) {
 }
 
 export const getPilot = () => pilot;
+/** A sign-in is saved in this browser (it may still be on its way to being restored). */
+export const hasToken = () => !!getToken();
 export const register = (email, password, name) => call("POST", "register", { email, password, name }).then(signedIn);
 export const login = (email, password) => call("POST", "login", { email, password }).then(signedIn);
 
