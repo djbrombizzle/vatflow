@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import {
   distNm, bearing, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare,
-  pilotStats, filterFlights, paginate, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
+  pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payYear, payRate, captainProgress, PAY_YEARS, CAPTAIN_FLIGHTS,
 } from "../tropo/tropo-core.js";
 import { PAY_GROUPS, LIVE_SAMPLE, EQUIP } from "../tropo/tropo-data.js";
@@ -101,6 +101,14 @@ assert(!routes("DAL").KATL.KMIA.split(" ").some(n => /^9\d\d\d$/.test(n)), "posi
 assert(LIVE_SAMPLE.every(([, , dep, arr, type]) => AIRPORTS[dep] && AIRPORTS[arr] && AIRCRAFT[type]), "live map sample uses known airports and types");
 const starters = AIRLINES.filter(a => starterAirline(airlineCategory(a, AIRCRAFT), [...new Set(a.types.map(t => groupOf[t].id))]));
 assert(starters.length > 100 && starters.every(a => a.hubs.length && starterRatings(a.types.map(t => groupOf[t].id)).length), "plenty of starting airlines, each with a hub and a rating to start on");
+
+// Schedules: one row per city pair, sortable.
+const L = (flight, dep, arr, distNm) => ({ flight, airline: "SKW", dep, arr, distNm });
+const pairs = groupPairs([L("SKW649V", "KORD", "CYEG", 1231), L("SKW6961", "KORD", "CYQR", 859), L("SKW619R", "KORD", "CYEG", 1231), L("SKW7", "CYEG", "KORD", 1231)]);
+assert(pairs.length === 3 && pairs[0].key === "KORD-CYEG" && pairs[0].flights.map(x => x.flight).join() === "SKW619R,SKW649V" && pairs[0].distNm === 1231, "flights grouped by city pair, numbers in order");
+assert(pairs[2].dep === "CYEG" && pairs[2].flights.length === 1, "the return direction is its own pair");
+assert(sortRows(pairs, r => r.distNm).map(r => r.distNm).join() === "859,1231,1231" && sortRows(pairs, r => r.distNm, -1)[0].distNm === 1231, "sort by a number, either way");
+assert(sortRows(pairs, r => r.arr).map(r => r.arr).join() === "CYEG,CYQR,KORD" && sortRows([{ f: "A10" }, { f: "A9" }], r => r.f)[0].f === "A9" && pairs[0].key === "KORD-CYEG", "sort by text, numbers inside it in order; the list itself is untouched");
 
 // Imported flights (FlightAware link, checked by vatflow-hub against FlightStats).
 const knownType = t => !!AIRCRAFT[t] && !!groupOf[t];

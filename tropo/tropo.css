@@ -85,6 +85,11 @@ h1 + .card, h1 + .grid, h1 + .stats, h1 + .split { margin-top: 20px; }
 /* Tables */
 .tbl { width: 100%; border-collapse: collapse; }
 .tbl th { text-align: left; font-size: 12px; font-weight: 650; color: var(--muted); padding: 10px 11px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl th .th-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.tbl th .th-sort:hover, .tbl th .th-sort.on { color: var(--text); }
+.tbl th .th-sort:focus-visible { outline: 2px solid var(--dawn); outline-offset: 3px; border-radius: 3px; }
+.tbl th .th-sort i { font-style: normal; font-size: 9px; width: 9px; color: var(--dawn); }
+.tbl .acts select { width: auto; padding: 4px 8px; font-size: 12px; }
 .tbl td { padding: 11px 11px; border-bottom: 1px solid #1c2428; white-space: nowrap; }
 .tbl tr:last-child td { border-bottom: 0; }
 .tbl tbody tr:hover { background: var(--panel-2); }
