@@ -11,7 +11,7 @@ import {
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS,
+  PAY_GROUPS, PILOTS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -275,34 +275,47 @@ function bondCard() {
     <button class="btn sm" data-act="bond-pay" ${st.balance < b.left ? 'disabled title="Not enough balance"' : ""}>Pay off ${fmtMoney(b.left)}</button>
   </div></div>`;
 }
-/** Flow-up at a regional airline: { hours, partners: [airline], claimed } or null when it has none. */
+/**
+ * Flow-up at a regional airline: { hours, partners: [airline], claimed, free } or null when it has none.
+ * free: it has one partner, given free at FLOW_HOURS; otherwise each partner sells at FLOW_DISCOUNT off.
+ */
 function flowOf(code) {
   const a = AL[code], partners = (FLOW_UPS[code] || []).map(c => AL[c]).filter(Boolean);
   if (!a || !partners.length || !a.types.some(t => REG_TYPES.includes(t))) return null;
-  return { hours: hoursFor(st.flights, code, REG_TYPES), partners, claimed: st.flow?.[code] || null };
+  return { hours: hoursFor(st.flights, code, REG_TYPES), partners, claimed: st.flow?.[code] || null, free: (FLOW_UPS[code] || []).length === 1 };
 }
+/** The regional airline of the pilot's whose flow-up discount applies to buying airline `code`, or null. */
+function discountFrom(code) {
+  return Object.keys(st.owned).find(c => { const f = flowOf(c); return f && !f.free && f.hours >= FLOW_HOURS && f.partners.some(p => p.code === code); }) || null;
+}
+/** What the pilot pays for an airline: its value, less the flow-up discount when one applies. */
+const airlineCost = a => (discountFrom(a.code) ? Math.round(a.value * (1 - FLOW_DISCOUNT)) : a.value);
 /** Dashboard: progress toward each flow-up still open at the regional airlines the pilot owns. */
 function flowLines() {
   const rows = Object.keys(st.owned).map(c => [c, flowOf(c)]).filter(([, f]) => f && !f.claimed && f.partners.some(p => !owns(p.code)));
   if (!rows.length) return "";
   return `<div class="card" style="margin-top:16px"><header>Flow-up</header><div class="body">${rows.map(([c, f]) => `
     <div class="row" style="font-size:13px"><span><a href="#/airline/${c}" style="color:var(--dawn)">${esc(AL[c].name)}</a> &rarr; ${f.partners.map(p => esc(p.name)).join(" or ")}</span>
-      <span class="sp mono">${f.hours >= FLOW_HOURS ? "Ready: open the airline to claim" : `${f.hours.toFixed(1)} / ${FLOW_HOURS} h`}</span></div>
+      <span class="sp mono">${f.hours >= FLOW_HOURS ? (f.free ? "Ready: open the airline to claim" : `${Math.round(FLOW_DISCOUNT * 100)}% off unlocked`) : `${f.hours.toFixed(1)} / ${FLOW_HOURS} h`}</span></div>
     <div class="bar" style="margin-bottom:12px"><i style="width:${Math.min(100, (f.hours / FLOW_HOURS) * 100)}%"></i></div>`).join("")}
-    <p class="hint">Fly ${FLOW_HOURS} hours on regional aircraft for a regional airline and its mainline partner is yours free.</p></div></div>`;
+    <p class="hint">Fly ${FLOW_HOURS} hours on regional aircraft for a regional airline and its mainline partner is yours free, or ${Math.round(FLOW_DISCOUNT * 100)}% off each partner when it flies for several.</p></div></div>`;
 }
 /** The flow-up card for an airline page, or "". */
 function flowCard(code) {
   const f = flowOf(code);
   if (!f) return "";
-  const names = f.partners.map(p => esc(p.name)).join(" or "), ready = f.hours >= FLOW_HOURS, mine = owns(code);
+  const names = f.partners.map(p => esc(p.name)).join(f.free ? " or " : ", "), ready = f.hours >= FLOW_HOURS, mine = owns(code), pct = Math.round(FLOW_DISCOUNT * 100);
+  const deal = f.free ? `${names} is yours free` : `each airline it flies for (${names}) sells to you at ${pct}% off`;
+  const buttons = f.partners.map(p => owns(p.code) ? `<span class="tag teal">You own ${esc(p.name)}</span>`
+    : f.free ? `<button class="btn sm pri" data-act="flow-claim" data-code="${code}" data-id="${p.code}">Flow up to ${esc(p.name)}</button>`
+    : `<a class="btn sm pri" href="#/airline/${p.code}">${esc(p.name)} ${fmtMoney(airlineCost(p))}</a>`).join("");
   const body = f.claimed
     ? `<p class="hint" style="margin-top:0">You flowed up from here to <a href="#/airline/${f.claimed}" style="color:var(--dawn)">${esc(AL[f.claimed]?.name || f.claimed)}</a>.</p>`
     : `<div class="row" style="font-size:13px"><span><b>${f.hours.toFixed(1)}</b> of ${FLOW_HOURS} hours on regional aircraft here</span></div>
        <div class="bar"><i style="width:${Math.min(100, (f.hours / FLOW_HOURS) * 100)}%"></i></div>
-       <p class="hint">${mine ? "" : "Own this airline and "}${mine ? "Fly" : "fly"} ${FLOW_HOURS} hours on its regional aircraft and ${names} is yours free${f.partners.length > 1 ? " (you pick one)" : ""}.</p>
-       ${ready && mine ? `<span class="acts">${f.partners.map(p => owns(p.code) ? `<span class="tag teal">You own ${esc(p.name)}</span>` : `<button class="btn sm pri" data-act="flow-claim" data-code="${code}" data-id="${p.code}">Flow up to ${esc(p.name)}</button>`).join("")}</span>` : ""}`;
-  return `<div class="card" style="margin-top:16px"><header>Flow-up<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${names}</span></header><div class="body">${body}</div></div>`;
+       <p class="hint">${mine ? "Fly" : "Own this airline and fly"} ${FLOW_HOURS} hours on its regional aircraft and ${deal}.</p>
+       ${ready && mine ? `<span class="acts" style="flex-wrap:wrap">${buttons}</span>` : ""}`;
+  return `<div class="card" style="margin-top:16px"><header>Flow-up<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${f.free ? "Free airline" : `${pct}% off`}</span></header><div class="body">${body}</div></div>`;
 }
 
 
@@ -713,7 +726,7 @@ view.start = () => {
       </div></div>
       <div class="card">${table([
         { h: "Name", cell: x => alBadge(x.code, true) },
-        { h: "Kind", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>${(FLOW_UPS[x.code] || []).some(c => AL[c]) ? ` <span class="tag teal" title="Fly ${FLOW_HOURS} hours here and ${FLOW_UPS[x.code].filter(c => AL[c]).map(c => esc(AL[c].name)).join(" or ")} is yours free">Flows to ${FLOW_UPS[x.code].filter(c => AL[c]).join(", ")}</span>` : ""}` },
+        { h: "Kind", cell: x => `<span class="tag">${x.category === "Regional" ? "Regional" : "Small"}</span>${(FLOW_UPS[x.code] || []).some(c => AL[c]) ? ` <span class="tag teal" title="Fly ${FLOW_HOURS} hours here and ${FLOW_UPS[x.code].length === 1 ? `${esc(AL[FLOW_UPS[x.code][0]].name)} is yours free` : `${FLOW_UPS[x.code].filter(c => AL[c]).map(c => esc(AL[c].name)).join(", ")} each sell to you at ${Math.round(FLOW_DISCOUNT * 100)}% off`}">${FLOW_UPS[x.code].length === 1 ? "Flows to" : `${Math.round(FLOW_DISCOUNT * 100)}% off`} ${FLOW_UPS[x.code].filter(c => AL[c]).join(", ")}</span>` : ""}` },
         { h: "Region", cell: x => x.region },
         { h: "Flies", cell: x => `<span style="white-space:normal">${x.starterRatings.map(id => esc(RATING[id].name)).join(", ")}</span>` },
         { h: "Routes", cls: "r", cell: x => x.pairs.toLocaleString("en-US") },
@@ -761,7 +774,7 @@ view.airline = code => {
     ${mine && st.bond?.airline === code ? bondCard() : ""}<div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
       <div class="muted" style="font-size:12px">${mine ? "Pick your crew base below; you can move it whenever you like. Type ratings are yours at every airline." : `You pick one crew base, and can move it whenever you like. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
       <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Crew base</label>
-        <select id="buyHub" style="width:auto" data-f="buy.${code}">${a.hubs.map(h => `<option value="${h}" ${h === freeHub(a) ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>${buyBtn("buy-airline", "", a.value, "Buy airline")}</span>`}</span></div></div>
+        <select id="buyHub" style="width:auto" data-f="buy.${code}">${a.hubs.map(h => `<option value="${h}" ${h === freeHub(a) ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>${discountFrom(code) ? `<span class="tag teal" title="Flow-up discount from ${esc(AL[discountFrom(code)].name)}; full price ${fmtMoney(a.value)}">${Math.round(FLOW_DISCOUNT * 100)}% off</span>` : ""}${buyBtn("buy-airline", "", airlineCost(a), "Buy airline")}</span>`}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Crew base<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">One per airline, free to move</span></header>${table([
         { h: "Airport", cell: h => `${apt(h)} <span class="muted city" title="${aptTitle(h)}">${aptCity(h)}</span>` },
@@ -1284,10 +1297,11 @@ const act = {
   },
   "buy-airline"(d) {
     const a = AL[d.code];
-    if (!a || owns(a.code) || st.balance < a.value) return;
+    const cost = a ? airlineCost(a) : 0, from = a && discountFrom(a.code);
+    if (!a || owns(a.code) || st.balance < cost) return;
     const hub = freeHub(a);
     st.owned[a.code] = { hubs: [hub] };
-    charge(-a.value, `Airline ${a.name}, crew base ${hub}`);
+    charge(-cost, `Airline ${a.name}, crew base ${hub}${from ? ` (${Math.round(FLOW_DISCOUNT * 100)}% flow-up discount from ${AL[from].name})` : ""}`);
     toast(`You now own ${a.name}, based at ${hub}`);
   },
   "set-hub"(d) {
@@ -1344,7 +1358,7 @@ const act = {
   },
   "flow-claim"(d) {
     const f = flowOf(d.code), to = AL[d.id];
-    if (!f || f.claimed || !owns(d.code) || f.hours < FLOW_HOURS || !to || owns(to.code) || !f.partners.includes(to)) return;
+    if (!f || !f.free || f.claimed || !owns(d.code) || f.hours < FLOW_HOURS || !to || owns(to.code) || !f.partners.includes(to)) return;
     st.owned[to.code] = { hubs: [to.hubs[0]] };
     (st.flow ||= {})[d.code] = to.code;
     charge(0, `Airline ${to.name} (flow-up from ${AL[d.code].name}, free), crew base ${to.hubs[0]}`);

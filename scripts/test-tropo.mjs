@@ -5,7 +5,7 @@ import {
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlinePrice, hubPrice, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, PAY_STEP, PAY_STEP_HOURS, sectorBonus, dayTotals, dueDays, incomeTax, utcDay, airlineValue, baseSharePrice, sharePrice, AIRLINE_BANDS, bondAfter, hoursFor,
 } from "../tropo/tropo-core.js";
-import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, FLOW_UPS, FLOW_HOURS } from "../tropo/tropo-data.js";
+import { PAY_GROUPS, RATINGS, OLD_RATINGS, EQUIP, GRANTS, PROFILE_ITEMS, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT } from "../tropo/tropo-data.js";
 
 const load = n => JSON.parse(fs.readFileSync(new URL(`../tropo/data/${n}.json`, import.meta.url), "utf8"));
 const AIRPORTS = Object.fromEntries(Object.entries(load("airports")).map(([icao, [name, city, country, lat, lon]]) => [icao, { icao, name, city, country, lat, lon }]));
@@ -117,6 +117,7 @@ assert(PAY_GROUPS.map(g => `${g.id}:${g.start}:${g.rating}`).join(" ") === "reg:
   const f = (airline, type, minutes, status = "Accepted") => ({ airline, type, minutes, status });
   assert(hoursFor([f("ENY", "E75L", 600), f("ENY", "E170", 300), f("ENY", "A320", 600), f("JIA", "CRJ7", 600), f("ENY", "E75L", 600, "Rejected")], "ENY", ["E75L", "E170", "CRJ7"]) === 15, "flow-up hours: that airline, regional types, accepted flights");
   const byCode = Object.fromEntries(AIRLINES.map(a => [a.code, a])), reg = new Set(PAY_GROUPS[0].types);
+  assert(FLOW_DISCOUNT === 0.5 && FLOW_UPS.RPA.length === 3 && FLOW_UPS.SKW.length > 1 && FLOW_UPS.ENY.length === 1, "one partner flows up free; several partners give a discount instead");
   assert(FLOW_HOURS === 150 && Object.entries(FLOW_UPS).every(([c, to]) => /^[A-Z0-9]{3}$/.test(c) && Array.isArray(to) && to.length && !to.includes(c)), "flow-up list: regional code -> mainline codes");
   assert(byCode.ENY && byCode.AAL && FLOW_UPS.ENY.includes("AAL") && byCode.ENY.types.some(t => reg.has(t)), "Envoy flows up to American");
   const live = Object.entries(FLOW_UPS).filter(([c, to]) => byCode[c]?.types.some(t => reg.has(t)) && to.some(x => byCode[x]));
