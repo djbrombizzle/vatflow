@@ -46,7 +46,7 @@ export function createMap(container, opts = {}) {
   map.createPane("land").style.zIndex = 200;
   map.createPane("scope").style.zIndex = 300;
   map.createPane("bnd").style.zIndex = 350;
-  const layers = { land: L.layerGroup().addTo(map), scope: L.layerGroup().addTo(map), bnd: L.layerGroup().addTo(map), lbl: L.layerGroup().addTo(map), apt: L.layerGroup().addTo(map) };
+  const layers = { land: L.layerGroup().addTo(map), scope: L.layerGroup().addTo(map), bnd: L.layerGroup().addTo(map), lbl: L.layerGroup().addTo(map), apt: L.layerGroup().addTo(map), route: L.layerGroup().addTo(map) };
   const history = [];
   let airports = [], selected = null, scope = null, artccFeat = new Map();
   const push = () => { history.push([map.getCenter(), map.getZoom()]); if (history.length > 25) history.shift(); };
@@ -134,6 +134,39 @@ export function createMap(container, opts = {}) {
     select(apt) { selected = apt; drawAirports(); },
     get selected() { return selected; },
     setScope(s) { scope = s; drawScope(); },
+    /**
+     * A flight's route (Flight Detail "Show on Map"): r = {path: [[lat, lon]…] whole route, ahead: [[lat, lon]…]
+     * still to fly, pos: [lat, lon], hdg, cs, points: [{ll, name}], fit} or null to clear.
+     */
+    setRoute(r) {
+      layers.route.clearLayers();
+      if (!r) return;
+      const unwrap = (pts) => { const out = []; let prev = null; for (const [la, lo0] of pts) { let lo = lo0; if (prev != null) { while (lo - prev > 180) lo -= 360; while (lo - prev < -180) lo += 360; } out.push([la, lo]); prev = lo; } return out; };
+      // Long legs (oceanic, or a route that fell back to origin-destination) follow the great circle, not a straight Mercator line.
+      const gc = (pts) => { const R = Math.PI / 180, out = []; for (let i = 0; i < pts.length; i++) { if (i) { const [a1, o1] = pts[i - 1], [a2, o2] = pts[i];
+        const p1 = [a1 * R, o1 * R], p2 = [a2 * R, o2 * R], d = 2 * Math.asin(Math.sqrt(Math.sin((p2[0] - p1[0]) / 2) ** 2 + Math.cos(p1[0]) * Math.cos(p2[0]) * Math.sin((p2[1] - p1[1]) / 2) ** 2));
+        const n = Math.floor((d * 3440) / 150); for (let k = 1; k < n; k++) { const f = k / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+          const x = A * Math.cos(p1[0]) * Math.cos(p1[1]) + B * Math.cos(p2[0]) * Math.cos(p2[1]), y = A * Math.cos(p1[0]) * Math.sin(p1[1]) + B * Math.cos(p2[0]) * Math.sin(p2[1]), z = A * Math.sin(p1[0]) + B * Math.sin(p2[0]);
+          out.push([Math.atan2(z, Math.hypot(x, y)) / R, Math.atan2(y, x) / R]); } } out.push(pts[i]); } return out; };
+      const path = r.path && r.path.length > 1 ? unwrap(gc(r.path)) : null;
+      if (path) L.polyline(path, { color: "#ffff00", weight: 2, opacity: r.ahead ? 0.45 : 1, dashArray: r.ahead ? "4 4" : null, interactive: false }).addTo(layers.route);
+      if (r.ahead && r.ahead.length > 1) L.polyline(unwrap(gc(r.ahead)), { color: "#ffff00", weight: 2.5, interactive: false }).addTo(layers.route);
+      for (const p of r.points || []) {
+        if (!p.ll) continue;
+        L.circleMarker(p.ll, { radius: 2.5, color: "#ffff00", weight: 1, fillColor: "#000", fillOpacity: 1, interactive: false }).addTo(layers.route);
+        if (p.name) L.marker(p.ll, { icon: L.divIcon({ className: "plain", html: `<span class="aptLbl" style="color:#ffff80">${esc(p.name)}</span>`, iconSize: [60, 12], iconAnchor: [-4, 6] }), interactive: false }).addTo(layers.route);
+      }
+      if (r.pos) {
+        const icon = L.divIcon({ className: "plain", iconSize: [22, 22], iconAnchor: [11, 11],
+          html: `<svg width="22" height="22" viewBox="-11 -11 22 22" style="transform:rotate(${+r.hdg || 0}deg)"><path d="M0,-9 L2,-2 L9,2 L9,4 L2,2 L1,7 L4,9 L4,10 L0,9 L-4,10 L-4,9 L-1,7 L-2,2 L-9,4 L-9,2 L-2,-2 Z" fill="#fff" stroke="#000" stroke-width=".8"/></svg>` });
+        L.marker(r.pos, { icon, interactive: false, zIndexOffset: 2000 }).addTo(layers.route);
+        if (r.cs) L.marker(r.pos, { icon: L.divIcon({ className: "plain", html: `<span class="aptLbl" style="color:#fff;font-weight:bold">${esc(r.cs)}</span>`, iconSize: [70, 12], iconAnchor: [-10, -6] }), interactive: false, zIndexOffset: 2000 }).addTo(layers.route);
+      }
+      if (r.fit !== false) {
+        const all = [...(path || []), ...(r.pos ? [r.pos] : [])];
+        if (all.length) { push(); map.fitBounds(L.latLngBounds(all), { padding: [30, 30], maxZoom: 7 }); }
+      }
+    },
     projection(name) { push(); const p = PROJ[name] || PROJ.CONUS; map.setView(p[0], p[1]); },
     resize() { map.invalidateSize(false); },
     zoom(d) { push(); d > 0 ? map.zoomIn(0.75) : map.zoomOut(0.75); },

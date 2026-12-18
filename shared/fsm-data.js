@@ -11,7 +11,9 @@ import * as CC from "./command-center.js";
 import * as F from "./fsm-core.js";
 import { init as initFcaStore } from "./fca-store.js";
 import { getAirport, hasAirport, airportArtcc } from "./fca-metering.js";
-import { buildRoutePathLLs, bindAirports, isNavReady } from "./route-engine.js";
+import { buildRoutePathLLs, bindAirports, isNavReady, resolveToken } from "./route-engine.js";
+import { fetchArtccBoundaries, artccForPoint } from "./artcc-scope.js";
+import { firOf } from "./fsm-flight-extra.js";
 import { normPrograms } from "./mit-monitor.js";
 import { getAccessApiBase } from "./vatflow-access-api.js";
 import { getStoredToken } from "./vatflow-auth.js";
@@ -36,12 +38,28 @@ export const D = {
   neighbors: {}, navReady: false, pathCache: new Map(), etas: new Map(), paths: new Map(),
   hist: new Map(),   // cs → frozen/initial times {igtd, igta, oetd, oeta, betd, beta, firstSeen}
   cnx: [], landed: [], wheelsUp: new Map(), aar: {}, adr: {},
+  controllers: [],   // VATSIM feed controllers (Flight Detail: centre controllers online)
 };
 const listeners = new Set();
 export function onData(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = (what) => { for (const fn of listeners) { try { fn(what); } catch (e) { console.error(e); } } };
 
-export const artccOf = (icao) => { try { return airportArtcc(icao) || null; } catch (_) { return null; } };
+export const artccOf = (icao) => {
+  let a = null;
+  try { a = airportArtcc(icao) || null; } catch (_) { a = null; }
+  if (a || !/^C/.test(String(icao || "").toUpperCase())) return a;
+  const f = firOf(icao, { ll: aptLL(icao) });
+  return f.kind === "canada" ? f.id : null;
+};
+/** FIR / centre of any airport (foreign ones by ICAO prefix): {id, us, kind}. */
+export const firFor = (icao) => firOf(icao, { artcc: artccOf(icao), ll: aptLL(icao) });
+/** ARTCC containing a point (US boundaries), or null. */
+export const artccAt = (lat, lon) => { try { return artccForPoint(lat, lon); } catch (_) { return null; } };
+/** Position of a route fix / navaid / airport near a reference point: [lat, lon] or null. */
+export function fixLL(name, ctx = {}) {
+  if (!D.navReady || !name || name === "OTHER") return null;
+  try { const r = resolveToken(name, ctx); return r?.ll || null; } catch (_) { return null; }
+}
 export function aptLL(icao) {
   if (!icao) return null;
   return getAirport(icao) || getAirport(CC.normApt(icao)) || null;
@@ -57,8 +75,8 @@ async function fetchFeed() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json();
     const flights = [
-      ...(d.pilots || []).filter((p) => p.flight_plan || p.groundspeed >= 50).map((p) => ({ ...CC.normFlight(p), name: p.name, logon: p.logon_time })),
-      ...(d.prefiles || []).filter((p) => p.flight_plan).map((p) => ({ ...CC.normFlight(p, { prefile: true }), logon: p.last_updated })),
+      ...(d.pilots || []).filter((p) => p.flight_plan || p.groundspeed >= 50).map((p) => ({ ...CC.normFlight(p), ...feedExtra(p), name: p.name, logon: p.logon_time })),
+      ...(d.prefiles || []).filter((p) => p.flight_plan).map((p) => ({ ...CC.normFlight(p, { prefile: true }), ...feedExtra(p), name: p.name, logon: p.last_updated })),
     ];
     for (const f of flights) {
       f.arrived = CC.hasArrived(f, aptLL(f.dep), aptLL(f.arr));
@@ -69,6 +87,7 @@ async function fetchFeed() {
       const f = flights.find((x) => x.cs === String(p.callsign || "").toUpperCase());
       if (f && p.flight_plan) f.remarks = String(p.flight_plan.remarks || "");
     }
+    D.controllers = (d.controllers || []).map((c) => ({ callsign: c.callsign, frequency: c.frequency, facility: c.facility, name: c.name, logon: c.logon_time }));
     D.flights = flights;
     D.byCs = new Map(flights.map((f) => [f.cs, f]));
     D.feedAt = Date.parse(d.general?.update_timestamp || "") || Date.now();
@@ -78,6 +97,22 @@ async function fetchFeed() {
     D.feedState = "bad";
   }
   await recompute();
+}
+
+/** Feed fields the Flight Detail shows that the shared normFlight does not keep. */
+function feedExtra(p) {
+  const fp = p.flight_plan || {};
+  return {
+    squawk: p.transponder ?? null, asgnSquawk: fp.assigned_transponder ?? null, altn: String(fp.alternate || "").toUpperCase(),
+    fuel: String(fp.fuel_time || ""), eteFiled: String(fp.enroute_time || ""), equip: String(fp.aircraft_faa || fp.aircraft || ""),
+    fpRev: fp.revision_id ?? null, qnh: p.qnh_i_hg ?? null,
+  };
+}
+/** Whole filed route of a flight (from its departure), [[lat, lon]…], or null. */
+export function fullPathFor(f) {
+  let full = D.pathCache.get(pathKey(f));
+  if (full === undefined) { full = fullPath(f); D.pathCache.set(pathKey(f), full); }
+  return full;
 }
 
 function relevant(f) {
@@ -157,7 +192,7 @@ function trackHistory(now) {
     const eta = D.etas.get(f.cs) || null;
     const ctl = !!edctFor(f.cs);
     if (!h) {
-      D.hist.set(f.cs, { arr, air: f.air, f, firstSeen: now, igtd: CC.proposedWheelsUp(f, now) ?? etd, igta: eta ? eta + TAXI_MIN * 60e3 : null,
+      D.hist.set(f.cs, { arr, air: f.air, f, firstSeen: now, firstLL: f.lat != null ? [f.lat, f.lon] : null, firstAir: f.air, igtd: CC.proposedWheelsUp(f, now) ?? etd, igta: eta ? eta + TAXI_MIN * 60e3 : null,
         oetd: etd, oeta: eta, betd: etd, beta: eta, frozenO: f.air || ctl, frozenB: f.air || ctl, at: now, eta });
       continue;
     }
@@ -417,6 +452,7 @@ export function refreshNow() { return fetchFeed(); }
 
 export async function startData() {
   connectHub();
+  fetchArtccBoundaries().then(() => emit("nav")).catch(() => {});
   fetch("data/artcc-neighbors.json").then((r) => (r.ok ? r.json() : {})).then((nb) => { D.neighbors = nb || {}; emit("neighbors"); }).catch(() => {});
   initFcaStore({ canPush: () => false })
     .then(() => {

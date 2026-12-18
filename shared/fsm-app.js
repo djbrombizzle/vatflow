@@ -247,6 +247,8 @@ export const app = {
   /** Flight Info for a callsign (fsm-monitor.js), in the element's context when known. */
   flightInfo(cs, apt, mode = "LIVE") { return app.openComponent("flightInfo", apt || app.S.active?.apt, mode, { cs }); },
   comp(kind) { return (app.S.comp[kind] = app.S.comp[kind] || {}); },
+  /** Show a flight route on the Map window (fsm-map setRoute shape). */
+  showRoute: (r) => showRouteOnMap(r),
 };
 
 const rowCache = new Map();
@@ -532,8 +534,16 @@ function mapStatus(apt) {
   if (p.some((x) => !x.proposed)) return p.some((x) => x.proposed && x.kind === "gdp") ? "proposed" : "actual";
   return p.length ? "proposed" : "none";
 }
+let mapState = null;
+/** Flight Detail / Flight Info "Show on Map": the Map window with the flight's route (r: fsm-map setRoute). */
+export function showRouteOnMap(r) {
+  openMap();
+  const go = () => { if (mapState?.map) { mapState.route = r; mapState.map.setRoute(r); } else setTimeout(go, 50); };
+  go();
+}
 function openMap() {
-  const st = { map: null, sel: null };
+  const st = mapState && UI.getWindow("map") ? mapState : { map: null, sel: null };
+  mapState = st;
   const w = UI.openWindow({
     id: "map", icon: "&#127758;", w: 760, h: 470, x: 260, y: 140,
     menus: () => [
@@ -549,7 +559,7 @@ function openMap() {
       ] },
       { label: "Help", items: [{ label: "Map", act: () => helpWindow("map") }] },
     ],
-    onClose: () => st.map && st.map.destroy(),
+    onClose: () => { if (st.map) st.map.destroy(); mapState = null; },
     render: (win) => {
       if (!st.map) {
         st.map = createMap(win.body, {
@@ -558,6 +568,7 @@ function openMap() {
             UI.showMenu(ev.clientX, ev.clientY, [
               { label: "Default Zoom", act: () => st.map.defaultZoom() },
               { label: "Undo Zoom", off: !st.map.canUndo(), act: () => st.map.undo() },
+              { label: "Clear Flight Route", off: !st.route, act: () => { st.route = null; st.map.setRoute(null); } },
               "-",
               { label: "Open Time Line", off: !apt, act: () => app.openDataSet(apt, "LIVE", { timeLine: true }) },
               { label: "Open Bar Graph", off: !apt, act: () => app.openDataSet(apt, "LIVE", { barGraph: true }) },
