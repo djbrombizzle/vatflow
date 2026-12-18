@@ -1111,13 +1111,18 @@ async function loadStock(code) {
 }
 const STOCK_RANGES = [["1W", 7], ["1M", 30], ["3M", 90], ["All", 0]];
 const dayLabel = (day, year = false) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
-/** How a share price moves, in words, from the hub's rules (the first rules, without `revert`, compared two weeks). */
+/** What a share is worth, as a multiple of its opening price, when its airline is flown `perDay` hours a day (the hub's rule). */
+const stockFair = (R, perDay) => R.floor + (R.ceiling - R.floor) * (1 - Math.exp(-perDay / R.fairHours));
+/** How a share price moves, in words, from the hub's rules (the first rules, without `fairHours`, compared two weeks). */
 function stockHow(R) {
-  if (!R.revert) return `Only flights filed by TropoCARS count. Each day an airline moves up to ${R.dailyCap * 100}%, by how many more (or fewer) hours all pilots flew for it in the last 7 days than in the 7 before.`;
-  const lift = h => (R.dailyCap * (1 - Math.exp(-h / R.gainHours)) * 100).toFixed(1).replace(/\.0$/, "");
-  return `Every day an airline is flown its share goes up: about ${lift(1)}% for one hour, ${lift(2)}% for two, ${lift(4)}% for four, never more than ${R.dailyCap * 100}% a day, all pilots together. `
-    + `The further a price is above its starting price, the harder it is pulled back (${R.revert * 100}% of the distance each day), so it climbs while the airline is flown and slides back when the flying stops. `
-    + `An airline nobody flies stays at its starting price. Only flights filed by TropoCARS count.`;
+  if (!R.fairHours) return `Only flights filed by TropoCARS count. Each day an airline moves up to ${R.dailyCap * 100}%, by how many more (or fewer) hours all pilots flew for it in the last 7 days than in the 7 before.`;
+  const x = h => `${stockFair(R, h).toFixed(2).replace(/0$/, "")}x`;
+  // Hours a week that hold the opening price.
+  const hold = Math.round(-R.fairHours * Math.log(1 - (1 - R.floor) / (R.ceiling - R.floor)) * R.window);
+  return `A share is worth what its airline was flown in the last ${R.window} days, all pilots together: ${Math.round(R.floor * 100)}% of its opening price when nobody flies it, `
+    + `the opening price at about ${hold} hours a week, ${x(1)} at an hour a day, ${x(2)} at two, and ${R.ceiling}x at the most. `
+    + `Each day the price moves ${R.step * 100}% of the way there, never more than ${R.dailyCap * 100}% in a day. So it climbs while the airline is flown and falls when the flying stops, below the opening price too. `
+    + `Only flights filed by TropoCARS count.`;
 }
 
 /** The chart's points for the chosen range: [{ day, v }] in dollars. "All" starts a week before the first price move, 30 days at least. */
@@ -1179,7 +1184,7 @@ view.stock = code => {
         <div class="stock-hours" role="img" aria-label="Hours flown for ${esc(a.name)} on each of the last 14 days">${d.hours.map(([day, h]) =>
           `<div class="col" title="${dayLabel(day)}: ${h.toFixed(1)} h"><i style="height:${h ? Math.max(4, (h / maxH) * 100) : 0}%"></i></div>`).join("")}</div>
         <div class="row muted" style="font-size:11px;margin-top:6px"><span>${dayLabel(d.hours[0][0])}</span><span class="sp">${dayLabel(d.hours[13][0])}</span></div>
-        ${kv(R.revert ? [[`Flown ${dayLabel(d.day)}`, `${d.hours[13][1].toFixed(1)} h`], ["Last 7 days", `${d.h.toFixed(1)} h`]] : [["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
+        ${kv(R.fairHours ? [["Last 7 days", `${d.h.toFixed(1)} h (${(d.h / R.window).toFixed(1)} h a day)`], ["Worth at that pace", fmtMoney(sharePrice(a.value, stockFair(R, d.h / R.window)))], ["Price now", fmtMoney(price)]] : [["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
         <p class="hint">${stockHow(R)}</p></div></div>
       <div class="card"><header>About ${esc(a.name)}<span class="sp"></span><a class="btn sm" href="#/airline/${code}">Airline page</a></header><div class="body">${kv([
         ["Pilots flying for it", d.pilots.toLocaleString("en-US")], ["Flights filed", d.flights.toLocaleString("en-US")], ["Hours flown", `${d.flownHours.toLocaleString("en-US")} h`],
