@@ -416,6 +416,66 @@ const ui = { log: { status: [] }, sched: { here: true, page: 1 }, up: { cats: []
 const freeHub = a => (a.hubs.includes(ui.buy[a.code]) ? ui.buy[a.code] : a.hubs[0]);
 const view = {};
 
+/* ---------- premium trips ---------- */
+
+/* An aircraft a pilot left at an outstation (they flew it there from a hub, then took airfare out): the hub lists a
+   trip back to that hub, at a multiple of the flight pay, for the other pilots who own the airline. */
+const premium = { trips: [], mult: 2, at: 0 };
+/** Loads the open trips when the list is over a minute old (or `force`), then redraws the dashboard. */
+async function loadPremium(force) {
+  if (!account.pilot || (!force && Date.now() - premium.at < 60000)) return;
+  premium.at = Date.now();
+  const r = await Auth.api("GET", "premium");
+  if (!r.ok || !Array.isArray(r.trips)) return;
+  premium.mult = r.mult > 1 ? r.mult : 2;
+  premium.trips = r.trips.filter(t => t && AL[t.airline] && AIRPORTS[t.dep] && AIRPORTS[t.arr] && AIRCRAFT[t.type] && typeof t.id === "string");
+  if (/^#\/dashboard/.test(location.hash)) render();
+}
+const premiumNm = t => Math.round(distNm(AIRPORTS[t.dep], AIRPORTS[t.arr]));
+const premiumBid = id => st.bids.find(b => b.premium === id);
+/** The dashboard card: premium trips of the airlines the pilot owns. Empty string when there are none. */
+function premiumCard() {
+  const trips = premium.trips.filter(t => owns(t.airline));
+  if (!trips.length) return "";
+  const c = career(), min = t => blockMinutes(premiumNm(t), AIRCRAFT[t.type].kt), pct = Math.round(premium.mult * 100);
+  const action = t => {
+    if (premiumBid(t.id)) return '<span class="tag teal">On your bids</span>';
+    if (t.mine) return '<span class="tag" title="Another pilot has to bring it home">You left it there</span>';
+    if (t.claim && !t.claim.mine) return `<span class="tag" title="Theirs until ${zulu(new Date(t.claim.until).toISOString())}">Taken by ${esc(t.claim.name)}</span>`;
+    if (!rated(t.type)) return `<span class="tag bad" title="You need the rating for the ${acName(t.type)}">No ${esc(t.type)} rating</span>`;
+    return `<button class="btn sm pri" data-act="premium-take" data-id="${esc(t.id)}">Take trip</button>`;
+  };
+  return `<div class="card premium" style="margin-top:16px"><header>Premium trips <span class="tag warn">${pct}% pay</span><span class="sp"></span><span class="muted opt" style="font-weight:400;font-size:12px">Aircraft left away from their hub</span></header>${table([
+    { h: "Flight", cell: flightCell },
+    { h: "From", cell: t => `${apt(t.dep)} <span class="muted city opt">${aptCity(t.dep)}</span>` + (t.dep === st.location ? ' <span class="tag warn" title="You are here">HERE</span>' : "") },
+    { h: "Back to", cell: t => `${apt(t.arr)} <span class="muted city opt">${aptCity(t.arr)}</span>` },
+    { h: "Aircraft", cell: t => `<span class="code" title="${acName(t.type)}">${esc(t.type)}</span>` },
+    { h: "Block", cls: "r opt", cell: t => fmtDuration(min(t)) },
+    { h: "Pay", cls: "r", cell: t => `<span class="mono pos" title="${pct}% of ${fmtMoney(payFor(t.type, min(t), c))}">${fmtMoney(payFor(t.type, min(t), c) * premium.mult)}</span>` },
+    { h: "Left by", cls: "opt", cell: t => `${esc(t.by || "")} <span class="muted">${timeAgo(t.ts)}</span>` },
+    { h: "", cls: "r", cell: action },
+  ], trips)}<div class="body" style="padding-top:12px"><p class="hint" style="margin:0">A pilot flew these from a hub to an outstation and left without flying out. Fly one back to its hub with TropoCARS for ${pct}% of the flight pay. A trip is held for you for a day once you take it, and goes after a week.</p></div></div>`;
+}
+/** Takes a trip on the hub, then puts it on the bids. */
+async function takePremium(id) {
+  const t = premium.trips.find(x => x.id === id);
+  if (!t || premiumBid(id) || !owns(t.airline) || !rated(t.type)) return;
+  const r = await Auth.api("POST", "premium/claim", { id });
+  if (!r.ok) { toast(r.error || "That trip could not be taken."); return loadPremium(true); }
+  const nm = premiumNm(t);
+  st.bids.push({ id: `prem-${id}`, premium: id, flight: t.flight, airline: t.airline, dep: t.dep, arr: t.arr, distNm: nm, type: t.type, minutes: blockMinutes(nm, AIRCRAFT[t.type].kt), uid: `b${Date.now()}`, airlineName: AL[t.airline]?.name, typeName: AIRCRAFT[t.type].name });
+  save();
+  toast(`Premium trip ${t.flight} ${t.dep}-${t.arr} added to your bids`);
+  await loadPremium(true);
+  render();
+}
+/** Gives back the trips of bids that are being removed. */
+function releasePremium(bids) {
+  const ids = bids.map(b => b.premium).filter(Boolean);
+  if (!ids.length) return;
+  Promise.all(ids.map(id => Auth.api("POST", "premium/release", { id }))).then(() => loadPremium(true));
+}
+
 view.dashboard = () => {
   const s = pilotStats(st.flights);
   const c = career();
@@ -426,7 +486,7 @@ view.dashboard = () => {
       <div class="bar" title="${(((c[g.id] || 0) % stepMin) / 60).toFixed(1)} of ${PAY_STEP_HOURS} hours to the next $${PAY_STEP} raise"><i style="width:${(((c[g.id] || 0) % stepMin) / stepMin) * 100}%"></i></div></div>`).join("");
   const recent = [...st.flights].sort((a, b) => b.ts - a.ts).slice(0, 5);
   const bids = table([
-    { h: "Flight", cell: flightCell },
+    { h: "Flight", cell: b => flightCell(b) + (b.premium ? ` <span class="tag warn" title="Premium trip: ${Math.round(premium.mult * 100)}% of the flight pay when you fly it to ${esc(b.arr)}">PREMIUM</span>` : "") },
     { h: "Leg", cls: "opt", cell: b => `Leg ${st.bids.indexOf(b) + 1} of ${st.bids.length}` },
     { h: "Dep", cell: b => apt(b.dep) + (b.dep === st.location ? ' <span class="tag warn" title="You are here">HERE</span>' : "") },
     { h: "Arr", cell: b => apt(b.arr) },
@@ -435,7 +495,7 @@ view.dashboard = () => {
         <button class="btn sm danger" data-act="unbid" data-id="${b.uid}" title="Remove this bid" aria-label="Remove this bid"><span class="long">Remove</span><span class="short">&#x2715;</span></button></span>` },
   ], st.bids, { empty: 'No bids. Pick flights in <a href="#/schedules" style="color:var(--dawn)">Schedules</a> or build one in <a href="#/dispatcher" style="color:var(--dawn)">Dispatcher</a>.', rowCls: b => (b.dep === st.location ? "next" : "") });
   const flights = table([
-    { h: "Flight", cell: flightCell }, { h: "Dep", cell: f => apt(f.dep) }, { h: "Arr", cell: f => apt(f.arr) },
+    { h: "Flight", cell: f => flightCell(f) + (f.premium > 1 ? ` <span class="tag warn" title="Premium trip">${Math.round(f.premium * 100)}%</span>` : "") }, { h: "Dep", cell: f => apt(f.dep) }, { h: "Arr", cell: f => apt(f.arr) },
     { h: "Aircraft", cell: f => acName(f.type) }, { h: "Date", cls: "r", cell: f => timeAgo(f.ts) },
   ], recent);
   const owned = Object.keys(st.owned).map(code => `
@@ -457,6 +517,7 @@ view.dashboard = () => {
       <div class="stat"><b>${s.avgLanding ?? "-"}</b><span>Avg landing rate</span></div>
       <div class="stat"><b>${st.location}</b><span>Current airport</span></div>
     </div>
+    ${premiumCard()}
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>My Bids<span class="sp"></span>${st.bids.length ? '<button class="btn sm danger" data-act="unbid-all">Remove all</button>' : ""}</header>${bids}</div>
       <div class="card"><header>Recent Flights<span class="sp"></span><a class="btn sm ghost" href="#/logbook">Logbook</a></header>${flights}</div>
@@ -465,6 +526,8 @@ view.dashboard = () => {
       <div class="card"><header>Pay<span class="sp"></span><a class="btn sm ghost" href="#/pay">Pay scale</a></header><div class="body" style="padding-top:4px">${payRows}<p class="hint" style="margin-top:14px">${todayLine()}</p></div></div>
       ${owned}</div>`);
 };
+
+view.dashboard.after = () => { loadPremium(); };
 
 view.logbook = () => {
   const f = ui.log;
@@ -1699,8 +1762,9 @@ const act = {
     f.pick = null;
     toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
   },
-  unbid(d) { st.bids = st.bids.filter(b => b.uid !== d.id); },
-  "unbid-all"() { st.bids = []; },
+  unbid(d) { releasePremium(st.bids.filter(b => b.uid === d.id)); st.bids = st.bids.filter(b => b.uid !== d.id); },
+  "unbid-all"() { releasePremium(st.bids); st.bids = []; },
+  "premium-take"(d) { takePremium(d.id); },
   gen() {
     const { g, airlines } = genSettings();
     const n = Math.round(+g.legs);
@@ -1756,6 +1820,8 @@ const act = {
     if (fare) charge(-fare, `Airfare ${st.location}-${d.to}`);
     st.location = d.to;
     toast(fare ? `Flew to ${d.to} for ${fmtMoney(fare)}` : `You are now at ${d.to}`);
+    // Leaving an aircraft at an outstation lists a premium trip on the hub once the career is saved.
+    setTimeout(() => loadPremium(true), 4000);
   },
   "import-add"() {
     const fl = ui.imp;
