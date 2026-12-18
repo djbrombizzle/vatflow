@@ -1114,9 +1114,9 @@ const dayLabel = (day, year = false) => new Date(`${day}T00:00:00Z`).toLocaleDat
 /** How a share price moves, in words, from the hub's rules (the first rules, without `maxMove`, compared two weeks). */
 function stockHow(R) {
   if (!R.maxMove) return `Only flights filed by TropoCARS count. Each day an airline moves up to ${R.dailyCap * 100}%, by how many more (or fewer) hours all pilots flew for it in the last 7 days than in the 7 before.`;
-  const base = R.baseChance * 100;
-  return `Every share moves once a day, at 0000Z, up or down by a random 0 to ${R.maxMove * 100}% of its price. Flying sets the odds: an airline's chance of rising is ${base}% plus its share of all the hours Tropo pilots flew that day. `
-    + `An airline nobody flew has an even chance; one with 20% of the day's flying rises ${base + 20} times in 100. A share never falls below ${fmtMoney(R.minPrice)}. Only flights filed by TropoCARS count.`;
+  const base = R.baseChance * 100, w = R.shareWeight ?? 1;
+  return `Every share moves once a day, at 0000Z, up or down by a random 0 to ${R.maxMove * 100}% of its price. Flying sets the odds: an airline's chance of rising is ${base}% plus ${w === 0.5 ? "half " : w === 1 ? "" : `${w} times `}its share of all the hours Tropo pilots flew that day. `
+    + `An airline nobody flew has an even chance; one with 40% of the day's flying rises ${base + 40 * w} times in 100. A share never falls below ${fmtMoney(R.minPrice)}. Only flights filed by TropoCARS count.`;
 }
 
 /** The chart's points for the chosen range: [{ day, v }] in dollars. "All" starts a week before the first price move, 30 days at least. */
@@ -1179,7 +1179,7 @@ view.stock = code => {
           `<div class="col" title="${dayLabel(day)}: ${h.toFixed(1)} h"><i style="height:${h ? Math.max(4, (h / maxH) * 100) : 0}%"></i></div>`).join("")}</div>
         <div class="row muted" style="font-size:11px;margin-top:6px"><span>${dayLabel(d.hours[0][0])}</span><span class="sp">${dayLabel(d.hours[13][0])}</span></div>
         ${kv(R.maxMove ? [[`Flown ${dayLabel(d.day)}`, `${d.dayHours.toFixed(1)} h of ${d.total.toFixed(1)} h on Tropo`], ["Share of that day's flying", pct(d.total ? d.dayHours / d.total : 0).replace(/^\+/, "")],
-          ["Chance it rose that day", `${Math.round(Math.min(1, R.baseChance + (d.total ? d.dayHours / d.total : 0)) * 100)}%`], ["Last 7 days", `${d.h.toFixed(1)} h`]] : [["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
+          ["Chance it rose that day", `${Math.round(Math.min(1, R.baseChance + (R.shareWeight ?? 1) * (d.total ? d.dayHours / d.total : 0)) * 100)}%`], ["Last 7 days", `${d.h.toFixed(1)} h`]] : [["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
         <p class="hint">${stockHow(R)}</p></div></div>
       <div class="card"><header>About ${esc(a.name)}<span class="sp"></span><a class="btn sm" href="#/airline/${code}">Airline page</a></header><div class="body">${kv([
         ["Pilots flying for it", d.pilots.toLocaleString("en-US")], ["Flights filed", d.flights.toLocaleString("en-US")], ["Hours flown", `${d.flownHours.toLocaleString("en-US")} h`],
