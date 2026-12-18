@@ -225,6 +225,14 @@ assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g =
   assert(ap.airports.join() === "KDFW,KJFK,EGLL" && ap.unknown.join() === "XXX", "airport codes: ticket and ICAO codes, unknown ones reported");
 }
 
+// SimBrief link on a bid
+{
+  const { simbriefLink } = await import("../tropo/tropo-core.js");
+  assert(simbriefLink({ flight: "JBU2694", airline: "JBU", dep: "MYNN", arr: "KFLL", type: "A320" })
+    === "https://www.simbrief.com/system/dispatch.php?orig=MYNN&dest=KFLL&type=A320&airline=JBU&fltnum=2694&units=LBS", "SimBrief link for a bid");
+  assert(simbriefLink({ flight: "X 1", airline: "DAL", dep: "KATL", arr: "KMIA", type: "B738" }).includes("airline=DAL&fltnum=X+1&"), "SimBrief link: a flight number without the airline prefix is kept and encoded");
+}
+
 // Radio callsigns: the hand-kept list is what the airline data carries.
 {
   const callsigns = JSON.parse(fs.readFileSync(new URL("../tropo/data-src/callsigns.json", import.meta.url), "utf8"));

@@ -7,7 +7,7 @@
  * filed by TropoCARS only.
  */
 import {
-  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports,
+  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, parseMetar, flightBonuses, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
@@ -494,6 +494,7 @@ view.dashboard = () => {
     { h: "Arr", cell: b => apt(b.arr) },
     { h: "Aircraft", cls: "wrap", cell: b => acName(b.type) },
     { h: "", cls: "r", cell: b => `<span class="acts">
+        <a class="btn sm" href="${esc(simbriefLink(b))}" target="_blank" rel="noopener" title="Plan ${esc(b.flight)} ${b.dep} to ${b.arr} on SimBrief" aria-label="Plan ${esc(b.flight)} on SimBrief"><span class="long">SimBrief</span><span class="short">SB</span></a>
         <button class="btn sm danger" data-act="unbid" data-id="${b.uid}" title="Remove this bid" aria-label="Remove this bid"><span class="long">Remove</span><span class="short">&#x2715;</span></button></span>` },
   ], st.bids, { empty: 'No bids. Pick flights in <a href="#/schedules" style="color:var(--dawn)">Schedules</a> or build one in <a href="#/dispatcher" style="color:var(--dawn)">Dispatcher</a>.', rowCls: b => (b.dep === st.location ? "next" : "") });
   const flights = table([

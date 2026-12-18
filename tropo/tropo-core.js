@@ -475,6 +475,14 @@ export function generateItinerary(flights, opts, rnd = Math.random) {
 }
 
 /** Airport codes typed by a pilot ("DFW, KJFK") -> {airports: [ICAO], unknown: [typed]}. iata: ticket code -> ICAO. */
+/** SimBrief's flight plan form, filled in for a bid: {flight "JBU2694", airline "JBU", dep, arr, type}. */
+export function simbriefLink(b) {
+  const flight = String(b.flight || ""), airline = String(b.airline || "");
+  const num = airline && flight.startsWith(airline) ? flight.slice(airline.length) : flight;
+  const q = new URLSearchParams({ orig: b.dep, dest: b.arr, type: b.type, airline, fltnum: num, units: "LBS" });
+  return `https://www.simbrief.com/system/dispatch.php?${q}`;
+}
+
 export function parseAirports(text, airports, iata = {}) {
   const out = { airports: [], unknown: [] };
   for (const c of String(text || "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)) {
