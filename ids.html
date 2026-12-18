@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IDS - VATFLOW</title>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="ids/Ids.css">
+<style>
+  :root { --vatflow-nav-h: 28px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #000; color: #d4dde6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 700; }
+  main { padding: calc(var(--vatflow-nav-h) + 8px) 8px 8px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .bar b { letter-spacing: 0.14em; color: #f0f000; }
+  .bar input, .bar button { font: inherit; color: #d4dde6; background: #0e1319; border: 1px solid #2a3644; border-radius: 6px; padding: 5px 9px; }
+  .bar input { width: 80px; text-transform: uppercase; }
+  .bar button { cursor: pointer; }
+  .bar button:hover { border-color: #e8a838; }
+  .status { color: #5c6b78; font-size: 11px; margin-left: auto; }
+  .status.err { color: #e07070; }
+  .note { color: #5c6b78; font-size: 11px; }
+  #idsWrap { position: relative; margin: 0 auto; overflow: hidden; }
+  #idsScreen { position: absolute; left: 0; top: 0; width: 1024px; height: 730px; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+<main>
+  <form class="bar" id="idsForm">
+    <b>IDS</b>
+    <input id="idsIcao" maxlength="4" spellcheck="false" autocomplete="off" aria-label="Airport ICAO">
+    <button type="submit">OPEN</button>
+    <span class="note">The VATFLOW Tower Cab's IDS page for any US airport (VATSIM feed, ATIS, METAR, VATFLOW hub).</span>
+    <span class="status" id="idsStatus"></span>
+  </form>
+  <div id="idsWrap"><div id="idsScreen"></div></div>
+</main>
+<script src="ids/vatflow-hub.js"></script>
+<script src="ids/vatflow-datis.js"></script>
+<script src="ids/vatflow-taxiseq.js"></script>
+<script src="ids/twr-ops.js"></script>
+<script src="ids/dep-seq.js"></script>
+<script src="ids/Ids.js"></script>
+<script src="ids/ids-web.js"></script>
+<script type="module">
+  import { mountVatflowNav } from "./shared/vatflow-nav.js";
+  mountVatflowNav(document.getElementById("vatflowAppNav"), "ids");
+</script>
+</body>
+</html>
