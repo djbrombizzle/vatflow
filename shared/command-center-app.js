@@ -1116,7 +1116,9 @@ function menuDefs() {
       { label: "Open FCA Builder: define FCAs \u2197", act: () => window.open("FCA-builderv02.html", "_blank") },
     ] },
     { label: "Tools", items: [
-      { label: "Flight Schedule Monitor (FSM)", act: () => openFsm(S.fsmApt) },
+      { label: "Flight Schedule Monitor (FSM) \u2197", act: () => openFsm(S.fsmApt) },
+      { label: "FSM Ground Delay Tools (GDT) \u2197", act: () => openFsm(S.fsmApt, { gdt: true }) },
+      { label: "FSM quick view (this page)", act: () => openFsmQuick(S.fsmApt) },
       { label: "OIS (programs and ground stops)", act: () => openWin("ois") },
       { label: "EDCT list (GDP)", act: () => openRelList("edct") },
       { label: "Airport Status", act: () => openWin("status") },
@@ -1512,13 +1514,55 @@ const FSM_COLOR_MODES = [
 const FSM_STATUS_COLORS = { CFR: "#00c8c8", ACTIVE: "#e00000", PROPOSED: "#0018e0", CONTROLLED: "#00b000", EXEMPT: "#d8d800", ARRIVED: "#708090", DEPARTURE: "#e07000" };
 const TAXI_DEF = 15;
 
-function openFsm(icao) {
+/**
+ * The Flight Schedule Monitor runs in its own tab (fsm.html). A tab already open is reused: it gets
+ * {t:'open', apt} on the "vatflow-fsm" BroadcastChannel and opens that airport's data set. Programs
+ * issued there go through the hub (or, offline, back to this tab as {t:'adv-local'}), so the OIS,
+ * EDCT list, ground stops and advisories here update with them.
+ */
+function openFsm(icao, opts = {}) {
+  const apt = CC.normApt(icao || S.fsmApt);
+  S.fsmApt = apt;
+  save();
+  const url = `fsm.html?apt=${encodeURIComponent(apt)}${opts.gdt ? "&gdt=1" : ""}`;
+  let w = null;
+  try { w = window.open("", "vatflow-fsm"); } catch (_) { w = null; }
+  let fresh = true;
+  try { fresh = !w || w.location.href === "about:blank"; } catch (_) { fresh = true; }
+  if (!w) { window.open(url, "_blank"); return; }
+  if (fresh) { w.location.href = url; return; }
+  w.focus();
+  fsmChannel()?.postMessage({ t: "open", apt, gdt: !!opts.gdt });
+}
+/** The in-page quick view (the Command Center's own small FSM window and GDP model). */
+function openFsmQuick(icao) {
   const apt = CC.normApt(icao || S.fsmApt);
   if (apt !== S.fsmApt) { S.fsm.hide = []; R.fsmSel = null; }
   S.fsmApt = apt;
   R.fsmModel = null;
   save();
   openWin("fsm");
+}
+let fsmCh = null;
+/** BroadcastChannel to the FSM tab: advisories when the hub is offline. */
+function fsmChannel() {
+  if (fsmCh || typeof BroadcastChannel === "undefined") return fsmCh;
+  fsmCh = new BroadcastChannel("vatflow-fsm");
+  fsmCh.onmessage = (ev) => {
+    const m = ev.data || {};
+    if (m.t === "advs?" || m.t === "fsm-up") { if (!R.cc.ok) fsmCh.postMessage({ t: "advs", list: S.advisories }); }
+    else if (m.t === "adv-local" && m.advisory && !R.cc.ok) {
+      if (!S.advisories.some((a) => a.id === m.advisory.id)) { S.advisories.unshift(m.advisory); S.advisories = S.advisories.slice(0, 200); save(); }
+      if (isOpen("adv")) renderAdv();
+      renderOpenWins();
+      drawStatusDots();
+      toast(`FSM: ${m.advisory.title || "advisory"} issued (this browser only: the VATFLOW hub is offline)`);
+    } else if (m.t === "adv-end" && m.id && !R.cc.ok) {
+      const a = S.advisories.find((x) => x.id === m.id);
+      if (a) { a.ended = Date.now(); a.until = Date.now(); save(); renderOpenWins(); drawStatusDots(); if (isOpen("adv")) renderAdv(); }
+    } else if (m.t === "program") { renderOpenWins(); drawStatusDots(); }
+  };
+  return fsmCh;
 }
 
 /** Remember arrivals that land and flights that vanish or divert while the page is open (actuals and CNX). */
@@ -1635,7 +1679,8 @@ function fsmMenus(apt) {
   };
   return [
     { label: "File", items: [
-      { label: "Open airport\u2026", act: () => { const v = prompt("Airport (e.g. LGA or KLGA):", apt.replace(/^K/, "")); if (v) setTimeout(() => openFsm(v), 0); } },
+      { label: "Open airport\u2026", act: () => { const v = prompt("Airport (e.g. LGA or KLGA):", apt.replace(/^K/, "")); if (v) setTimeout(() => openFsmQuick(v), 0); } },
+      { label: "Open full FSM \u2197", act: () => setTimeout(() => openFsm(apt), 0) },
       { label: "Refresh now", act: () => recompute() },
       { sep: true },
       { label: "VATSMART for this airport \u2197", act: () => window.open(`vatsmart.html?apt=${apt}`, "_blank") },
@@ -1899,7 +1944,7 @@ function renderFsm() {
   setTitle("fsm", `${CC.fmtZ(now).slice(0, 2)}:${CC.fmtZ(now).slice(2, 4)} ${apt.replace(/^K/, "")} (Live Monitor Mode) \u2014 Flight Schedule Monitor`);
   bindWinMenu(b, "fsm", menus, renderFsm);
   const rer = () => { save(); renderFsm(); if (isOpen("fsmRpt")) renderFsmReport(); };
-  const go = () => openFsm($("#fsmApt", b).value);
+  const go = () => openFsmQuick($("#fsmApt", b).value);
   $("#fsmApt", b).onkeydown = (e) => { if (e.key === "Enter") go(); };
   $("#fsmApt", b).onchange = go;
   $("#fsmArr", b).onchange = (e) => { F.arr = e.target.checked; rer(); };
@@ -2626,6 +2671,7 @@ export function startCommandCenter({ openHelp } = {}) {
   drawRadar();
   loadSigmets();
   connectHub();
+  fsmChannel(); // the FSM tab (fsm.html): advisories it issues while the hub is offline
   // Signing in (or out) changes who may issue advisories: tell the hub and redraw.
   initVatflowAuth().then(() => { hubSignIn(); if (isOpen("adv") && !R.advMode) renderAdv(); renderOpenWins(); }).catch(() => {});
   window.addEventListener("vatflow-auth-changed", () => { hubSignIn(); if (isOpen("adv") && !R.advMode) renderAdv(); renderOpenWins(); });

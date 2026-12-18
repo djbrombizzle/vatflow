@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FSM - VATFLOW Flight Schedule Monitor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  /* Java Swing (Metal) look of the TFMS FSM client: FSM User's Guide v13.0, Section 2.7 and Figures 2-2, 2-8, 3-51. */
+  :root {
+    --panel: #d4d0c8; --panel-hi: #ffffff; --panel-lo: #808080; --panel-dk: #404040;
+    --sel: #ccccff; --hover: #b8cfe5; --tab: #b8b8b8; --dis: #a0a0a0;
+    --title-on: linear-gradient(180deg, #0a5fd8 0%, #3b8cf0 8%, #2a74e4 40%, #0d55c8 88%, #0a46a8 100%);
+    --title-off: linear-gradient(180deg, #a8b8d8 0%, #c4d0e8 10%, #b0c0e0 50%, #98a8cc 100%);
+    --ui: bold 11px Tahoma, "Dialog", Arial, sans-serif;
+    --mono: "Courier New", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #3a6ea5; font: var(--ui); color: #000; }
+  button, input, select, textarea { font: var(--ui); }
+  u { text-decoration: underline; }
+
+  #fsmDesk { position: fixed; inset: 0; overflow: hidden; background: #6b7f99 radial-gradient(circle at 70% 60%, #7d90a8, #5a6d88); }
+  #deskNote { position: absolute; right: 12px; bottom: 30px; color: #dfe6ef; font: 11px Tahoma, Arial; text-align: right; opacity: .8; pointer-events: none; }
+  #taskbar { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; background: linear-gradient(#3168d5, #245ed0 20%, #1d4fbf); display: flex; gap: 3px; padding: 2px 4px; z-index: 99990; }
+  #taskbar .tk { min-width: 130px; max-width: 210px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #fff; background: #3c81f3; border: 1px solid #1941a5; border-radius: 3px; padding: 2px 6px; cursor: default; font: 11px Tahoma, Arial; }
+  #taskbar .tk.on { background: #1e52b7; box-shadow: inset 1px 1px 2px #0c2b70; }
+  #taskbar .clk { margin-left: auto; color: #fff; font: 11px Tahoma; padding: 3px 8px; background: #0f8ff0; border-left: 1px solid #0b5fb8; }
+
+  /* ---------- internal frames ---------- */
+  .jif { position: absolute; display: flex; flex-direction: column; background: var(--panel); border: 3px solid #0831d9; border-top: 0; border-radius: 6px 6px 0 0; box-shadow: 2px 3px 8px rgba(0,0,0,.45); min-width: 200px; }
+  .jif:not(.active) { border-color: #7a96df; }
+  .jif.min { display: none; }
+  .jifTitle { height: 22px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 3px 0 4px; color: #fff; background: var(--title-on); border-radius: 5px 5px 0 0; user-select: none; cursor: default; font: bold 11px Tahoma, Arial; text-shadow: 1px 1px #0a1e6a; }
+  .jif:not(.active) .jifTitle { background: var(--title-off); color: #e8ecf6; text-shadow: none; }
+  .jifIcon { width: 16px; text-align: center; font-size: 12px; }
+  .jifText { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .jifBtns { display: flex; gap: 2px; }
+  .jb { width: 19px; height: 18px; padding: 0; border: 1px solid #fff; border-radius: 3px; color: #fff; background: linear-gradient(#3c8cff, #1a5fdc); font: bold 11px Tahoma; line-height: 14px; cursor: pointer; }
+  .jb.cls { background: linear-gradient(#e8704f, #c33d1b); }
+  .jif:not(.active) .jb { opacity: .8; }
+  .jifMenu { flex: none; display: flex; height: 20px; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--panel-lo); padding-left: 2px; }
+  .jmb { padding: 0 7px; display: flex; align-items: center; cursor: default; }
+  .jmb:hover, .jmb.open { background: var(--hover); }
+  .jmb.alert { background: #ff0000; color: #fff; }
+  .jifTool { flex: none; display: flex; align-items: center; gap: 2px; padding: 2px 3px 2px 10px; border-bottom: 1px solid var(--panel-lo); position: relative; min-height: 26px; flex-wrap: wrap; }
+  .jifTool::before { content: ""; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 4px; background: radial-gradient(circle, #808080 1px, transparent 1.2px) 0 0 / 4px 4px; }
+  .jifBody { flex: 1; min-height: 0; overflow: auto; position: relative; }
+  .jifGrip { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, #808080 50%, #808080 58%, transparent 58%, transparent 70%, #808080 70%, #808080 78%, transparent 78%); }
+
+  /* ---------- controls ---------- */
+  .jbtn { padding: 2px 10px; min-height: 22px; background: linear-gradient(#fdfdfd, #dcdcdc); border: 1px solid #7a7a7a; border-radius: 2px; cursor: pointer; white-space: nowrap; }
+  .jbtn:hover:not(:disabled) { background: linear-gradient(#fff, #e8eef8); border-color: #4a6ea8; }
+  .jbtn:active:not(:disabled), .jbtn.on { background: linear-gradient(#c8c8c8, #e0e0e0); box-shadow: inset 1px 1px 2px #777; }
+  .jbtn.gdt-on { background: #ffff00; }
+  .jbtn.def { outline: 1px solid #4a6ea8; }
+  .jbtn:disabled { color: var(--dis); cursor: default; }
+  .jbtn.sm { padding: 0 5px; min-height: 18px; }
+  .jtb { min-width: 24px; height: 22px; padding: 0 3px; background: linear-gradient(#fdfdfd, #d8d8d8); border: 1px solid #8a8a8a; border-radius: 2px; cursor: pointer; font-size: 12px; }
+  .jtb.on { background: linear-gradient(#bcbcbc, #dedede); box-shadow: inset 1px 1px 2px #666; }
+  .jtb:disabled { color: var(--dis); }
+  .jtbSep { width: 1px; height: 18px; background: var(--panel-lo); margin: 0 4px; border-right: 1px solid #fff; }
+  .jin { height: 20px; padding: 1px 3px; border: 1px solid #7a7a7a; background: #fff; color: #000; }
+  .jin.ro, .jin[readonly] { background: var(--panel); }
+  .jin:disabled, select:disabled { background: var(--panel); color: var(--dis); }
+  .jin.chg { color: #f00; }
+  select { height: 20px; border: 1px solid #7a7a7a; background: #fff; }
+  textarea { border: 1px solid #7a7a7a; }
+  label.dis, .dis { color: var(--dis); }
+  .jrow { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+  fieldset.jgrp { border: 1px solid #a0a0a0; border-radius: 2px; margin: 4px; padding: 3px 6px 5px; }
+  fieldset.jgrp > legend { padding: 0 3px; color: #000; }
+
+  .jmenu { position: fixed; z-index: 100000; min-width: 160px; background: var(--panel); border: 1px solid #555; box-shadow: 2px 2px 4px rgba(0,0,0,.4); padding: 1px 0; }
+  .jmi { display: flex; align-items: center; padding: 3px 14px 3px 2px; white-space: nowrap; cursor: default; }
+  .jmi:hover { background: var(--hover); }
+  .jmi.off { color: var(--dis); }
+  .jmi.off:hover { background: transparent; }
+  .jmi.alert { background: #ff0000; color: #fff; }
+  .jmi.bold .jlb { text-decoration: underline; }
+  .jck { width: 18px; text-align: center; font-size: 10px; }
+  .jlb { flex: 1; }
+  .jky { margin-left: 22px; color: #444; font-weight: normal; }
+  .jmi.hasSub::after { content: "\25B6"; position: absolute; right: 4px; font-size: 8px; }
+  .jmi { position: relative; }
+  .jsep { height: 1px; margin: 3px 2px; background: var(--panel-lo); border-bottom: 1px solid #fff; }
+
+  .jmodal { position: fixed; inset: 0; z-index: 99995; background: rgba(0,0,0,.08); display: flex; align-items: center; justify-content: center; }
+  .jdlg { background: var(--panel); border: 3px solid #0831d9; border-top: 0; border-radius: 6px 6px 0 0; box-shadow: 3px 4px 12px rgba(0,0,0,.5); max-height: 92vh; display: flex; flex-direction: column; max-width: 96vw; }
+  .jdlgBody { padding: 8px 10px; overflow: auto; }
+  .jdlgBtns { display: flex; justify-content: center; gap: 8px; padding: 6px 8px 8px; }
+  .jmsg { display: flex; gap: 12px; align-items: flex-start; padding: 6px 2px; line-height: 1.35; }
+  .jmsgIcon { font-size: 26px; width: 32px; text-align: center; color: #1f5fd0; }
+  .jmsgIcon.warn { color: #e0a000; }
+  .jmsgIcon.error { color: #d00000; }
+  .jmsgIcon.q { color: #2a8a2a; font-family: Georgia, serif; }
+  .jtext { width: 100%; height: 46vh; min-height: 260px; font: bold 13px var(--mono); background: #fff; white-space: pre; resize: vertical; padding: 6px; }
+
+  .jtabs { display: flex; gap: 1px; padding: 3px 3px 0; border-bottom: 1px solid var(--panel-lo); flex-wrap: wrap; flex: none; }
+  .jtab { padding: 3px 9px; background: var(--tab); border: 1px solid var(--panel-lo); border-bottom: 0; border-radius: 3px 3px 0 0; cursor: default; margin-bottom: -1px; white-space: nowrap; }
+  .jtab.on { background: var(--panel); position: relative; z-index: 1; padding-bottom: 4px; }
+  .jtab.off { color: var(--dis); }
+
+  .jtable { border-collapse: separate; border-spacing: 0; background: #fff; font: bold 11px Tahoma, Arial; width: max-content; min-width: 100%; }
+  .jtable th { position: sticky; top: 0; z-index: 1; background: linear-gradient(#f4f4f4, #d6d6d6); border: 1px solid #9a9a9a; border-width: 0 1px 1px 0; padding: 2px 5px; text-align: left; white-space: nowrap; cursor: default; }
+  .jtable th.sorted { background: linear-gradient(#e6ecf8, #c4d0ea); }
+  .jtable td { padding: 1px 5px; border-right: 1px solid #e2e2e2; border-bottom: 1px solid #ececec; white-space: nowrap; }
+  .jtable td.r { text-align: right; }
+  .jtable tr.sel td { background: var(--sel); }
+  .jtable tbody tr:hover td { background: #eef2ff; }
+  .jtable td.num { color: #666; text-align: right; background: #f0f0f0; }
+
+  .tip { position: fixed; z-index: 100001; pointer-events: none; background: #ffffe1; border: 1px solid #000; padding: 2px 5px; font: 11px Tahoma; white-space: pre; display: none; }
+
+  /* ---------- control panel ---------- */
+  .cpRow { display: flex; align-items: center; gap: 3px; padding: 3px 4px 3px 12px; position: relative; flex-wrap: wrap; min-height: 28px; }
+  .cpRow::before { content: ""; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 4px; background: radial-gradient(circle, #808080 1px, transparent 1.2px) 0 0 / 4px 4px; }
+  .cpShort .jbtn { min-width: 40px; }
+  .cpShort .jbtn.on { background: #ffa500; box-shadow: none; }
+  .cpShort .jbtn.gdt { background: #ffff00; }
+  .cpShort .jbtn.gdt.on { background: #ffd000; outline: 2px solid #ff8c00; }
+  .cpStatus { padding: 2px 6px 3px; border-top: 1px solid var(--panel-lo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cpStatus .bad { color: #c00000; }
+
+  /* ---------- open data set ---------- */
+  .tree { background: #fff; border: 1px solid #7a7a7a; overflow: auto; font: bold 11px Tahoma, Arial; padding: 2px 0; }
+  .tree .tn { padding: 1px 4px 1px calc(var(--lv, 0) * 16px + 4px); white-space: nowrap; cursor: default; }
+  .tree .tn.sel { background: var(--sel); }
+  .tree .tn .tg { display: inline-block; width: 14px; color: #555; }
+  .tree .tn.act { color: #b00000; }
+  .tree .tn.prop { color: #806000; }
+  .owList { background: #fff; border: 1px solid #7a7a7a; padding: 3px; }
+  .owList label { display: block; padding: 1px 0; }
+
+  /* ---------- map ---------- */
+  .fsmMap { position: absolute; inset: 0; background: #000040; }
+  .fsmMap .leaflet-container { background: #000040; }
+  .fsmMap.leaflet-container { background: #000040; font: var(--ui); }
+  .aptLbl { color: #fff; font: bold 10px Tahoma, Arial; text-shadow: 0 0 2px #000; white-space: nowrap; }
+  .ctrLbl { color: #c8c8c8; font: italic bold 11px Tahoma, Arial; white-space: nowrap; }
+  .mapBlock { background: #fff; color: #000; border: 1px solid #000; padding: 1px 4px; font: bold 11px Tahoma, Arial; white-space: nowrap; }
+  .leaflet-div-icon.plain { background: transparent; border: 0; }
+
+  /* ---------- shared component bits ---------- */
+  .hdrBig { text-align: center; font: bold 16px Tahoma, Arial; padding: 4px 0 3px; letter-spacing: .5px; }
+  .hdrBig.stale { color: #ff0000; }
+  .fill { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .grow { flex: 1; min-height: 0; overflow: auto; position: relative; }
+  .foot { flex: none; padding: 2px 6px; border-top: 1px solid var(--panel-lo); }
+  .note { color: #333; font-weight: normal; }
+  .chip { display: inline-block; width: 12px; height: 12px; border: 1px solid #000; vertical-align: -2px; margin-right: 3px; }
+</style>
+</head>
+<body>
+<div id="fsmDesk"><div id="deskNote">VATFLOW FSM &mdash; Flight Schedule Monitor for VATSIM<br>modelled on the TFMS FSM User's Guide (Release 13.0)</div></div>
+<div id="taskbar"></div>
+<div class="tip" id="tip"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module">
+import { startFsm } from "./shared/fsm-app.js";
+startFsm();
+</script>
+</body>
+</html>
