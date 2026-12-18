@@ -14,8 +14,9 @@
 //
 // Flights are listed under the airline that operates them (the callsign's airline:
 // a SkyWest flight is SKW, whoever sold the ticket). The source has no departure
-// times and no aircraft per flight; fleets come from its aircraft list (a partial
-// sample) plus tropo/data-src/fleets.json, a hand-kept list that fills the gaps. The source keeps
+// times and no aircraft per flight; fleets come from tropo/data-src/fleets-wiki.json
+// (each airline's current fleet on Wikipedia, see scripts/wiki-fleets) and, for airlines not in it, from the
+// source's aircraft list (a partial sample) plus tropo/data-src/fleets.json, a hand-kept list that fills the gaps. The source keeps
 // routes of airlines that have closed, and some military operators: tropo/data-src/exclude.json lists the ones to leave out.
 // The radio callsign of each airline ("SPEEDBIRD") comes from tropo/data-src/callsigns.json.
 import { execFileSync } from "node:child_process";
@@ -75,6 +76,10 @@ const CAT_DEFAULT = { P: [140, 600], T: [280, 900], R: [440, 1700], B: [450, 280
 // type: "name|category|cruise kt|range nm" for the types airlines mostly fly. Others get their
 // name and category from the source's model list and the category's default speed and range.
 const KNOWN = {
+  B732: "Boeing 737-200|N|420|1900", B722: "Boeing 727-200|N|470|2400", T204: "Tupolev Tu-204|N|450|2700", YK42: "Yakovlev Yak-42|N|400|1200", YK40: "Yakovlev Yak-40|R|300|900",
+  AN12: "Antonov An-12|T|320|2000", AN24: "Antonov An-24|T|240|800", AN26: "Antonov An-26|T|240|800", MA60: "Xian MA60|T|250|800", DC3: "Douglas DC-3|P|150|1000",
+  B350: "King Air 350|T|300|1500", BE99: "Beechcraft 99|T|200|800", SW4: "Fairchild Metro|T|270|900", BN2P: "Britten-Norman Islander|P|130|500", C408: "Cessna SkyCourier|T|190|800",
+  JS32: "Jetstream 32|T|260|700", D228: "Dornier 228|T|200|600", SH36: "Short 360|T|210|600", L410: "Let L-410|T|200|700",
   AT43: "ATR 42-300|T|265|800", AT45: "ATR 42-500|T|300|700", AT46: "ATR 42-600|T|300|700", AT72: "ATR 72|T|275|800", AT75: "ATR 72-500|T|275|800", AT76: "ATR 72-600|T|275|800",
   DH8A: "Dash 8-100|T|270|1000", DH8B: "Dash 8-200|T|290|1100", DH8C: "Dash 8-300|T|285|900", DH8D: "Dash 8-400|T|360|1100", SF34: "Saab 340|T|270|900", SB20: "Saab 2000|T|360|1200",
   B190: "Beechcraft 1900|T|270|700", C208: "Cessna Caravan|T|170|900", DHC6: "Twin Otter|T|170|700", PC12: "Pilatus PC-12|T|270|1500", E120: "Embraer Brasilia|T|290|900", JS41: "Jetstream 41|T|290|700",
@@ -162,20 +167,28 @@ for (const f of csvFiles(path.join(src, "aircraft", "schema-01"))) {
   }
 }
 const extra = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "fleets.json"), "utf8"));
+// Current fleets read from each airline's Wikipedia article (scripts/wiki-fleets): { code: "A319 A320" }.
+// Where an airline is in this list it replaces the hand-kept list and the sample.
+const wiki = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "fleets-wiki.json"), "utf8"));
 // Airlines that no longer fly but still have routes in the source: { code: why }.
 const excluded = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "exclude.json"), "utf8"));
 // Radio (telephony) callsigns, hand-kept: the source has none. { ICAO code: "SPEEDBIRD" }
 const callsigns = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "callsigns.json"), "utf8"));
 
 /**
- * An airline's known fleet: the hand-kept list first, then types that are at least two aircraft
+ * An airline's known fleet: the Wikipedia list when there is one; otherwise the hand-kept list first, then types that are at least two aircraft
  * and 4% of the sample (one-offs are often wrong). Empty when nothing is known.
  */
 function knownFleet(code) {
   const counts = seen[code] || {};
   const total = Object.values(counts).reduce((s, n) => s + n, 0);
   const sampled = Object.entries(counts).filter(([, n]) => (n >= 2 && n / total >= 0.04) || total <= 2).sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  return [...new Set([...(extra[code] || "").split(" ").filter(Boolean), ...sampled])].filter(typeInfo);
+  const ours = [...new Set([...(extra[code] || "").split(" ").filter(Boolean), ...sampled])].filter(typeInfo);
+  const listed = (wiki[code] || "").split(" ").filter(Boolean).filter(typeInfo);
+  if (!listed.length) return ours;
+  // Wikipedia says "Embraer 175" for both the standard and the long-wing aircraft: keep the one we knew of.
+  if (listed.includes("E75L") && ours.includes("E75S")) listed.push("E75S");
+  return [...new Set(listed)];
 }
 /** Nothing known: a stand-in that can fly the airline's longest leg. */
 const standInFleet = longestNm => [longestNm > 3000 ? "B789" : longestNm > 900 ? "A320" : "AT76"];
