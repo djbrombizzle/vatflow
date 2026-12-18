@@ -214,6 +214,7 @@ export function readoutLines(fp, { fix, tim, alt, pos, aheadNames, eta } = {}) {
 export function amLine(cid, trial, { fix, tim } = {}) {
   const parts = ["AM", cid];
   if (trial.alt != null) parts.push(trial.int ? "INT" : "ALT", pad3(trial.alt));
+  else if (trial.delInt) parts.push("DEL", "INT");
   if (trial.spd != null) parts.push("SPD", trial.mach ? "M" + trial.spd : pad3(trial.spd));
   if (trial.ptime) parts.push("PTIME", "P" + trial.ptime);
   if (fix) parts.push("FIX", fix);
@@ -338,6 +339,7 @@ export function crcAmendLines(changes) {
   const c = changes || {};
   const out = [];
   if (c.alt != null) out.push((c.int ? "QQ " : "QZ ") + pad3(c.alt) + " {FLID}");
+  else if (c.delInt) out.push("QQ {FLID}");                       // no altitude: clears the interim
   if (c.type) out.push("AM {FLID} TYP " + c.type);
   if (c.bcn) out.push("AM {FLID} BCN " + c.bcn);
   if (c.spd != null && !c.mach) out.push("AM {FLID} SPD " + pad3(c.spd));   // CRC has no Mach form

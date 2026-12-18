@@ -16,6 +16,9 @@
  *
  * Route: the fixes ahead of the aircraft. The hub sends the whole filed route, so passed fixes are dropped.
  *
+ * Airport stream filters (ctx.streams): two aircraft to (or from) the same filtered airport aren't a conflict unless
+ * they're within 5 NM now.
+ *
  * GPD highlights only the route segment(s) where the conflict occurs.
  *
  * No audio — visual only.
@@ -492,8 +495,19 @@ export function probeConflicts(aircraft, ctx = {}) {
   const frozen = ctx.frozen || new Set();
   const activeSaa = ctx.activeSaa || new Set();       // names of the SAAs the controller activated
 
+  const streams = ctx.streams || {};                  // airport stream filters: {KATL: {arr: true, dep: false}}
+
   const list = (aircraft || []).filter(a => a && a.cs);
   const out = new Map();
+  const acBy = new Map(list.map(a => [a.cs.toUpperCase(), a]));
+  const streamed = (ca, cb) => {
+    const a = acBy.get(ca), b = acBy.get(cb);
+    const on = (k) => {
+      const p = String((a && a[k]) || "").toUpperCase();
+      return !!p && p === String((b && b[k]) || "").toUpperCase() && !!(streams[p] && streams[p][k]);
+    };
+    return (on("arr") || on("dep")) && haversineNm(+a.lat, +a.lon, +b.lat, +b.lon) > RED_NM;
+  };
 
   const samplesBy = new Map();
   for (const a of list) {
@@ -528,6 +542,7 @@ export function probeConflicts(aircraft, ctx = {}) {
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const ca = keys[i], cb = keys[j];
+      if (streamed(ca, cb)) continue;
       const { hit, sa, sb } = pairClearThenBeyond(samplesBy.get(ca), samplesBy.get(cb));
       if (hit.red) {
         const ea = out.get(ca), eb = out.get(cb);

@@ -57,6 +57,14 @@ free to change.
     them when the conflict is gone.
   - Altitudes: `assigned[cs]` is the assigned altitude and `interimAlt[cs]` a separate interim (QQ / TEMP / INT).
     Set them through `applyAltEffect`; `clearedAlt(cs)` is what the aircraft is cleared to now.
+  - ACL coding (`shared/edst-acl-coding.js`, tests `node scripts/test-edst-acl-coding.mjs`): wrong altitude for direction,
+    non-RVSM, boundary crossing, sort orders, hold data. The page's `altCoding`, `boundaryOf` and `sortAclList` use it.
+  - Rows: never use `displayList()[idx]` for a click; a conflict sort can reorder the list after it was drawn. Use
+    `rowAc(idx)` / `rowIdx(cs)`. Note lines are extra `<tr class="note-row">` without `data-cs`.
+  - Holds: `holdData[cs]`, changed only through `setHold` / `clearHold`. `holdActiveCs` = at the fix now (not probed);
+    `trackFixes` moves a hold there and warns before the EFC. CRC has no hold command, so holds are never echoed.
+  - Anything kept per callsign goes in `pruneOldFlights`' `stores`, so it's dropped 2 hours after the flight is gone.
+  - Interim cleared: `QQ <FLID>` with no altitude (`delInt` in `crcAmendLines`, `delInterim` in `applyAltEffect`).
   - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on
     the cleared path (to the interim if there is one, else the assigned altitude); muted = only past an interim. The
     hub sends the whole filed route, so fixes already passed are trimmed, unless `ac.routeFromHere` (a trial route).

@@ -160,6 +160,11 @@ a{color:inherit}
   padding:2px 6px;cursor:pointer;
 }
 #edstTools .et-sort-dd .gnd-field button:hover{background:#1a1a1a}
+#edstTools .et-sort-dd .srt{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px 8px}
+#edstTools .et-sort-dd .srt button{background:#0a0a0a;border:1px solid #6a6a6a;color:#d2d2cd;font:inherit;font-size:11px;padding:3px 6px;cursor:pointer;text-align:left}
+#edstTools .et-sort-dd .srt button:hover{background:#1a1a1a}
+#edstTools .et-sort-dd .srt button.on{background:#d2d2cd;color:#000}
+#edstTools .et-sort-dd .srt .wide{grid-column:1/-1}
 #edstTools .et-field{display:flex;align-items:center;gap:6px;margin-left:auto}
 #edstTools .et-field label{color:#aeb6af;font-size:12px}
 #edstTools .et-field input{background:#0a0a0a;border:1px solid #8a8a8a;color:#f0f0ec;
@@ -303,6 +308,19 @@ td.eh-bk{text-align:center;min-width:14px}
 #ackmenu .ack-item.on{color:#f0f0ec}
 #ackmenu .ack-list .ack-meta{color:#8a9088;font-size:11px}
 @keyframes edstflash{50%{background:#3a0f0c}}
+.ps-asf div{display:flex;gap:6px;align-items:center;cursor:default}
+.ps-asf div span{width:5ch}
+.hotbox{cursor:pointer;color:#f0f0ec;text-align:center;line-height:15px}
+.hotbox:hover{border-color:#fff}
+#board .ehold{width:16px;min-width:16px;padding:2px 2px;text-align:center;color:#c07a3c;cursor:pointer}
+#board td.ehold:hover{outline:1px solid #6a6a6a;outline-offset:-1px}
+#board td.ehold.efc{color:#ebe64a}
+#board.no-holds .ehold{display:none}
+.hold-txt{color:#f0f0ec}
+.efid .efut{display:inline-block;width:1ch;color:#c07a3c}
+#board tr.note-row td{padding:0 6px 3px}
+#board tr.note-row input{width:60ch;max-width:100%;box-sizing:border-box;background:#0a0a0a;border:0;border-bottom:1px solid #4a4a4a;color:#f0f0ec;font:inherit;text-transform:uppercase;padding:1px 2px}
+#board tr.note-row input:focus{outline:0;border-bottom-color:#f0f0ec}
 .smbox{width:14px;height:14px;border:1px solid #7d847e;display:inline-block;vertical-align:middle;box-sizing:border-box}
 /* Flight ID CPDLC indicator — hollow white square; solid white when logged on */
 .smbox.fidbox{
@@ -350,6 +368,12 @@ td.eh-bk{text-align:center;min-width:14px}
 
 .alt-cell{color:#d2d2cd;cursor:pointer}
 .alt-cell:hover{color:#fff;text-decoration:underline}
+.alt-main{border:1px solid transparent;padding:0 2px}
+.alt-main.asg{color:#fff}
+.alt-main.iaf,.alt-main.iaf .ul-val{color:#ebe64a}
+.alt-main.nrv,.dep-alt .nrv{border:1px solid #ff7f6e}
+.alt-live,.hs-live{color:#7d847e}
+.ps-list div.norv,#altList .ai.norv{color:#6a7068}
 .sqk-cell{color:#d2d2cd;cursor:pointer;white-space:nowrap}
 .sqk-cell:hover{color:#fff}
 .sqk-asg{color:var(--amber);margin-left:4px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -663,6 +687,7 @@ td.eh-bk{text-align:center;min-width:14px}
 #holdmenu .hold-top-btn{
   border:1px solid #8a8a8a;background:#3a3a3a;color:#fff;font:inherit;padding:4px 10px;cursor:pointer;
 }
+#holdmenu .hold-top-btn{white-space:nowrap}
 #holdmenu .hold-top-btn:hover{background:#4a4a4a}
 #holdmenu .hold-top-btn.disabled{opacity:.4;cursor:default;pointer-events:none;color:#888}
 #holdmenu .hold-body{display:grid;grid-template-columns:1.1fr 1.4fr;gap:0;min-height:220px}
@@ -867,7 +892,7 @@ td.eh-bk{text-align:center;min-width:14px}
 #queueList .qitem{margin:2px 0;color:#9c9;border-bottom:1px solid #1a1a1a;padding-bottom:2px}
 #queueList .qitem .meta{color:#888}
 .ehs{white-space:nowrap}
-.ehs .spd{color:#dcd63f}
+.ehs .asg{color:#fff}
 .route-cell{color:#aeb6af;cursor:pointer;max-width:720px;overflow:hidden;white-space:nowrap}
 .route-cell .rt-in{display:inline-block;padding:0 3px;border:1px solid transparent;max-width:690px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .route-cell.rt-box .rt-in{border-color:#2ec4c4}
@@ -1880,6 +1905,16 @@ html.list-mode #cpdlcListWin{
                title="Departure airport for SHOW GROUND A/C (e.g. KATL). Blank = every airport in your FIR/ARTCC.">
         <button type="button" id="aclGroundDepClear" title="Clear — show every airport in your FIR/ARTCC">CLR</button>
       </div>
+      <div class="hdr">SORT BY</div>
+      <div class="srt" id="aclSortBy">
+        <button type="button" data-acl-sort="cs">ACID</button>
+        <button type="button" data-acl-sort="boundary" title="First to cross your center's boundary on top">BOUNDARY TIME</button>
+        <button type="button" data-acl-sort="cstatus" title="Red, then airspace alerts, then no conflict">CONFLICT STATUS</button>
+        <button type="button" data-acl-sort="ctime" title="Soonest conflict on top">CONFLICT TIME</button>
+        <button type="button" data-acl-sort="dest">DESTINATION</button>
+        <button type="button" data-acl-sort="sector" title="Yours, then by the sector that owns the track (from CRC, with vUSALink App or Lite)">SECTOR</button>
+        <button type="button" class="wide" id="aclMineFirst" title="Aircraft owned by another sector, and border aircraft, go to the bottom">MY AIRCRAFT FIRST</button>
+      </div>
     </div>
   </div>
   <button type="button" class="et-btn" id="btnAclTools" title="Airspace Status">Tools...</button>
@@ -1933,11 +1968,12 @@ html.list-mode #cpdlcListWin{
     <th class="eh-al y">Y</th>
     <th class="eh-al a">A</th>
     <th data-key="cs" data-label="Flight ID">Flight ID</th>
-    <th class="eh-pa">PA</th>
+    <th class="eh-pa" title="Notes: click a box for a line of text under the aircraft">PA</th>
     <th data-key="type" data-label="Type">Type</th>
     <th data-key="alt" data-label="Alt.">Alt.</th>
     <th data-key="squawk" data-label="Code">Code</th>
     <th data-key="gs" data-label="Hdg / Spd">Hdg / Spd</th>
+    <th class="ehold" title="Hold data. Yellow: 5 minutes or less to the EFC">H</th>
     <th data-key="route" data-label="Route">Route</th>
   </tr>
   </thead>
@@ -1975,6 +2011,7 @@ html.list-mode #cpdlcListWin{
     <button type="button" class="edst-alt-btn" id="altXres" title="Crossing restriction">X RES</button>
     <button type="button" class="edst-alt-btn tgl" id="altLocalTalt" title="Include destination altimeter in clearance">LOCAL TALT</button>
     <button type="button" class="edst-alt-btn tgl" id="altTemp" title="Temporary (interim) altitude: CRC gets QQ instead of QZ">TEMP</button>
+    <button type="button" class="edst-alt-btn hidden" id="altDelInt" title="Clear the interim altitude in the EDST and in CRC (QQ). Nothing goes to the pilot">DELETE INTERIM</button>
   </div>
   <div class="edst-alt-altim hidden" id="altAltimRow">
     Altimeter <span id="altAltimIcao"></span>
@@ -2292,6 +2329,7 @@ html.list-mode #cpdlcListWin{
   <div class="hold-top">
     <button type="button" class="hold-top-btn" id="holdUplink">UPLINK</button>
     <button type="button" class="hold-top-btn disabled" id="holdUplinkEfc">UPLINK EFC ONLY</button>
+    <button type="button" class="hold-top-btn" id="holdRecord" title="Keep the hold (or its cancellation) in the EDST only: nothing goes to the pilot or CRC. For a hold given by voice">RECORD ONLY</button>
     <button type="button" class="hold-top-btn" id="holdRouteMenu">ROUTE MENU</button>
   </div>
   <div class="hold-body">
@@ -2844,6 +2882,8 @@ function syncAclSortUi(){
     gd.placeholder=own?own:('any '+(depArtccId()||'FIR')+' airport');
   }
   if(!menu)return;
+  menu.querySelectorAll('[data-acl-sort]').forEach(b=>b.classList.toggle('on',b.dataset.aclSort===sortState.key));
+  const mf=document.getElementById('aclMineFirst');if(mf)mf.classList.toggle('on',!!settings.aclMineFirst);
   const posCs=myPositionCallsign();
   const locked=groundOnlyPosition();
   const allowed=locked?['ground']:['all','cpdlc','freq','ground'];
@@ -2949,8 +2989,8 @@ const altPending=new Set();              // alt clearance sent, awaiting WILCO
 const routePending=new Set();            // route clearance sent, awaiting WILCO
 const hdgPending=new Set();
 const spdPending=new Set();
-const hdgAssigned={};                    // cs -> heading number or 'PH'
-const spdAssigned={};                    // cs -> knots
+const hdgAssigned=LS.get('vedst_hdg',{})||{};                    // cs -> heading number or 'PH'
+const spdAssigned=LS.get('vedst_spd',{})||{};                    // cs -> knots
 const sqPendingSet=new Set(Object.keys(sqPending||{})); // pending squawk awaiting WILCO
 const messages={};                       // cs -> [{text,time}]
 const seenMsgIds=new Set();
@@ -2961,7 +3001,23 @@ let conflictAlerts=new Map();            // cs -> probe entry
 // SAAs the controller activated (GPD Airspace Status). Closed by default: VATSIM has no SAA schedules.
 let saaActive=new Set(LS.get('vedst_saa_active',[])||[]);
 const stopProbeCs=new Set();             // brown S
-const holdActiveCs=new Set();            // brown H (after HOLD uplink)
+// Holds: cs -> {fix, lat, lon, pub, dir, inb, out, turn, leg, efc, efcAt, reached}. Change them through setHold /
+// clearHold. holdActiveCs: in the hold now (fix reached, or present position), so not probed (brown H in the boxes).
+let holdData=LS.get('vedst_holds',{})||{};
+const holdActiveCs=new Set(Object.keys(holdData).filter(cs=>holdData[cs].reached));
+const holdShown=new Set();               // hold data shown instead of the route
+const holdUndo={};                       // cs -> {min, h}: the hold before the last uplink, put back on UNABLE
+// shared/edst-acl-coding.js (direction of flight, RVSM, boundary, sorting, holds) and artcc-scope.js, once loaded
+let codMod=null,scopeMod=null;
+const bndCache=new Map();                // cs -> {key, first, exit}: boundary crossings (see boundaryOf)
+let aclNotes=LS.get('vedst_notes',{})||{};       // cs -> {t, open}: free text line under the row
+let altAck=LS.get('vedst_altack',{})||{};        // cs -> altitude coding accepted with a right-click (see altCoding)
+let acSeen=LS.get('vedst_acseen',{})||{};        // cs -> last time in the traffic (see pruneOldFlights)
+let acPruneAt=0;
+const FLIGHT_GONE_MS=2*3600000;
+let noteRedraw=false;                    // the list is being redrawn: a note losing focus isn't finished
+const board$=document.getElementById('board');
+let rowCs=[];                            // callsigns in the order drawn: data-alt, data-route, ... index this
 const frozenCs=new Set();                // brown F
 let alertSelection=null;                 // {cs, type:'r'|'y'|'a'}
 let alertShowFilter=null;                // {type, cs?} for GPD Show / Show ALL
@@ -3049,6 +3105,9 @@ function demoLive(){return [
  {cs:'JBU149', type:'A320/L',alt:350,hs:'/452',squawk:'2201',assignedSquawk:'2201',route:'KJFK MANTA068031 GMENN Y488 BEHHR Y490 ROLLE ATUGI L454 LUCTI MNDEZ FIPEK GESSO ANADA PERRY BETIN TGPY',_routeRaw:'GMENN Y488 BEHHR Y490 ROLLE ATUGI L454 LUCTI MNDEZ FIPEK GESSO ANADA PERRY BETIN'},
  {cs:'KII9145',type:'B734/L',alt:310,hs:'/430',squawk:'0000',assignedSquawk:'',route:'KEWR ELVAE NECCK DIXIE Y481 KINGG KINER L461 BOVIC MOMOM1 TXKF',_routeRaw:'ELVAE NECCK DIXIE Y481 KINGG KINER L461 BOVIC'},
 ];}
+// The aircraft in row idx as drawn. Not displayList()[idx]: a sort by conflict can have changed the order since.
+function rowAc(idx){const cs=rowCs[idx];return cs?displayList().find(a=>a.cs===cs):undefined;}
+function rowIdx(cs){return rowCs.indexOf(cs);}
 function persist(){LS.set('vedst_settings',settings);LS.set('vedst_min',minCounter);
   LS.set('vedst_manual',manual);LS.set('vedst_assigned',assigned);LS.set('vedst_interim',interimAlt);LS.set('vedst_sq_pending',sqPending);}
 //============================================================ TEST MODE
@@ -3071,7 +3130,7 @@ function testMode(){
 }
 async function testEnsureMod(){
   if(testMod)return testMod;
-  testMod=await import('../../shared/vusalink-test-traffic.js');
+  testMod=await import('../../shared/vusalink-test-traffic.js?v=2');
   return testMod;
 }
 function testClearTimers(){
@@ -3084,6 +3143,12 @@ async function setTestMode(on){
     await testEnsureMod();
     testFlights=testMod.makeTestFlights();
     liveFlights=[];                      // live traffic stays out of the board and the probe
+    // Their routes, for the boundary (Boundary Time, wrong altitude for direction). The probe keeps to the headings they fly.
+    const fleet=testFlights;
+    ensureTrialPath().then(M=>{
+      fleet.forEach(a=>{a._bndFixes=M.trialPath(a,a._routeRaw).fixes;});
+      bndCache.clear();if(testFlights===fleet&&!menusOpen())renderBoard();
+    }).catch(e=>console.warn('Test routes',e));
     // Show them as CPDLC-connected so the L box and the ground filter behave.
     testMod.testCallsigns().forEach(cs=>connected.add(cs));
     // Pretend CRC CIDs, as vUSALink App would learn them from QF readouts.
@@ -3237,7 +3302,7 @@ function liveRow(cs){
   for(const L of [liveFlights,hubGroundRows,groundRows]){const a=(L||[]).find(x=>x&&x.cs===cs);if(a)return a;}
   return null;
 }
-let sortState={key:null,dir:1};
+let sortState={key:settings.aclSortKey||null,dir:settings.aclSortDir===-1?-1:1};
 function gsOf(a){const m=(a.hs||'').match(/(\d+)/);return m?+m[1]:0;}
 // Ground filter: anything slower than this is treated as "on the ground" so the
 // controller can raise it on CPDLC at the gate or while taxiing.
@@ -3613,11 +3678,7 @@ function displayList(){
       list.sort((x,y)=>(x.cs||'').localeCompare(y.cs||''));
       return list;
     }
-    const k=sortState.key;if(!k)return list;
-    const acc={lmh:a=>statusScore(a),cs:a=>a.cs||'',type:a=>a.type||'',alt:a=>a.alt||0,gs:a=>gsOf(a),squawk:a=>a.squawk||'',route:a=>a.route||''}[k];
-    if(!acc)return list;
-    list.sort((x,y)=>{const A=acc(x),B=acc(y);return A<B?-sortState.dir:A>B?sortState.dir:0;});
-    return list;
+    return sortAclList(list);
   }
   // Sort... list filter (exclusive):
   //  all    → entire FIR/ARTCC sector list
@@ -3669,11 +3730,35 @@ function displayList(){
     pinnedCs.forEach(cs=>{const a=have.has(cs)?null:liveRow(cs);if(a)list.push(a);});
   }
   list=list.filter(a=>!handoffAwaitFreq.has(a.cs)||tunedToOurFreq(a.cs)||cpdlcActiveWith(a.cs));
-  const k=sortState.key;if(!k)return list;
-  const acc={lmh:a=>statusScore(a),cs:a=>a.cs||'',type:a=>a.type||'',alt:a=>a.alt||0,gs:a=>gsOf(a),squawk:a=>a.squawk||'',route:a=>a.route||''}[k];
-  if(!acc)return list;
-  list.sort((x,y)=>{const A=acc(x),B=acc(y);return A<B?-sortState.dir:A>B?sortState.dir:0;});
-  return list;
+  return sortAclList(list);
+}
+// Sort order: a column heading, or one from the Sort Menu (3.2.4). "My aircraft first" (Sector/...) on top of either.
+function sortAclList(list){
+  const k=sortState.key,mine=!!settings.aclMineFirst;
+  const acc={lmh:a=>statusScore(a),cs:a=>a.cs||'',type:a=>a.type||'',alt:a=>shownAlt(a),gs:a=>gsOf(a),squawk:a=>a.squawk||'',route:a=>a.route||''}[k];
+  if(acc)list.sort((x,y)=>{const A=acc(x),B=acc(y);return A<B?-sortState.dir:A>B?sortState.dir:0;});
+  if(!codMod||(acc?!mine:(!k&&!mine)))return list;
+  return codMod.sortAcl(list,acc?null:k,{mineFirst:mine,
+    conflict:cs=>conflictAlerts.get(cs),
+    boundaryMin:a=>{const b=boundaryOf(a),gs=groundSpeedKt(a)||+a.gs||0;return b&&b.first&&gs>=40?b.first.nm/gs*60:null;},
+    sector:ownerOf,mine:a=>!ownerOf(a.cs)&&!shouldDimAdj(a)});
+}
+function ownerOf(cs){const e=crcCidByCs.get(cs);return e?otherOwnerSector(cs,e.sector):'';}
+// Where the aircraft crosses our center's boundary: {first: any crossing, exit: leaving it}. null: not known.
+function boundaryOf(a){
+  const art=codMod&&scopeMod&&scopeMod.isArtccScopeReady()?scopeMod.normArtccId(gpdArtccId()):'';
+  if(!art||!a||a.lat==null||a.lon==null)return null;
+  const n=(a.routeFixes||[]).length;
+  const key=[art,(+a.lat).toFixed(2),(+a.lon).toFixed(2),n,n?a.routeFixes[0].name+a.routeFixes[n-1].name:'',a.route].join('|');
+  const c=bndCache.get(a.cs);
+  if(c&&c.key===key)return c;
+  let path=routeFixEntries(a).filter(f=>f.lat!=null&&f.lon!=null);
+  if(!path.length&&a._bndFixes)path=fixesAheadOfAircraft(a._bndFixes,a.lat,a.lon,a.hdg);   // TEST MODE
+  const inside=(la,lo)=>scopeMod.pointInArtcc(art,la,lo);
+  const r={key,first:codMod.boundaryCrossing(a,path,inside),exit:codMod.boundaryCrossing(a,path,inside,{leavingOnly:true}),
+    last:path[path.length-1]||null};
+  bndCache.set(a.cs,r);
+  return r;
 }
 
 //============================================================ route fixes
@@ -4034,6 +4119,10 @@ function noteRouteAmend(cs,eff){
       if(m.length>=2)fixes=m;
     }
   }
+  if(body&&holdData[cs]&&codMod&&codMod.rerouteEndsHold(holdData[cs],body.split(' '),eff.direct?fixes:null,cur.split(' ').includes(holdData[cs].fix))){
+    logMsg('sys',cs,'Hold at '+holdData[cs].fix+' cancelled: the route changed');
+    clearHold(cs);
+  }
   if(!body||body===cur)return;
   const known=eff.direct&&fixes;                 // direct to a fix of the filed route: its fixes are right
   // Previous Route: the route before this change (also for the ACL route menu).
@@ -4086,6 +4175,7 @@ function applyRouteAmend(a){
 // Records an altitude: {alt, interim, block:[lo,hi]}. An interim leaves the assigned altitude alone; a new
 // assigned altitude ends the interim.
 function applyAltEffect(cs,e){
+  if(cs&&e&&e.delInterim){delete interimAlt[cs];persist();return;}
   if(!cs||!e||e.alt==null)return;
   if(e.interim){interimAlt[cs]=e.alt;delete blockAlt[cs];}
   else{
@@ -4355,6 +4445,10 @@ function clearPendingOnReject(cs,mrn){
   }
   if(altMin[cs]!=null&&minMatches(altMin[cs],mrn)){altPending.delete(cs);delete altMin[cs];dropSentAlt(cs);}
   else if(altPending.has(cs)){altPending.delete(cs);delete altMin[cs];dropSentAlt(cs);}
+  const hu=holdUndo[cs];
+  if(hu&&(String(mrn)===String(hu.min)||(String(rtMin[cs])===String(hu.min)&&minMatches(hu.min,mrn)))){   // UNABLE to a hold or its cancellation
+    delete holdUndo[cs];if(hu.h)setHold(cs,hu.h);else clearHold(cs);
+  }
   if(rtMin[cs]!=null&&minMatches(rtMin[cs],mrn)){routePending.delete(cs);delete rtMin[cs];}
   else if(routePending.has(cs)){routePending.delete(cs);delete rtMin[cs];}
   if(hdgMin[cs]!=null&&minMatches(hdgMin[cs],mrn)){hdgPending.delete(cs);delete hdgMin[cs];delete hdgAssigned[cs];}
@@ -4630,23 +4724,75 @@ function ackColumnPending(cs,col){
   if(!hasUplinkPending(cs)){clearWilcoAwait(cs);ackWilcoUi(cs);}
   renderBoard();
 }
+function filedAlt(a){
+  if(!codMod||!a)return null;
+  const p=plansFps.get(a.cs);
+  return codMod.filedFl(a.cruise||(p&&p.alt));
+}
+// The altitude the Alt. column shows first: assigned, else filed, else present.
+function shownAlt(a){
+  const f=assigned[a.cs]!=null?assigned[a.cs]:filedAlt(a);
+  return f!=null?f:(a.alt||0);
+}
+function nonRvsm(cs,type){
+  const p=plansFps.get(cs);
+  return !!codMod&&codMod.isNonRvsm(p&&p.icaoType,(p&&p.type)||type);
+}
+// Yellow: the assigned (else filed) altitude is wrong for the direction in which the flight leaves our center. Not for
+// VFR, a block, a destination within 100 NM of the boundary, or a course within 5 degrees of north or south.
+// Coral box: no RVSM, with an assigned, interim, filed or present altitude of FL290-410. A right-click accepts either.
+function altCoding(a){
+  const out={wrong:false,rvsm:false,key:''};
+  if(!codMod)return out;
+  const asg=assigned[a.cs],main=asg!=null?asg:filedAlt(a),blk=blockAlt[a.cs],p=plansFps.get(a.cs);
+  if(settings.iafdof!==false&&main!=null&&!blk&&!(p&&p.rules==='V')){
+    const b=boundaryOf(a),x=b&&b.exit;
+    if(x&&b.last&&codMod.distNm(x.lat,x.lon,+b.last.lat,+b.last.lon)>=100){
+      const c=(x.course-(window.approxMagVar?window.approxMagVar(x.lat,x.lon):0)+720)%360;
+      if(Math.abs(Math.sin(c*Math.PI/180))>Math.sin(5*Math.PI/180)){
+        out.wrong=codMod.wrongAltitude(c,main);out.dir=c<180?'east':'west';
+      }
+    }
+  }
+  if(settings.rvsmBox!==false&&nonRvsm(a.cs,a.type))
+    out.rvsm=codMod.inRvsm([main,interimAlt[a.cs],a.alt].concat(blk||[]));
+  out.key=(out.wrong?main+out.dir[0]:'')+(out.rvsm?'R':'');
+  if(out.key&&altAck[a.cs]===out.key){out.wrong=out.rvsm=false;out.acked=true;}
+  return out;
+}
+function toggleAltAck(cs){
+  const a=displayList().find(x=>x.cs===cs),c=a&&altCoding(a);
+  if(!c||!c.key)return false;
+  if(altAck[cs]===c.key)delete altAck[cs];else altAck[cs]=c.key;
+  LS.set('vedst_altack',altAck);renderBoard();
+  return true;
+}
+// Assigned altitude first ("380 219": assigned 380, now at 219), else the filed one; the present altitude is dim.
+// With an interim: "340T390 310". A block: "230B350 219".
 function altCellHtml(a){
-  const asg=assigned[a.cs],itm=interimAlt[a.cs];
-  const mark=uplinkMarkClass(a.cs,altPending);
+  const asg=assigned[a.cs],itm=interimAlt[a.cs],blk=blockAlt[a.cs],filed=filedAlt(a);
+  const main=asg!=null?asg:filed;
+  const mark=uplinkMarkClass(a.cs,altPending).trim();
   const pendAttrs=mark.includes('ul-red')?` data-pend="alt" data-cs="${a.cs}"`:'';
+  const cur=round10(a.alt||0);
+  const cod=altCoding(a);
+  let txt,tip=[];
   if(itm!=null){
-    const cur=round10(a.alt||0);
-    return `<span title="Interim ${pad3(itm)}${asg!=null?', assigned '+pad3(asg):''}">`
-      +(cur&&cur!==itm?`<span style="color:var(--fg-dim)">${pad3(cur)}</span> `:'')
-      +`<span class="${mark.trim()}"${pendAttrs}>${pad3(itm)}T</span>`
-      +(asg!=null&&asg!==itm?pad3(asg):'')+'</span>';
-  }
-  if(asg!=null){
-    const cur=round10(a.alt||0);
-    return (cur&&cur!==asg?`<span style="color:var(--fg-dim)">${pad3(cur)}</span> `:'')
-          +`<span class="${mark.trim()}"${pendAttrs}>${pad3(asg)}</span>`;
-  }
-  return pad3(round10(a.alt||0));
+    txt=`<span class="${mark}"${pendAttrs}>${pad3(itm)}T</span>${main!=null&&main!==itm?pad3(main):''}`;
+    tip.push('Interim '+pad3(itm));
+  }else if(blk){
+    txt=`<span class="${mark}"${pendAttrs}>${pad3(Math.min(...blk))}B${pad3(Math.max(...blk))}</span>`;
+  }else if(main!=null)txt=`<span class="${mark}"${pendAttrs}>${pad3(main)}</span>`;
+  else return `<span class="alt-live" title="Present altitude (nothing filed or assigned)">${pad3(cur)}</span>`;
+  if(main!=null)tip.push((asg!=null?'Assigned ':'Filed ')+pad3(main));
+  tip.push('now '+pad3(cur));
+  if(cod.wrong)tip.push('wrong altitude for '+cod.dir+'bound');
+  if(cod.rvsm)tip.push('not RVSM equipped');
+  if(cod.wrong||cod.rvsm)tip.push('right-click to accept');
+  else if(cod.acked)tip.push('altitude coding accepted (right-click to show it again)');
+  const at=itm!=null?itm:(blk&&cur>=Math.min(...blk)&&cur<=Math.max(...blk)?cur:main);
+  return `<span class="alt-main${asg!=null||itm!=null?' asg':''}${cod.wrong?' iaf':''}${cod.rvsm?' nrv':''}" title="${tip.join(' \u00b7 ')}">${txt}</span>`
+    +(cur!==at?` <span class="alt-live">${pad3(cur)}</span>`:'');
 }
 function normSquawk(s){
   s=String(s||'').replace(/\D/g,'').slice(0,4);
@@ -4677,21 +4823,14 @@ function hsCellHtml(a,idx){
   const sMark=uplinkMarkClass(a.cs,spdPending);
   const hRed=hMark.includes('ul-red')?` data-pend="hdg" data-cs="${a.cs}"`:'';
   const sRed=sMark.includes('ul-red')?` data-pend="spd" data-cs="${a.cs}"`:'';
-  let hHtml;
-  if(hAsg!=null){
-    const label=hAsg==='PH'?'PH':('H'+pad3(hAsg));
-    const dim=(liveH!=null&&hAsg!=='PH'&&liveH!==hAsg)?`<span style="color:var(--fg-dim)">H${pad3(liveH)}</span> `:'';
-    hHtml=dim+`<span class="hdg-cell${hMark}" data-hdg="${idx}"${hRed} title="heading">${label}</span>`;
-  }else{
-    hHtml=`<span class="hdg-cell" data-hdg="${idx}" title="heading">${liveH!=null?('H'+pad3(liveH)):'---'}</span>`;
-  }
-  let sHtml;
-  if(sAsg!=null){
-    const dim=(liveS!=null&&liveS!==sAsg)?`<span style="color:var(--fg-dim)">${liveS}</span> `:'';
-    sHtml=dim+`<span class="spd-cell spd${sMark}" data-spd="${idx}"${sRed} title="speed">${sAsg}</span>`;
-  }else{
-    sHtml=`<span class="spd-cell spd" data-spd="${idx}" title="speed">${liveS!=null?String(liveS):'---'}</span>`;
-  }
+  // Assigned first, in white; the live heading and ground speed are dim (and without the H).
+  const cell=(k,cls,asg,live,mark,red,tip)=>`<span class="${cls}${asg!=null?' asg'+mark:''}" data-${k}="${idx}"${red} title="${tip}">`
+    +`${asg!=null?asg:(live!=null?`<span class="hs-live">${live}</span>`:'---')}</span>`
+    +(asg!=null&&live!=null&&String(live)!==String(asg).replace(/^H/,'')?` <span class="hs-live">${live}</span>`:'');
+  const hHtml=cell('hdg','hdg-cell',hAsg!=null?(hAsg==='PH'?'PH':'H'+pad3(hAsg)):null,liveH!=null?pad3(liveH):null,hMark,hRed,
+    hAsg!=null?'assigned heading \u00b7 right-click deletes it here':'heading');
+  const sHtml=cell('spd','spd-cell',sAsg!=null?sAsg:null,liveS!=null?String(liveS):null,sMark,sRed,
+    sAsg!=null?'assigned speed \u00b7 right-click deletes it here':'ground speed');
   return hHtml+`<span class="hssep"> / </span>`+sHtml;
 }
 function onFreqCellHtml(cs){
@@ -4842,7 +4981,10 @@ function renderRowEdst(a,idx){
   const fidTitle=conn?'on CPDLC \u00b7 handoff':'handoff';
   const brownFid=alerts.brownFid?' probe-brown':'';
   const cidE=crcCidByCs.get(a.cs);
-  const cidHtml=`<span class="ecid"${cidE?' title="CRC CID"':''}>${cidE?esc(cidE.cid):''}</span>`;
+  // Brown H / S before the CID: a hold, or the end of the probe, waits at a fix ahead.
+  const hold=holdData[a.cs],fut=hold&&!holdActiveCs.has(a.cs)?'H':(stopProbeAt[a.cs]?'S':'');
+  const futHtml=`<span class="efut"${fut?` title="${fut==='H'?'Will hold at '+esc(hold.fix):'Probe stops at '+esc(stopProbeAt[a.cs])}"`:''}>${fut}</span>`;
+  const cidHtml=futHtml+`<span class="ecid"${cidE?' title="CRC CID"':''}>${cidE?esc(cidE.cid):''}</span>`;
   const owner=cidE?otherOwnerSector(a.cs,cidE.sector):'';
   const ownHtml=owner?`<span class="eown" title="Track owned by sector ${esc(owner)} (from CRC QF)">(${esc(owner)})</span>`:'';
   const fid=`<span class="efid${connCue}" data-cs="${a.cs}" data-ho="${idx}" title="${fidTitle}"><span class="smbox fidbox${conn?' on':''}" title="${fidTitle}"></span>${cidHtml}<span class="acid${brownFid}">${a.cs}</span>${voiceMarkHtml(a.cs,a.rmk)}${ownHtml}</span>`;
@@ -4853,13 +4995,19 @@ function renderRowEdst(a,idx){
   const rMark=uplinkMarkClass(a.cs,routePending);
   const rRed=rMark.includes('ul-red')?` data-pend="route" data-cs="${a.cs}"`:'';
   const rc=aclRouteCoding(a);
-  const routeHtml=`<span class="${(rMark||'ul-val').trim()}"${rRed}>${rc.text}</span>`;
+  const showHold=hold&&holdShown.has(a.cs);
+  const routeHtml=showHold?`<span class="hold-txt" data-holdtxt="${a.cs}" title="Hold data \u00b7 click for the Hold menu">${esc(codMod?codMod.holdText(hold):hold.fix)}</span>`
+    :`<span class="${(rMark||'ul-val').trim()}"${rRed}>${rc.text}</span>`;
+  const efcSt=hold&&codMod?codMod.efcState(hold):'';
+  const holdTip=hold?`${codMod?esc(codMod.holdText(hold)):'Hold'}${efcSt==='past'?' \u00b7 EFC has passed':''} \u00b7 click: hold data / route \u00b7 middle-click: Hold menu \u00b7 right-click: cancel`:'Hold menu';
+  const note=aclNotes[a.cs],hasNote=!!(note&&note.t);
   return `<td class="eh-bk">${bk}</td><td class="eh-al">${alerts.r}</td><td class="eh-al">${alerts.y}</td><td class="eh-al">${alerts.a}</td>`
-        +`<td><span class="fid-wrap">${fid}${tri}${crcHo}</span></td><td class="eh-pa"><span class="smbox"></span></td>`
+        +`<td><span class="fid-wrap">${fid}${tri}${crcHo}</span></td><td class="eh-pa"><span class="smbox hotbox" data-note="${a.cs}" title="${hasNote?esc(note.t)+' \u00b7 ':''}${note&&note.open?'close the note line':'note line'}">${hasNote?'*':''}</span></td>`
         +`<td class="etyp">${rc.typeHtml}</td>`
         +`<td class="alt-cell" data-alt="${idx}">${altCellHtml(a)}</td>`
         +`<td class="ecod sqk-cell" data-sqk="${idx}" title="squawk">${sqkCellHtml(a)}</td>`
         +`<td class="ehs">${hsCellHtml(a,idx)}</td>`
+        +`<td class="ehold${efcSt?' efc':''}" data-hold="${a.cs}" title="${holdTip}">${hold?'H':''}</td>`
         +`<td class="route-cell${rc.box?' rt-box':''}" data-route="${idx}">${rc.lead}<span class="rt-in">${routeHtml}</span></td>`;
 }
 function updateMode(){
@@ -4927,6 +5075,90 @@ function renderCpdlcListOverlay(){
     return '<li><span>'+esc(a.cs||'')+'</span>'+(fl?'<span class="clw-fl">'+esc(fl)+'</span>':'')+'</li>';
   }).join('');
 }
+// What the EDST keeps for a flight (altitudes, hold, note...) goes when it has been gone from the traffic for 2 hours,
+// so tomorrow's flight with the same callsign starts clean.
+function pruneOldFlights(){
+  const now=Date.now();
+  if(now-acPruneAt<15000)return;
+  acPruneAt=now;
+  const stores=[assigned,interimAlt,hdgAssigned,spdAssigned,holdData,aclNotes,altAck];
+  const here=new Set();
+  [liveFlights,testFlights,manual,hubGroundRows].forEach(L=>(L||[]).forEach(a=>{if(a&&a.cs)here.add(a.cs);}));
+  const keys=new Set();stores.forEach(o=>Object.keys(o).forEach(k=>keys.add(k)));
+  let gone=false;
+  keys.forEach(cs=>{
+    if(acSeen[cs]&&now-acSeen[cs]>FLIGHT_GONE_MS){stores.forEach(o=>delete o[cs]);delete blockAlt[cs];holdActiveCs.delete(cs);delete acSeen[cs];gone=true;}
+    else if(here.has(cs)||plansFps.has(cs)||!acSeen[cs])acSeen[cs]=now;
+  });
+  Object.keys(acSeen).forEach(cs=>{if(!keys.has(cs))delete acSeen[cs];});
+  LS.set('vedst_acseen',acSeen);LS.set('vedst_hdg',hdgAssigned);LS.set('vedst_spd',spdAssigned);
+  if(gone){persist();saveHolds();LS.set('vedst_notes',aclNotes);LS.set('vedst_altack',altAck);}
+}
+// Hold and stop-probe fixes ahead: start when the aircraft gets there. Warn once, 5 minutes before an EFC.
+function trackFixes(){
+  if(!codMod)return;
+  const find=cs=>board().concat(liveFlights).find(a=>a&&a.cs===cs);
+  Object.keys(stopProbeAt).forEach(cs=>{
+    const a=find(cs);
+    if(a&&!isOnGround(a)&&a.lat!=null&&!routeFixNames(a).includes(stopProbeAt[cs])){stopProbeCs.add(cs);delete stopProbeAt[cs];}
+  });
+  let save=false;
+  Object.keys(holdData).forEach(cs=>{
+    const h=holdData[cs],a=find(cs);
+    if(!h.reached&&a&&codMod.holdReached(h,a,a.routeFixes,routeFixEntries(a))){h.reached=true;holdActiveCs.add(cs);save=true;}
+    if(codMod.efcState(h)&&!h.warned){
+      h.warned=true;save=true;
+      logMsg('sys',cs,'EFC '+h.efc+(h.efcAt>Date.now()?' in '+Math.ceil((h.efcAt-Date.now())/60000)+' min':' has passed')+' \u2014 holding at '+h.fix);
+      if(a){flashStatus(cs+' EFC '+h.efc);soundMessage();}
+    }
+  });
+  if(save)saveHolds();
+}
+function saveHolds(){LS.set('vedst_holds',holdData);}
+function setHold(cs,h){
+  holdData[cs]=h;
+  if(h.reached)holdActiveCs.add(cs);else holdActiveCs.delete(cs);
+  saveHolds();
+}
+function clearHold(cs){
+  delete holdData[cs];holdActiveCs.delete(cs);holdShown.delete(cs);saveHolds();
+}
+// Free text line under a row (3.1.3.4): click the small box before Type. "*" in the box: there is text.
+function noteInput(cs){return [...rows.querySelectorAll('.note-in')].find(i=>i.dataset.cs===cs);}
+// Focus without scrolling the list sideways (the Flight ID would go out of view).
+function focusNote(i,a,b){
+  const up=[];for(let p=i.parentElement;p;p=p.parentElement)if(p.scrollLeft||p.scrollWidth>p.clientWidth)up.push([p,p.scrollLeft]);
+  i.focus({preventScroll:true});i.setSelectionRange(a,b);
+  up.forEach(([p,x])=>{p.scrollLeft=x;});
+}
+function noteRow(cs){
+  const tr=document.createElement('tr');tr.className='note-row';
+  tr.innerHTML='<td colspan="6"></td><td colspan="'+(board$.classList.contains('no-holds')?5:6)+'"><input class="note-in" maxlength="70" autocomplete="off" spellcheck="false" placeholder="note"></td>';
+  const i=tr.querySelector('input');
+  i.dataset.cs=cs;i.value=aclNotes[cs].t||'';i.setAttribute('aria-label','Note for '+cs);
+  i.addEventListener('input',()=>{
+    if(!aclNotes[cs])aclNotes[cs]={t:'',open:true};
+    aclNotes[cs].t=i.value.toUpperCase();LS.set('vedst_notes',aclNotes);
+  });
+  i.addEventListener('keydown',e=>{
+    e.stopPropagation();
+    if(e.key==='Enter')i.blur();
+    else if(e.key==='Escape'&&aclNotes[cs]){aclNotes[cs].open=false;i.blur();renderBoard();}
+  });
+  i.addEventListener('blur',()=>{
+    if(noteRedraw)return;                        // only the list being redrawn
+    if(aclNotes[cs]&&!String(aclNotes[cs].t||'').trim()){delete aclNotes[cs];LS.set('vedst_notes',aclNotes);}
+    setTimeout(()=>{if(!menusOpen())renderBoard();},150);   // after the click that took the focus
+  });
+  return tr;
+}
+function toggleNote(cs){
+  const n=aclNotes[cs];
+  if(n&&n.open){if(String(n.t||'').trim())n.open=false;else delete aclNotes[cs];}
+  else aclNotes[cs]={t:n?n.t:'',open:true};
+  LS.set('vedst_notes',aclNotes);renderBoard();
+  const i=noteInput(cs);if(i)focusNote(i,i.value.length,i.value.length);
+}
 function renderBoard(){
   checkWilcoTimeouts();
   updateMode();updatePositionBar();updateTabTitle();
@@ -4937,9 +5169,16 @@ function renderBoard(){
     return;
   }
   publishListSnap();
+  pruneOldFlights();
+  trackFixes();
   scheduleConflictProbe();
   syncAclTitle();
   const list=displayList();
+  rowCs=list.map(a=>a.cs);
+  board$.classList.toggle('no-holds',!list.some(a=>holdData[a.cs]));
+  // A note being typed keeps its cursor when the list is redrawn.
+  const ae=document.activeElement,typing=ae&&ae.classList&&ae.classList.contains('note-in')?{cs:ae.dataset.cs,a:ae.selectionStart,b:ae.selectionEnd}:null;
+  noteRedraw=true;
   const aclTab=document.getElementById('tabAcl');
   if(aclTab)aclTab.innerHTML='ACL&nbsp;'+String(Math.min(list.length,99)).padStart(2,'0');
   const onListConnected=new Set(list.filter(a=>connected.has(a.cs)).map(a=>a.cs));
@@ -4961,7 +5200,13 @@ function renderBoard(){
     if(selectedCs&&selectedCs===a.cs)tr.classList.add('selected');
     tr.innerHTML=renderRowEdst(a,idx);
     rows.appendChild(tr);
+    if(aclNotes[a.cs]&&aclNotes[a.cs].open)rows.appendChild(noteRow(a.cs));
   });
+  noteRedraw=false;
+  if(typing){
+    const el=noteInput(typing.cs);
+    if(el)focusNote(el,typing.a,typing.b);
+  }
   syncHoldButton();
   if(typeof refreshGpdMap==='function')refreshGpdMap();
   if(plansIsOpen())renderPlans();
@@ -5313,6 +5558,15 @@ const _btnRefresh=document.getElementById('btnRefresh');if(_btnRefresh)_btnRefre
       closeAclSortMenu();
     });
   });
+  // Sort order; the one in use again: unsorted.
+  document.querySelectorAll('#aclSortBy [data-acl-sort]').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    const k=b.dataset.aclSort;
+    sortState.key=sortState.key===k?null:k;sortState.dir=1;
+    saveAclSort();closeAclSortMenu();
+  }));
+  const mf=document.getElementById('aclMineFirst');
+  if(mf)mf.addEventListener('click',e=>{e.stopPropagation();settings.aclMineFirst=!settings.aclMineFirst;saveAclSort();});
   // SHOW GROUND A/C departure-airport box. Typing in it selects GROUND, so the
   // controller can go straight for the airport without picking the mode first.
   const gd=document.getElementById('aclGroundDep');
@@ -5387,8 +5641,10 @@ const _find=document.getElementById('find');if(_find)_find.addEventListener('key
 //============================================================ column sorting
 function syncAclTitle(){
   const s=document.getElementById('aclTitleSort'),m=document.getElementById('aclTitleMode');
-  if(s)s.textContent={cs:'ACID',type:'Type',alt:'Altitude',squawk:'Code',gs:'Speed',route:'Route',lmh:'Status'}[sortState.key]||'Unsorted';
-  if(m)m.textContent={all:'All A/C',cpdlc:'CPDLC Only',freq:'Freq A/C',ground:'Ground A/C'}[aclFilterMode()]||'';
+  if(s)s.textContent=(settings.aclMineFirst?'Sector/':'')+({cs:'ACID',type:'Type',alt:'Altitude',squawk:'Code',gs:'Speed',route:'Route',lmh:'Status',
+    boundary:'Boundary Time',cstatus:'Conflict Status',ctime:'Conflict Time',dest:'Destination',sector:'Sector-by-Sector'}[sortState.key]||'Unsorted');
+  if(m)m.textContent=({all:'All A/C',cpdlc:'CPDLC Only',freq:'Freq A/C',ground:'Ground A/C'}[aclFilterMode()]||'')
+    +(streamsOn()?' \u00b7 Stream Filter On':'');
 }
 function updateSortIndicators(){
   document.querySelectorAll('#board th[data-key]').forEach(th=>{
@@ -5399,8 +5655,12 @@ document.querySelector('#board thead').addEventListener('click',e=>{
   const th=e.target.closest('th[data-key]');if(!th)return;
   const k=th.dataset.key;
   if(sortState.key===k)sortState.dir*=-1;else{sortState.key=k;sortState.dir=1;}
-  updateSortIndicators();renderBoard();
+  saveAclSort();
 });
+function saveAclSort(){
+  settings.aclSortKey=sortState.key||'';settings.aclSortDir=sortState.dir;persist();
+  updateSortIndicators();syncAclSortUi();renderBoard();
+}
 
 
 //============================================================ ALT menu
@@ -5565,7 +5825,7 @@ function resetAltReasons(){
   syncAltReasonButtons();
 }
 function openAltMenu(idx,x,y){
-  const a=displayList()[idx];if(!a)return;
+  const a=rowAc(idx);if(!a)return;
   altTarget=a;altSelected=null;altAltimManual=false;
   setAltApd(false);setAltLocalTalt(false);resetAltReasons();setAltTemp(false);
   const bon=document.getElementById('altBlockOn');if(bon)bon.checked=false;
@@ -5579,6 +5839,10 @@ function openAltMenu(idx,x,y){
   altimIn.value='';delete altimIn.dataset.manual;
   document.getElementById('altAltimRow').classList.add('hidden');
   showUplink('altUplink',true);
+  const di=document.getElementById('altDelInt');
+  di.classList.toggle('hidden',interimAlt[a.cs]==null);
+  if(interimAlt[a.cs]!=null)di.textContent='DELETE INTERIM '+pad3(interimAlt[a.cs]);
+  const norv=nonRvsm(a.cs,a.type);
   const L=document.getElementById('altList');L.innerHTML='';
   const curAlt=round10(a.alt||0);
   for(let fl=450;fl>=60;fl-=10){
@@ -5586,6 +5850,7 @@ function openAltMenu(idx,x,y){
     ai.dataset.fl=String(fl);
     ai.innerHTML=`<span>${pad3(fl)}</span><span class="t">T</span>`;
     if(fl===curAlt)ai.classList.add('cur');
+    if(norv&&fl>=290&&fl<=410){ai.classList.add('norv');ai.title='Not RVSM equipped';}
     ai.onclick=()=>stageAlt(fl);
     L.appendChild(ai);
   }
@@ -5663,6 +5928,11 @@ document.getElementById('altAmend').onclick=async()=>{
   const cs=altTarget.cs;close('altmenu');
   amendEntry(cs,entry);
 };
+document.getElementById('altDelInt').onclick=()=>{
+  if(!altTarget)return;
+  const cs=altTarget.cs;close('altmenu');
+  amendEntry(cs,{label:'ALT',crc:'QQ',effects:{type:'alt',delInterim:true}});renderBoard();
+};
 document.getElementById('altXres').onclick=()=>{
   if(!altTarget)return;
   const r=altmenu.getBoundingClientRect();
@@ -5691,7 +5961,7 @@ function stageSqk(code){
   showUplink('sqkUplink',!!sqkSelected);
 }
 function openSqkMenu(idx,x,y){
-  const a=displayList()[idx];if(!a)return;
+  const a=rowAc(idx);if(!a)return;
   sqkTarget=a;
   document.getElementById('sqkTitle').textContent=a.cs;
   const asg=normSquawk(a.assignedSquawk),cur=normSquawk(a.squawk);
@@ -5950,7 +6220,7 @@ function buildHdgList(){
   }
 }
 function openHeadingMenu(idx,x,y){
-  const a=displayList()[idx];if(!a)return;
+  const a=rowAc(idx);if(!a)return;
   close('altmenu');close('spdmenu');close('xresmenu');
   hdgTarget=a;hdgCmd=null;hdgSelected=null;hdgMode='NP';
   document.getElementById('hdgTitle').textContent=a.cs;
@@ -6137,7 +6407,7 @@ function buildSpdList(){
   }
 }
 function openSpeedMenu(idx,x,y){
-  const a=displayList()[idx];if(!a)return;
+  const a=rowAc(idx);if(!a)return;
   close('altmenu');close('hdgmenu');close('xresmenu');
   spdTarget=a;spdCmd=null;spdSelected=null;spdToggle='';spdReasons.clear();
   spdUnit=(+a.alt||0)>=280?'MACH':'KT';
@@ -6439,7 +6709,7 @@ async function renderRtApr(){
   }catch(e){console.warn('APR',e);msg('Preferred routes unavailable');}
 }
 function openRouteMenu(idx,x,y,opts){
-  const a=displayList()[idx];if(!a)return;
+  const a=rowAc(idx);if(!a)return;
   if(!plansMod){flashStatus('Route Menu is still loading');return;}
   rtTarget=a;fixSelected=null;rtApd=false;rtDirectMode='NOW';rtWxDir='LEFT';rtReasons.clear();syncRtReasons();syncRtDirectModeUi();
   clncFilledFor='';
@@ -6794,7 +7064,7 @@ function handoffFacilityBuckets(list){
   return {internal,external,approaches};
 }
 function openHandoff(idx,x,y){
-  const a=displayList()[idx];if(!a)return;
+  const a=rowAc(idx);if(!a)return;
   document.getElementById('hoTitle').textContent='HANDOFF '+a.cs;
   const L=document.getElementById('hoList');L.innerHTML='';
   // Options row: optional UM154 concat on CONTACT
@@ -6994,7 +7264,7 @@ async function crcHandoffClick(cs,anchor){
   if(!canControl()){comingSoon('Sign in / verify to hand off');return;}
   if(!e.fac)e.fac=await resolveCrcSector(e.sector);   // a controller may have logged on since
   if(!e.fac){
-    const idx=displayList().findIndex(x=>x.cs===cs);
+    const idx=rowIdx(cs);
     const r=anchor.getBoundingClientRect();
     if(idx>=0)openHandoff(idx,r.left,r.bottom+2);
     return;
@@ -8926,6 +9196,8 @@ function syncHoldUplink(){
   // HOLD needs an inbound course; AS PUBLISHED and CANCEL don't.
   const canFull=holdMode==='CANCEL'?!!holdTarget:!!(holdTarget&&holdFix&&(holdMode==='PUBLISHED'||holdInboundDeg()!=null));
   showUplink('holdUplink',canFull);
+  const rec=document.getElementById('holdRecord');
+  if(rec){const on=canFull&&!(holdMode==='CANCEL'&&!holdData[holdTarget.cs]);rec.classList.toggle('disabled',!on);}
   showUplink('holdUplinkEfc',!!(holdTarget&&efcOk&&holdMode!=='CANCEL'));
 }
 function buildHoldDirs(){
@@ -8976,17 +9248,38 @@ function resetHoldForm(keepTarget){
   holdDefaults();
   syncHoldUplink();
 }
+// The hold this aircraft already has.
+function fillHoldForm(h){
+  holdFix=h.fix;holdDir=h.dir||'';holdTurn=h.turn||'RT';holdLeg=h.leg||'STD';holdMode=h.pub?'PUBLISHED':'HOLD';
+  holdEfcSet=holdDirSet=true;
+  document.getElementById('holdEfc').value=h.efc||'';
+  holdOutInb(h.out||'',h.inb||'');
+  syncHoldTurnButtons();syncHoldLegButtons();syncHoldModeButtons();syncHoldDirButtons();
+  buildHoldFixList();syncHoldUplink();
+}
+function holdFromForm(){
+  const a=holdTarget,pp=holdFix==='PRESENT POSITION';
+  const fx=pp?a:(routeFixEntries(a).find(f=>f.name===holdFix)||{});
+  const v=parseHhmm(document.getElementById('holdEfc').value),efc=v!=null?pad4hhmm(v):'';
+  const h={fix:holdFix,lat:fx.lat!=null?+fx.lat:null,lon:fx.lon!=null?+fx.lon:null,efc,efcAt:efc&&codMod?codMod.efcMs(efc):null,reached:pp};
+  if(holdMode==='PUBLISHED')h.pub=true;
+  else Object.assign(h,{dir:holdDir,out:document.getElementById('holdOutbound').value,inb:document.getElementById('holdInbound').value,turn:holdTurn,leg:holdLeg});
+  const old=holdData[a.cs];
+  if(old&&old.reached&&old.fix===h.fix)h.reached=true;
+  return h;
+}
 function openHoldMenu(a,x,y){
   if(!a)return;
   close('altmenu');close('hdgmenu');close('spdmenu');close('xresmenu');
   holdTarget=a;selectedCs=a.cs;
   rows.querySelectorAll('tr').forEach(tr=>tr.classList.toggle('selected',tr.dataset.cs===selectedCs));
   syncHoldButton();
-  const cid='---';
+  const cid=(crcCidByCs.get(a.cs)||{}).cid||'---';
   document.getElementById('holdTitle').textContent=`HOLD DATA ${cid} ${a.cs} ${a.type||''}`.trim();
   if(!document.getElementById('holdDirs').childElementCount)buildHoldDirs();
   if(!document.getElementById('holdLegs').childElementCount)buildHoldLegs();
   resetHoldForm(true);
+  if(holdData[a.cs])fillHoldForm(holdData[a.cs]);
   const btn=document.getElementById('btnHold');
   const r=(btn||document.body).getBoundingClientRect();
   placePop(holdmenu,x!=null?x:r.left,y!=null?y:r.bottom+4);
@@ -9045,7 +9338,7 @@ document.getElementById('holdEfcMinus').onclick=()=>stepHoldEfc(-1);
 document.getElementById('holdRouteMenu').onclick=()=>{
   const a=selectedAircraft();
   if(!a){comingSoon('Select an aircraft row first');return;}
-  const idx=displayList().findIndex(x=>x.cs===a.cs);
+  const idx=rowIdx(a.cs);
   if(idx<0)return;
   const btn=document.getElementById('holdRouteMenu');
   const r=(btn||document.body).getBoundingClientRect();
@@ -9055,19 +9348,35 @@ document.getElementById('holdUplink').onclick=async()=>{
   if(document.getElementById('holdUplink').classList.contains('disabled'))return;
   if(!canControl()){comingSoon('Sign in / verify to uplink');return;}
   const entry=buildHoldMessage(false);if(!entry||!holdTarget)return;
-  const cs=holdTarget.cs,cancel=holdMode==='CANCEL';
+  const cs=holdTarget.cs,h=holdMode==='CANCEL'?null:holdFromForm(),old=holdData[cs]||null;
   close('holdmenu');
   const min=await sendUplinkEntry(cs,entry);
-  if(min!=null){if(cancel)holdActiveCs.delete(cs);else holdActiveCs.add(cs);}
+  if(min!=null){
+    if(h)setHold(cs,h);else clearHold(cs);
+    holdUndo[cs]={min,h:old};
+  }
   renderBoard();
+};
+document.getElementById('holdRecord').onclick=()=>{
+  if(document.getElementById('holdRecord').classList.contains('disabled')||!holdTarget)return;
+  const cs=holdTarget.cs,cancel=holdMode==='CANCEL';
+  if(cancel)clearHold(cs);else setHold(cs,holdFromForm());
+  delete holdUndo[cs];
+  close('holdmenu');renderBoard();
+  flashStatus(cs+(cancel?' hold cancelled':' hold recorded')+' in the EDST only');
 };
 document.getElementById('holdUplinkEfc').onclick=async()=>{
   if(document.getElementById('holdUplinkEfc').classList.contains('disabled'))return;
   if(!canControl()){comingSoon('Sign in / verify to uplink');return;}
   const entry=buildHoldMessage(true);if(!entry||!holdTarget)return;
-  const cs=holdTarget.cs;
+  const cs=holdTarget.cs,v=parseHhmm(document.getElementById('holdEfc').value);
   close('holdmenu');
-  await sendUplinkEntry(cs,entry);renderBoard();
+  const min=await sendUplinkEntry(cs,entry);
+  if(min!=null&&holdData[cs]){
+    const efc=pad4hhmm(v),h=Object.assign({},holdData[cs],{efc,efcAt:codMod?codMod.efcMs(efc):null});
+    delete h.warned;setHold(cs,h);
+  }
+  renderBoard();
 };
 buildHoldDirs();buildHoldLegs();syncHoldButton();
 makeEdstDraggable(holdmenu);
@@ -9079,7 +9388,7 @@ const gpdmenu=document.getElementById('gpdmenu');
 
 async function ensureConflictProbe(){
   if(conflictProbeMod)return conflictProbeMod;
-  conflictProbeMod=await import('../../shared/edst-conflict-probe.js');
+  conflictProbeMod=await import('../../shared/edst-conflict-probe.js?v=2');
   try{await conflictProbeMod.loadSuaData('../../');}catch(_){}
   return conflictProbeMod;
 }
@@ -9133,6 +9442,7 @@ async function runConflictProbe(){
       holdActive:holdActiveCs,
       frozen:frozenCs,
       activeSaa:saaActive,
+      streams:settings.streams||{},
     });
     pruneProbAcks(map);
     // Keep only display-list entries for board paint (plus status marks).
@@ -9153,6 +9463,7 @@ function scheduleConflictProbe(){
     await runConflictProbe();
     // Re-paint alert cells without full board recursion — light refresh.
     const list=displayList();
+    if((sortState.key==='cstatus'||sortState.key==='ctime')&&!menusOpen()&&list.some((a,i)=>a.cs!==rowCs[i])){renderBoard();return;}
     const trs=rows?rows.querySelectorAll('tr'):[];
     trs.forEach(tr=>{
       const cs=tr.dataset.cs;
@@ -9218,7 +9529,7 @@ function openConflictAckMenu(cs,type,x,y){
     if(alertSelection)add('Clear Show selection',()=>{alertSelection=null;syncShowAlertButtons();clearAlertShow();});
     if(stopProbeCs.has(cs))add('Resume probe',()=>{stopProbeCs.delete(cs);});
     else add('Stop probe (S)',()=>{stopProbeCs.add(cs);});
-    if(holdActiveCs.has(cs))add('Clear hold mark (H)',()=>{holdActiveCs.delete(cs);});
+    if(holdActiveCs.has(cs))add('Clear hold mark (H)',()=>{clearHold(cs);});
     add('Exit',()=>{});
   };
   draw();
@@ -9607,12 +9918,67 @@ function openGpdAcDisplay(){
   });
 }
 // Tools Menu of the Aircraft List and the GPD (gpd: with the saved map).
+// Airport stream filters (3.2.5.2): settings.streams = {KATL: {arr: true, dep: false}}. The probe skips two aircraft
+// to (or from) a filtered airport, unless they're within 5 NM now.
+function streamsOn(){return Object.values(settings.streams||{}).some(s=>s&&(s.arr||s.dep));}
+function openStreamFilter(){
+  const st=settings.streams||(settings.streams={});
+  openPlanSub('Airport Stream Filter Status',null,B=>{
+    psMsg(B,'On: no conflict alert between two aircraft arriving at (or departing) the same airport, unless they are within 5 NM now.','ps-hint');
+    const n={},add=k=>{if(/^[A-Z0-9]{3,4}$/.test(k||''))n[k]=(n[k]||0)+1;};
+    new Map(displayList().concat(liveFlights||[]).map(a=>[a.cs,a])).forEach(a=>{add(String(a.arr||'').toUpperCase());add(String(a.dep||'').toUpperCase());});
+    const apts=Object.keys(n).sort((x,y)=>n[y]-n[x]||x.localeCompare(y)).slice(0,30);
+    Object.keys(st).forEach(k=>{if((st[k].arr||st[k].dep)&&!apts.includes(k))apts.unshift(k);});
+    const r=psRow(B),inp=document.createElement('input');
+    inp.maxLength=4;inp.size=6;inp.placeholder='airport';inp.title='Another airport (ICAO), then Enter';r.appendChild(inp);
+    const L=document.createElement('div');L.className='ps-list ps-asf';B.appendChild(L);
+    const draw=()=>{
+      L.innerHTML='';
+      apts.forEach(k=>{
+        const d=document.createElement('div');L.appendChild(d);
+        const s=document.createElement('span');s.textContent=k;d.appendChild(s);
+        [['arr','Arrivals'],['dep','Departures']].forEach(([t,label])=>{
+          const on=!!(st[k]&&st[k][t]);
+          const b=psBtn(d,label+(on?' ON':' OFF'),()=>{
+            st[k]=Object.assign({},st[k],{[t]:!on});
+            if(!st[k].arr&&!st[k].dep)delete st[k];
+            persist();draw();syncAclTitle();scheduleConflictProbe();
+          });
+          b.classList.toggle('on',on);
+        });
+      });
+      if(!apts.length)L.textContent='No aircraft: type an airport';
+    };
+    inp.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){close('plansub');return;}
+      if(e.key!=='Enter')return;
+      e.preventDefault();
+      const k=inp.value.trim().toUpperCase();
+      if(!/^[A-Z][A-Z0-9]{3}$/.test(k)){flashStatus('Type a 4-letter airport, like KATL');return;}
+      if(!apts.includes(k))apts.unshift(k);
+      inp.value='';draw();
+    });
+    draw();psExit(B);
+  });
+}
+function openToolsOptions(){
+  openPlanSub('Options Menu',null,B=>{
+    const opt=(key,label,tip)=>{
+      const b=psItem(B,'',()=>{settings[key]=settings[key]===false;persist();draw();renderBoard();},true,tip);
+      const draw=()=>{b.textContent=(settings[key]===false?'\u2610 ':'\u2611 ')+label;};
+      draw();
+    };
+    opt('iafdof','Wrong altitude for direction (yellow)','Assigned or filed altitude wrong for the direction in which the flight leaves your center');
+    opt('rvsmBox','Non-RVSM indicator (coral box)','No RVSM in the flight plan equipment, at FL290-410');
+    psExit(B);
+  });
+}
 function openToolsMenu(gpd){
   const art=gpdArtccId();
   openPlanSub('Tools Menu',null,B=>{
     psItem(B,'Airspace Status...',()=>openGpdAirspaceStatus());
-    psItem(B,'Airport Stream Filter Status...',null,false,'Not available on VATSIM');
-    psItem(B,'Options...',null,false,'Drop Track Delete, IAFDOF Manual, Non-RVSM Indicator: not available on VATSIM');
+    psItem(B,'Airport Stream Filter Status...',()=>openStreamFilter());
+    psItem(B,'Options...',()=>openToolsOptions());
     psItem(B,'Restrictions...',null,false,'No adapted restrictions on VATSIM');
     if(gpd)psItem(B,'Save GPD Map',()=>{
       if(!gpdView||!art)return;
@@ -9914,11 +10280,16 @@ function renderDepRows(items,filter){
       +`<td class="dep-fid"><span class="cid" title="CRC CID">${esc((crcCidByCs.get(r.cs)||{}).cid||'---')}</span><span class="cs">${esc(r.cs)}</span>${voiceMarkHtml(r.cs,'')}</td>`
       +`<td>${esc(edct)}</td>`
       +`<td>${esc(r.type||'')}</td>`
-      +`<td class="dep-alt" title="Click: Altitude Menu">${assigned[r.cs]!=null?pad3(assigned[r.cs]):esc(r.alt||'')}</td>`
+      +`<td class="dep-alt" title="Click: Altitude Menu">${depAltHtml(r)}</td>`
       +`<td>${esc(r.squawk||'')}</td>`
       +`<td class="dep-route" title="Click: Route Menu. Middle-click: proposed plan in the Plans Display">${route}</td>`
       +`</tr>`;
   }).join('');
+}
+function depAltHtml(r){
+  const asg=assigned[r.cs],t=asg!=null?pad3(asg):esc(r.alt||'');
+  const box=settings.rvsmBox!==false&&nonRvsm(r.cs,r.type)&&codMod.inRvsm([asg!=null?asg:codMod.filedFl(r.alt)]);
+  return box?`<span class="nrv" title="Not RVSM equipped">${t}</span>`:t;
 }
 function syncDepMenuChrome(art,count){
   const a=document.getElementById('depArtcc');
@@ -10012,9 +10383,13 @@ document.querySelectorAll('[data-close="depmenu"]').forEach(el=>{
 function pdEl(){return document.getElementById('plansmenu');}
 function psEl(){return document.getElementById('plansub');}
 function plansIsOpen(){const el=pdEl();return !!(el&&!el.classList.contains('hidden'));}
+import('../../shared/edst-acl-coding.js?v=1').then(m=>{codMod=m;try{renderBoard();}catch(e){console.warn('ACL coding',e);}})
+  .catch(e=>console.warn('ACL coding',e));
+import('../../shared/artcc-scope.js').then(m=>m.fetchArtccBoundaries('../../').then(()=>{scopeMod=m;bndCache.clear();renderBoard();}))
+  .catch(e=>console.warn('ARTCC boundaries',e));
 import('../../shared/edst-acl-route.js?v=5').then(m=>{aclRtMod=m;try{renderBoard();}catch(_){}})
   .catch(e=>console.warn('ACL route module',e));
-import('../../shared/edst-plans.js?v=4').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
+import('../../shared/edst-plans.js?v=5').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
   .catch(e=>console.warn('Plans Display module failed',e));
 function planById(id){return plans.find(p=>p.id===id)||null;}
 function planSelected(){return planSel?planById(planSel.id):null;}
@@ -10193,7 +10568,7 @@ async function probeTrialPlan(p){
     });
     const asg=Object.assign({},assigned),itm=Object.assign({},interimAlt);
     if(t.alt!=null){if(t.int)itm[me.cs]=t.alt;else{asg[me.cs]=t.alt;delete itm[me.cs];}}
-    const map=mod.probeConflicts(pool,{assigned:asg,interim:itm,stopProbe:stopProbeCs,holdActive:holdActiveCs,frozen:frozenCs,activeSaa:saaActive});
+    const map=mod.probeConflicts(pool,{assigned:asg,interim:itm,stopProbe:stopProbeCs,holdActive:holdActiveCs,frozen:frozenCs,activeSaa:saaActive,streams:settings.streams||{}});
     const e=map.get(me.cs);
     p.problems=(e&&e.problems)||[];
     if(e&&e.status==='X')p.probeNote='Aircraft not probed: No trajectory available';
@@ -10458,6 +10833,11 @@ function openPlanAltMenu(p){
   openPlanSub('Altitude Menu',p,B=>{
     let bI;
     psModeRow(B,st,r=>{bI=psBtn(r,'INT',()=>{st.int=!st.int;bI.classList.toggle('on',st.int);});bI.title='Interim altitude (CRC: QQ)';});
+    if(interimAlt[p.cs]!=null){
+      const d=psBtn(psRow(B),'Delete Interim Alt. '+plansMod.pad3(interimAlt[p.cs]),()=>{close('plansub');planSendAmend(p.cs,{delInt:true},null);});
+      d.title='Clears the interim altitude in the EDST and in CRC (QQ)';
+    }
+    const norv=nonRvsm(p.cs,(planAc(p.cs)||{}).type);
     const r2=psRow(B);
     const inp=document.createElement('input');inp.maxLength=4;inp.size=6;inp.value=base?plansMod.pad3(base):'';
     inp.title='Altitude 010-600, Enter to send. R prefix: reported altitude (ignored)';
@@ -10466,6 +10846,7 @@ function openPlanAltMenu(p){
     for(let fl=600;fl>=10;fl-=10){
       const d=document.createElement('div');d.textContent=plansMod.pad3(fl);
       if(fl===round10(base))d.className='cur';
+      else if(norv&&fl>=290&&fl<=410){d.className='norv';d.title='Not RVSM equipped';}
       d.onclick=()=>go(fl);L.appendChild(d);
     }
     function go(fl){
@@ -10643,6 +11024,7 @@ function planSendAmend(cs,changes,fromPlan,override){
   const lines=all.filter(l=>/^[A-Z0-9 .\/+\-]+$/.test(l));
   const untypable=all.filter(l=>!lines.includes(l));
   if(ch.alt!=null)applyAltEffect(cs,{alt:ch.alt,interim:!!ch.int});
+  else if(ch.delInt)applyAltEffect(cs,{delInterim:true});
   if(ch.route){
     const fp=planFp(cs);
     if(fp.route)prevRoutes[cs]={route:fp.route,at:Date.now(),fix:planPos(planAc(cs))};
@@ -10652,7 +11034,7 @@ function planSendAmend(cs,changes,fromPlan,override){
   const extra=[];
   if(ch.mach)extra.push('SPD M'+ch.spd+' not typed: CRC has no Mach form');
   untypable.forEach(l=>extra.push('Not typed (characters vUSALink App cannot type): '+l));
-  const edstOnly=Object.keys(ch).every(k=>k==='alt'||k==='int'||ch[k]==null);   // the EDST can hold this itself
+  const edstOnly=Object.keys(ch).every(k=>k==='alt'||k==='int'||k==='delInt'||ch[k]==null);   // the EDST can hold this itself
   let am=null;
   const echoes=[];
   lines.forEach(l=>{
@@ -10661,7 +11043,7 @@ function planSendAmend(cs,changes,fromPlan,override){
   });
   let st;
   if(echoes.length)st=plansMod.amEchoStatus(echoes,extra);
-  else if(edstOnly&&ch.alt!=null)st={accepted:true,result:[{ok:true,text:'EDST ONLY: CRC is typed only when the EDST runs in vUSALink App'}]};
+  else if(edstOnly&&(ch.alt!=null||ch.delInt))st={accepted:true,result:[{ok:true,text:'EDST ONLY: CRC is typed only when the EDST runs in vUSALink App'}]};
   else st={accepted:false,result:[{ok:false,text:hostCrcEcho&&!lines.length?'NOT SENT'
     :'NOT SENT: CRC is typed only when the EDST runs in vUSALink App'+(ch.alt!=null?' (altitude set in the EDST)':'')}]
     .concat(extra.map(text=>({ok:false,text})))};
@@ -10840,7 +11222,7 @@ function planShowAll(p){
     if(e.button!==1)return;
     const rtc=e.target.closest('.route-cell');if(!rtc)return;
     e.preventDefault();
-    const a=displayList()[+rtc.dataset.route];
+    const a=rowAc(+rtc.dataset.route);
     if(a)postPlan('current',a.cs);
   });
   // DEP list: middle-click a route posts the proposed plan.
@@ -10880,6 +11262,40 @@ function planShowAll(p){
 })();
 
 //============================================================ board clicks (ON FREQ / ALT / HDG / SPD / ROUTE / MSG / ALERT / row select)
+// Right-click: a note's own menu; heading / speed: delete the assigned value; altitude: accept its coding; H: cancel.
+rows.addEventListener('contextmenu',e=>{
+  if(e.target.closest('.note-row')){e.stopImmediatePropagation();return;}
+  const stop=()=>{e.preventDefault();e.stopImmediatePropagation();};
+  const hc=e.target.closest('[data-hold]');
+  if(hc){
+    if(holdData[hc.dataset.hold]){
+      stop();
+      const cs=hc.dataset.hold;
+      psNextAnchor=hc;
+      planConfirm('Cancel Hold Confirmation',{cs,kind:'current'},'Removes the hold from the EDST. Nothing is sent to the pilot.','Cancel Hold','Exit',
+        ()=>{clearHold(cs);renderBoard();});
+    }
+    return;
+  }
+  const hd=e.target.closest('.hdg-cell.asg'),sp=e.target.closest('.spd-cell.asg');
+  if(hd||sp){
+    const a=rowAc(+(hd?hd.dataset.hdg:sp.dataset.spd));
+    if(a){
+      stop();
+      if(hd){delete hdgAssigned[a.cs];hdgPending.delete(a.cs);delete hdgMin[a.cs];}
+      else{delete spdAssigned[a.cs];spdPending.delete(a.cs);delete spdMin[a.cs];}
+      LS.set('vedst_hdg',hdgAssigned);LS.set('vedst_spd',spdAssigned);renderBoard();
+    }
+    return;
+  }
+  const al=e.target.closest('.alt-cell');
+  if(al){const a=rowAc(+al.dataset.alt);if(a&&toggleAltAck(a.cs))stop();}
+});
+rows.addEventListener('auxclick',e=>{
+  const hc=e.button===1&&e.target.closest('[data-hold]');if(!hc)return;
+  e.preventDefault();
+  const a=planAc(hc.dataset.hold),r=hc.getBoundingClientRect();if(a)openHoldMenu(a,r.left,r.bottom+2);
+});
 rows.addEventListener('contextmenu',e=>{
   const fq=e.target.closest('.fifr-q[data-fifr]');
   if(fq){e.preventDefault();e.stopImmediatePropagation();ackFifr(fq.dataset.fifr);return;}
@@ -10892,6 +11308,20 @@ rows.addEventListener('contextmenu',e=>{
 });
 rows.addEventListener('click',e=>{
   if(listMode())return;
+  if(e.target.closest('.note-row'))return;
+  const nb=e.target.closest('[data-note]');
+  if(nb){toggleNote(nb.dataset.note);return;}
+  const hc=e.target.closest('[data-hold]'),ht=e.target.closest('[data-holdtxt]');
+  if(hc&&holdData[hc.dataset.hold]){                // H: hold data or the route
+    const cs=hc.dataset.hold;
+    if(holdShown.has(cs))holdShown.delete(cs);else holdShown.add(cs);
+    renderBoard();return;
+  }
+  if(hc||ht){
+    const el=hc||ht,a=planAc(hc?hc.dataset.hold:ht.dataset.holdtxt),r=el.getBoundingClientRect();
+    if(a)openHoldMenu(a,r.left,r.bottom+2);
+    return;
+  }
   const rmkInd=e.target.closest('.rmk-ind[data-rmk]');
   if(rmkInd){e.preventDefault();e.stopPropagation();toggleAclRemarks(rmkInd.dataset.rmk);return;}
   const pendAck=e.target.closest('.ul-red[data-pend]');
@@ -10953,7 +11383,7 @@ rows.addEventListener('click',e=>{
   if(asg){
     if(!canControl()){comingSoon('Sign in / verify to uplink');return;}
     const cell=asg.closest('.sqk-cell');const idx=cell?+cell.dataset.sqk:NaN;
-    const a=displayList()[idx];if(!a)return;
+    const a=rowAc(idx);if(!a)return;
     uplinkSquawkCode(a.cs,asg.dataset.sqkAsg);
     return;
   }
@@ -11076,7 +11506,7 @@ function sendMsgFreeText(){
   if(accept)accept.onclick=()=>{
     const cs=msgPopCs;if(!cs)return;
     const req=latestPilotRequest(cs);
-    const idx=displayList().findIndex(a=>a.cs===cs);
+    const idx=rowIdx(cs);
     if(idx<0){comingSoon('Aircraft not on ACL');return;}
     const r=msgpop.getBoundingClientRect();
     close('msgpop');

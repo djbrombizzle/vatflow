@@ -19,26 +19,26 @@ const ATL = { lat: 33.6367, lon: -84.4281 };
 /** Filed routes chosen to match real CDRs, so the picker shows ON FILE. */
 const GROUND = [
   {
-    cs: "DAL1234", type: "B739", dep: "KATL", arr: "KMCO",
+    cs: "DAL1234", cruise: 330, type: "B739", dep: "KATL", arr: "KMCO",
     // ATLMCORP — swapping this to ATLMCOGA is the worked example in the docs.
     route: "SMLTZ3 WALET ZJAYX GRNCH5",
     squawk: "1200", assignedSquawk: "4517", alt: 0, gs: 0, hdg: 268,
     lat: ATL.lat + 0.004, lon: ATL.lon - 0.012,
   },
   {
-    cs: "AAL892", type: "A321", dep: "KATL", arr: "KBOS",
+    cs: "AAL892", cruise: 350, type: "A321", dep: "KATL", arr: "KBOS",
     route: "PENCL3 PENCL SOT MOL BROSS JFUND4",
     squawk: "1200", assignedSquawk: "2371", alt: 0, gs: 0, hdg: 92,
     lat: ATL.lat - 0.003, lon: ATL.lon + 0.008,
   },
   {
-    cs: "SWA455", type: "B738", dep: "KATL", arr: "KMDW",
+    cs: "SWA455", cruise: 340, type: "B738", dep: "KATL", arr: "KMDW",
     route: "HOBTT3 VARNM RMG NELLO BWG FITTE SHAIN3",
     squawk: "1200", assignedSquawk: "5124", alt: 0, gs: 12, hdg: 315,
     lat: ATL.lat + 0.009, lon: ATL.lon - 0.004,
   },
   {
-    cs: "JBU701", type: "A320", dep: "KATL", arr: "KJFK",
+    cs: "JBU701", cruise: 370, type: "A320", dep: "KATL", arr: "KJFK",
     route: "SMLTZ3 JACCC SOT GVE JAMIE CAMRN4",
     squawk: "1200", assignedSquawk: "3046", alt: 0, gs: 4, hdg: 175,
     lat: ATL.lat - 0.007, lon: ATL.lon - 0.009,
@@ -50,6 +50,7 @@ const GROUND = [
  * - DAL2201 / AAL1850 head-on at FL350, about 7 minutes apart: a red conflict appears as they close.
  * - N812CP: an /A (no RNAV) on a Q route: Flight Ineligible for Route coding.
  * - AAL1850 carries STS/ and RMK/ remarks (the yellow * on the ACL).
+ * - UAL219 goes northeast at FL340: yellow, the wrong altitude for its direction.
  * - SKW4402 isn't on CPDLC (no L box), for the voice-only paths.
  */
 const AIRBORNE = [
@@ -85,7 +86,7 @@ const AIRBORNE = [
     lat: 33.95, lon: -82.10, cid: "3B7",
   },
   {
-    cs: "SKW4402", type: "CRJ9/L", dep: "KATL", arr: "KCHA",
+    cs: "SKW4402", cruise: 240, type: "CRJ9/L", dep: "KATL", arr: "KCHA",
     route: "KATL NOTWO2 NOTWO RMG KCHA",
     squawk: "2160", assignedSquawk: "2160", alt: 170, gs: 340, hdg: 330,
     lat: 34.05, lon: -84.75, noCpdlc: true,
@@ -98,6 +99,7 @@ function toRow(f, airborne) {
     cs: f.cs,
     type: f.type,
     alt: f.alt,
+    cruise: String(f.cruise || f.alt),       // filed altitude
     hs: "/" + (f.gs || ""),
     cid: "",
     squawk: f.squawk,
