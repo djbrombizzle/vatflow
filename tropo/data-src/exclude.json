@@ -138,5 +138,9 @@
   "WOA": "World Airways, closed 2014",
   "XLF": "XL Airways France, closed 2019",
   "RFR": "Royal Air Force: military, not an airline",
-  "RRR": "Royal Air Force: military, not an airline"
+  "RRR": "Royal Air Force: military, not an airline",
+  "GUY": "Air Guyane: liquidated in 2023",
+  "FOO": "Level Europe: ceased operations in 2020",
+  "AJX": "AirJapan: the brand stopped flying in March 2026",
+  "AGU": "Angara Airlines: lost its operating certificate in 2025"
 }
