@@ -17,6 +17,7 @@
 // times and no aircraft per flight; fleets come from its aircraft list (a partial
 // sample) plus tropo/data-src/fleets.json, a hand-kept list that fills the gaps. The source keeps
 // routes of airlines that have closed, and some military operators: tropo/data-src/exclude.json lists the ones to leave out.
+// The radio callsign of each airline ("SPEEDBIRD") comes from tropo/data-src/callsigns.json.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -163,6 +164,8 @@ for (const f of csvFiles(path.join(src, "aircraft", "schema-01"))) {
 const extra = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "fleets.json"), "utf8"));
 // Airlines that no longer fly but still have routes in the source: { code: why }.
 const excluded = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "exclude.json"), "utf8"));
+// Radio (telephony) callsigns, hand-kept: the source has none. { ICAO code: "SPEEDBIRD" }
+const callsigns = JSON.parse(fs.readFileSync(path.join(ROOT, "tropo", "data-src", "callsigns.json"), "utf8"));
 
 /**
  * An airline's known fleet: the hand-kept list first, then types that are at least two aircraft
@@ -238,7 +241,7 @@ for (const code of Object.keys(byAirline).sort()) {
   fleet.types.forEach(t => usedTypes.add(t));
   const name = airlineRows[code].Name;
   airlines.push({
-    code, name, region: regionOf[byIcao[hubs[0]].country] || "Other",
+    code, name, callsign: callsigns[code] || undefined, region: regionOf[byIcao[hubs[0]].country] || "Other",
     cargo: /cargo|freight|parcel|logistic|\bups\b|fedex|federal express|\bdhl\b|airbridge|kalitta|atlas air|western global|amerijet|cargolux/i.test(name) || undefined,
     hubs, types: fleet.types, fleetGuess: fleet.guess || undefined, legs: count, pairs: legs.size, longest: Math.round(longest),
   });
