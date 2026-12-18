@@ -125,16 +125,16 @@ export const FLOW_HOURS = 150;
 export const FLOW_DISCOUNT = 0.5;
 export const FLOW_UPS = {
   // North America
-  ENY: ["AAL"], JIA: ["AAL"], PDT: ["AAL"], EGF: ["AAL"], AWI: ["AAL", "UAL"],
+  ENY: ["AAL"], JIA: ["AAL"], PDT: ["AAL"], AWI: ["AAL", "UAL"],
   EDV: ["DAL"], GJS: ["UAL"], ASH: ["UAL"], QXE: ["ASA"],
   SKW: ["UAL", "DAL", "AAL", "ASA"], RPA: ["AAL", "DAL", "UAL"],
   JZA: ["ACA"], WEN: ["WJA"],
   // Europe
-  ANE: ["IBE"], BCY: ["SAS"], EAI: ["EIN"], EAG: ["EIN"], FXI: ["ICE"], OAL: ["AEE"], WIF: ["NOZ"],
+  ANE: ["IBE"], BCY: ["SAS"], EAI: ["EIN"], EAG: ["EIN"], OAL: ["AEE"], WIF: ["NOZ"],
   DLA: ["DLH"], KLC: ["KLM"], HOP: ["AFR"], CFE: ["BAW"], OAW: ["SWR"],
   // Africa, Asia, Oceania, South America
   JMA: ["KQA"], WON: ["LNI"], MDA: ["CAL"], MWG: ["MAS"], VFC: ["HVN"], IBX: ["ANA"],
-  QLK: ["QFA"], NZM: ["ANZ"], RLK: ["ANZ"], FJA: ["FJI"], AVR: ["AVA"],
+  QLK: ["QFA"], FJA: ["FJI"], AVR: ["AVA"],
 };
 
 // One-time credits for named pilots, e.g. test funds. Each is paid once per career, the first time a
