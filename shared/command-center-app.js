@@ -1886,10 +1886,12 @@ function renderFsm() {
             Scope <select class="f" id="gScope">${[["all", "All"], ["tier1", "Tier 1"], ["dist", "Distance"]].map(([v, l]) => `<option value="${v}"${model?.o.scopeMode === v ? " selected" : ""}>${l}</option>`).join("")}</select>
             <input class="f" id="gDist" value="${model?.o.dist || 1000}" style="width:46px" title="Distance (nm) for a distance scope">nm</div>
           <div class="row small">Reason <select class="f" id="gReason">${REASONS.map((r) => `<option${model?.o.reason === r ? " selected" : ""}>${r}</option>`).join("")}</select>
+            ${runningGdp(apt) ? `<label class="small" title="Flights that already have an EDCT keep it; only a flight that missed its window is re-rationed. Untick to re-ration everyone (changed EDCTs show red in the EDCT list)."><input type="checkbox" id="gKeep"${model?.o.keep === false ? "" : " checked"}>Keep issued EDCTs</label>` : ""}
             <button class="btn" id="gRun">Model</button>${model ? '<button class="btn" id="gClear">Clear</button>' : ""}</div>
           ${model ? `<div class="small" style="margin:3px 0"><b>Controlled ${model.m.controlled}</b> &middot; Exempt ${model.m.exempt} &middot; <b>Max ${model.m.maxDelayMin}</b> &middot; Avg ${model.m.avgDelayMin} &middot; Total ${model.m.totalDelayMin} min &middot; Unused slots ${model.m.openSlots.length} &middot; Scope: ${esc(model.o.scopeText)}</div>
             <div style="max-height:150px;overflow:auto"><table class="grid"><thead><tr><th>ACID</th><th>ORIG</th><th>ETD</th><th>EDCT</th><th>ETA</th><th>CTA</th><th>DLA</th></tr></thead><tbody>
-            ${model.m.flights.map((r) => `<tr data-cs="${esc(r.cs)}"><td>${esc(r.cs)}</td><td>${esc(r.dep)}</td><td>${zTime(r.etd)}</td><td>${r.exempt ? (r.active ? "AIR" : "EXEMPT") : zTime(r.edct)}</td><td>${zTime(r.eta)}</td><td>${zTime(r.cta)}</td><td class="num">${r.delayMin}</td></tr>`).join("")}</tbody></table></div>
+            ${model.m.flights.map((r) => `<tr data-cs="${esc(r.cs)}"><td>${esc(r.cs)}</td><td>${esc(r.dep)}</td><td>${zTime(r.etd)}</td><td>${r.exempt ? (r.active ? "AIR" : "EXEMPT") : zTime(r.edct) + (r.locked ? " \u{1F512}" : "")}</td><td>${zTime(r.eta)}</td><td>${zTime(r.cta)}</td><td class="num">${r.delayMin}</td></tr>`).join("")}</tbody></table></div>
+            ${model.lk?.prev ? `<div class="small">${Object.keys(model.lk.locked).length} issued EDCT(s) locked (\u{1F512})${model.lk.missed.length ? ` &middot; <b style="color:#c00000">${model.lk.missed.length} missed their window and are re-rationed: ${esc(model.lk.missed.join(", "))}</b>` : ""}</div>` : ""}
             <div class="row"><button class="btn" id="gProp">Proposed GDP advisory</button><button class="btn" id="gAct">Actual GDP advisory</button><span class="small ${issueBlock(apt) ? "" : "muted"}">${R.cc.ok ? (issueBlock(apt) ? esc(issueBlock(apt)) : "Proposed: advisory only. Actual: publishes the EDCTs to all of VATFLOW.") : "Model only: nothing is sent (the hub doesn't hold advisories yet)."}</span></div>` : `<div class="hint">Model a program rate over a window: proposed flights get the first free arrival slot at or after their ETA, and their departure moves by the same delay. Airborne flights and flights outside the scope are exempt. Modelling sends nothing; an actual GDP advisory publishes the EDCTs. FCA call-for-release (CFR) times are a separate system, issued in IDST.</div>`}
         </div>
       </div>
@@ -2012,9 +2014,37 @@ function runGdpModel(apt, arrs) {
     scope = { mode: "distance", distanceNm: dist };
     scopeText = `(${dist}NM) DEPARTURES WITHIN ${dist} NM`;
   }
-  const m = CC.modelGdp(arrs, { aar, start, end, now, scope, minDelayMin: GDP_MIN_DELAY_MIN });
-  R.fsmModel = { apt, m, o: { aar, start, end, scopeMode, dist, scopeText, reason: $("#gReason", b).value, artcc: center } };
+  // The GDP's departure estimate has no taxi time (gdpDepartureTime); the ETA moves with it.
+  const gArrs = arrs.map((x) => {
+    if (x.active || !x.f) return x;
+    const etd = CC.gdpDepartureTime(x.f, now);
+    return { ...x, etd, eta: x.eta + (etd - (x.etd ?? etd)) };
+  });
+  const keep = $("#gKeep", b) ? $("#gKeep", b).checked : true;
+  const lk = gdpLocks(apt, now, keep);
+  const m = CC.modelGdp(gArrs, { aar, start, end, now, scope, minDelayMin: GDP_MIN_DELAY_MIN, locked: lk.locked });
+  R.fsmModel = { apt, m, lk, o: { aar, start, end, scopeMode, dist, scopeText, reason: $("#gReason", b).value, artcc: center, keep } };
   renderFsm();
+}
+/** The actual GDP running for an airport (shared list), or null. */
+function runningGdp(apt, now = Date.now()) {
+  return advisories().find((a) => a.kind === "gdp" && !a.proposed && a.apt === apt && advRunning(a, now)) || null;
+}
+/**
+ * EDCTs of the running GDP that a revision keeps (locked): all of them, except a flight
+ * still on the ground after its EDCT window closed (it has to be re-rationed).
+ * keep=false re-rations everyone. Returns {prev, locked: {cs: ms}, missed: [cs]}.
+ */
+function gdpLocks(apt, now, keep = true) {
+  const prev = runningGdp(apt, now);
+  const locked = {}, missed = [];
+  if (!prev || !prev.edcts) return { prev, locked, missed };
+  for (const [cs, t] of Object.entries(prev.edcts)) {
+    const f = R.byCs.get(cs);
+    if (f && !f.air && +t + 5 * 60e3 < now) { missed.push(cs); continue; }
+    if (keep) locked[cs] = +t;
+  }
+  return { prev, locked, missed };
 }
 /** GDP delays under this are not assigned: they are inside the EDCT compliance window (±5 min) anyway. */
 const GDP_MIN_DELAY_MIN = 5;
@@ -2025,20 +2055,34 @@ function issueGdpAdvisory(proposed) {
   if (block) { toast(block); return; }
   const now = Date.now();
   // Controlled flights not yet airborne get their EDCT; an actual GDP publishes them to all of VATFLOW.
-  const edcts = {}, dla = {};
+  const edcts = {}, dla = {}, revised = {};
+  const prev = proposed ? null : md.lk?.prev || null;
+  // Locked EDCTs stay exactly as issued, also for flights outside this model's window.
+  for (const [cs, t] of Object.entries(md.lk?.locked || {})) {
+    if (proposed) break;
+    edcts[cs] = t;
+    dla[cs] = prev?.dla?.[cs] ?? md.m.flights.find((r) => r.cs === cs)?.delayMin ?? 0;
+  }
   // A flight the program doesn't delay keeps its own departure time: no EDCT for it.
   for (const r of md.m.flights) {
-    if (r.exempt || r.active || r.edct == null || r.delayMin < 1) continue;
+    if (r.locked || r.exempt || r.active || r.edct == null || r.delayMin < 1) continue;
     edcts[r.cs] = Math.round(r.edct / 60e3) * 60e3;
     dla[r.cs] = r.delayMin;
   }
+  // An EDCT that changes is flagged (kept through later revisions while it stays the same).
+  for (const [cs, t] of Object.entries(prev?.edcts || {})) {
+    if (edcts[cs] == null) continue;
+    if (edcts[cs] !== +t) revised[cs] = +t;
+    else if (prev.revised?.[cs] != null) revised[cs] = +prev.revised[cs];
+  }
+  const nRev = Object.keys(revised).filter((cs) => edcts[cs] !== prev?.edcts?.[cs]).length;
   const n = Object.keys(edcts).length;
-  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n ? "" : "Demand is under this rate: no flight is delayed, so the GDP will show in the OIS but publish NO EDCTs. Lower the rate to meter traffic.\n\n"}${n} EDCT${n === 1 ? "" : "s"} will be published (controlled flights with a delay; the rest keep their own departure times), and everyone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
+  if (!proposed && R.cc.ok && !confirm(`Issue the ${md.apt.replace(/^K/, "")} GDP to all of VATFLOW?\n\n${n ? "" : "Demand is under this rate: no flight is delayed, so the GDP will show in the OIS but publish NO EDCTs. Lower the rate to meter traffic.\n\n"}${n} EDCT${n === 1 ? "" : "s"} will be published (controlled flights with a delay; the rest keep their own departure times).${prev ? `\n${Object.keys(md.lk.locked).length} EDCT(s) already issued are kept unchanged.` : ""}${nRev ? `\n${nRev} issued EDCT(s) CHANGE (shown red in the EDCT list)${md.lk.missed.length ? `: ${md.lk.missed.join(", ")} missed their window` : ""}.` : ""}\n\nEveryone (Command Center, Airport TMU, pilot pages) will see them.${advisories().some((a) => a.kind === "gdp" && !a.proposed && a.apt === md.apt && advRunning(a, now)) ? "\n\nThis replaces the GDP running now." : ""}`)) return;
   const num = CC.nextAdvisoryNumber(advisories(), now);
   const text = CC.gdpAdvisory(md.m, { num, airport: md.apt, artcc: md.o.artcc, now, aar: md.o.aar, start: md.o.start, end: md.o.end, scopeText: md.o.scopeText, reason: md.o.reason, proposed, remarks: proposed ? "MODELLED IN VATFLOW COMMAND CENTER" : "" });
   addAdvisory({ num, kind: "gdp", proposed, apt: md.apt, until: md.o.end, title: `${md.apt.replace(/^K/, "")} ${proposed ? "PROPOSED " : ""}GDP`, text,
     gdp: { aar: md.o.aar, start: md.o.start, end: md.o.end, max: md.m.maxDelayMin, avg: md.m.avgDelayMin, scope: md.o.scopeText, reason: md.o.reason },
-    ...(proposed ? {} : { edcts, dla }) });
+    ...(proposed ? {} : { edcts, dla, revised }) });
 }
 
 /* ---------------------------------------------------------------- EDCT / CFR lists */
@@ -2062,8 +2106,8 @@ function edctDelayMin(cs, t, f, now) {
   if (a && a.dla && a.dla[cs] != null) return +a.dla[cs];
   if (!f) return null;
   const at = a ? a.at : now;
-  const filed = CC.proposedWheelsUp(f, at);
-  const base = Math.max(filed ?? at, at + (f.prefile ? 0 : TAXI_DEF * 60e3));
+  const filed = CC.hhmmToMs(f.deptime, at);
+  const base = Math.max(filed ?? at, at);
   return Math.max(0, Math.round((+t - base) / 60e3));
 }
 /** The EDCT list's empty line: say so when GDPs are running but delay nobody. */
@@ -2081,7 +2125,8 @@ function edctRows(now) {
     const f = R.byCs.get(cs);
     const etd = f ? CC.hhmmToMs(f.deptime, now) : null;
     const apt = e.gdp || advisories().find((a) => a.kind === "gdp" && !a.proposed && advRunning(a, now) && a.edcts && +a.edcts[cs] === +e.t)?.apt;
-    rows.push({ cs, f, t: +e.t, etd, delayMin: edctDelayMin(cs, e.t, f, now), src: apt ? `GDP ${apt.replace(/^K/, "")}` : "GDP", win: [5, 5] });
+    const adv = advisories().find((a) => a.kind === "gdp" && !a.proposed && a.edcts && +a.edcts[cs] === +e.t);
+    rows.push({ cs, f, t: +e.t, etd, revisedFrom: adv?.revised?.[cs] ?? null, delayMin: edctDelayMin(cs, e.t, f, now), src: apt ? `GDP ${apt.replace(/^K/, "")}` : "GDP", win: [5, 5] });
   }
   return rows;
 }
@@ -2123,9 +2168,9 @@ function renderRelList() {
   const body_ = rows.map((x) => {
     const c = comp(x), f = x.f;
     const mid = tab === "edct"
-      ? `<td>${zTime(x.etd)}</td><td><b>${zTime(x.t)}</b></td><td class="num">${x.delayMin ?? ""}</td>`
+      ? `<td>${zTime(x.etd)}</td><td><b>${zTime(x.t)}</b>${x.revisedFrom ? ` <span class="small">was ${zTime(x.revisedFrom)}</span>` : ""}</td><td class="num">${x.delayMin ?? ""}</td>`
       : `<td>${esc(x.src)}</td><td><b>${zTime(x.t)}</b></td><td>${zTime(x.cta)}</td>`;
-    return `<tr data-cs="${esc(x.cs)}"><td><b>${esc(x.cs)}</b></td><td>${esc(f?.type || "")}</td><td>${esc(f?.dep || "----")}</td><td>${esc(f?.arr || "----")}</td>${mid}<td><span class="chip ${cls[c.code]}">${c.code}</span> <span class="small">${esc(c.text)}</span></td></tr>`;
+    return `<tr data-cs="${esc(x.cs)}"${x.revisedFrom ? ' class="edctRev" title="EDCT changed after it was issued: tell the pilot"' : ""}><td><b>${esc(x.cs)}</b></td><td>${esc(f?.type || "")}</td><td>${esc(f?.dep || "----")}</td><td>${esc(f?.arr || "----")}</td>${mid}<td><span class="chip ${cls[c.code]}">${c.code}</span> <span class="small">${esc(c.text)}</span></td></tr>`;
   }).join("");
   b.innerHTML = `<div class="row">
       <button class="btn${tab === "edct" ? " on" : ""}" data-t="edct">EDCT (GDP)</button>
@@ -2135,7 +2180,7 @@ function renderRelList() {
     <table class="grid"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>
     ${body_ || `<tr><td colspan="8" class="muted">${tab === "edct" ? edctEmptyText() : "No CFR times in any active FCA."}</td></tr>`}</tbody></table>
     <div class="hint">${tab === "edct"
-      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the delay the GDP assigned: the EDCT against the flight's departure estimate when the GDP was issued (not the P-time: a pilot already late on their P-time isn't delayed by the program). Delays under 5 minutes aren't issued. FCA release times are not EDCTs: see the CFR tab."
+      ? "<b>EDCT</b>: Expect Departure Clearance Time from a ground delay program (GDP), read from the VATFLOW hub. Window: 5 minutes before to 5 minutes after. DLA is the delay the GDP assigned: the EDCT against the P-time, or the time the GDP was issued if the P-time had passed (no taxi time: the EDCT applies from clearance). Delays under 5 minutes aren't issued. An issued EDCT is locked: a revised GDP keeps it, and one that has to change (missed window, or a full re-ration) shows <b style=\"color:#c00000\">red</b> with its old time. FCA release times are not EDCTs: see the CFR tab."
       : "<b>CFR</b>: Call For Release times from VATFLOW FCAs. They are issued in <a href=\"idst.html\" target=\"_blank\">IDST</a>; this list only shows them. Window: 2 minutes before to 1 minute after. CFR is not a ground delay program and these are not EDCTs."}
       Compliance is judged when the aircraft is first seen airborne while this page is open.</div>`;
   setTitle("relList", tab === "edct" ? "EDCT List \u2014 Ground Delay Programs" : "CFR List \u2014 FCA Call For Release (issued in IDST)");

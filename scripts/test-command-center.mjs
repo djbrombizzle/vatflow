@@ -7,7 +7,7 @@ import {
   groundStopAdvisory, hhmmToMs, isMilitary, modelGdp, nextAdvisoryNumber, nextTelcon, normApt, normFlight,
   opsPlanAdvisory, parseFilterSpec, pathLengthNm, pointAlong, pointInRing, predictTrack, rerouteAdvisory,
   searchCdrs, searchPlays, sectorLoads, segmentsCross, trimPathFrom, OEP35, fmtZ, ddhhmm,
-  departureFixOf, carrierOf, hasArrived, releaseCompliance, proposedWheelsUp,
+  departureFixOf, carrierOf, hasArrived, releaseCompliance, proposedWheelsUp, gdpDepartureTime,
 } from "../shared/command-center.js";
 import { parsePlay } from "./build-playbook-data.mjs";
 
@@ -198,6 +198,33 @@ t("GDP: delays under minDelayMin are not assigned", () => {
   const big = modelGdp(Array.from({ length: 10 }, (_, i) => ({ cs: "X" + i, eta: NOW + 61 * MIN, etd: NOW })), { aar: 30, start: NOW + 60 * MIN, end: NOW + 120 * MIN, now: NOW, minDelayMin: 5 });
   assert.equal(big.maxDelayMin, 17);
   assert.ok(big.flights.every((f) => f.delayMin === 0 || f.delayMin >= 5));
+});
+
+t("GDP departure time: P-time or now, never taxi", () => {
+  assert.equal(gdpDepartureTime({ deptime: "1830" }, NOW), hhmmToMs("1830", NOW));
+  assert.equal(gdpDepartureTime({ deptime: "1830", prefile: true }, NOW), hhmmToMs("1830", NOW));
+  assert.equal(gdpDepartureTime({ deptime: "1745" }, NOW), NOW, "P-time passed: now");
+  assert.equal(gdpDepartureTime({ deptime: "" }, NOW), NOW);
+  assert.equal(gdpDepartureTime({ air: true, deptime: "1830" }, NOW), null);
+});
+
+t("GDP: locked EDCTs keep their time and slot", () => {
+  // AAR 6 (10 minute slots). A holds an EDCT from the first issue; B and C are new demand.
+  const arr = [
+    { cs: "A", eta: NOW + 62 * MIN, etd: NOW + 10 * MIN },
+    { cs: "B", eta: NOW + 61 * MIN, etd: NOW + 5 * MIN },
+    { cs: "C", eta: NOW + 63 * MIN, etd: NOW + 5 * MIN },
+  ];
+  const locked = { A: NOW + 30 * MIN };
+  const m = modelGdp(arr, { aar: 6, start: NOW + 60 * MIN, end: NOW + 180 * MIN, now: NOW, minDelayMin: 5, locked });
+  const by = Object.fromEntries(m.flights.map((f) => [f.cs, f]));
+  assert.equal(by.A.edct, NOW + 30 * MIN); assert.equal(by.A.locked, true); assert.equal(by.A.delayMin, 20);
+  assert.equal(by.A.cta, NOW + 82 * MIN);
+  // A's slot (80-90) is taken, so B and C fill 60-70 and 70-80 around it.
+  assert.equal(by.B.cta, NOW + 61 * MIN); assert.equal(by.C.cta, NOW + 70 * MIN);
+  // Without the lock A would be re-rationed.
+  const free = modelGdp(arr, { aar: 6, start: NOW + 60 * MIN, end: NOW + 180 * MIN, now: NOW, minDelayMin: 5 });
+  assert.notEqual(free.flights.find((f) => f.cs === "A").edct, NOW + 30 * MIN);
 });
 
 t("hhmmToMs reads 2400 as midnight", () => {
