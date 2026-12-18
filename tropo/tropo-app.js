@@ -7,12 +7,12 @@
  * filed by TropoCARS only.
  */
 import {
-  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink,
+  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink, buildChallenges, weekStart,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, parseMetar, flightBonuses, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
 import {
-  PAY_GROUPS, CHALLENGES, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT,
+  PAY_GROUPS, ACHIEVEMENTS, EQUIP, GRANTS, OLD_RATINGS, RATINGS as RATING_DATA, PROFILE_ITEMS, MAX_BADGES, FLOW_UPS, FLOW_HOURS, FLOW_DISCOUNT,
 } from "./tropo-data.js";
 import * as Auth from "./tropo-auth.js";
 
@@ -740,20 +740,37 @@ view.map.after = () => {
   mapTimer = setInterval(() => loadLive().then(draw), 15000);
 };
 
-function challengeProgress(c) {
-  const fl = [...st.flights].sort((a, b) => b.ts - a.ts);
-  if (c.apts) return new Set(fl.map(f => f.arr).filter(a => c.apts.includes(a))).size;
-  if (c.kind === "flights") return fl.length;
-  if (c.kind === "atlantic") return fl.filter(f => AIRPORTS[f.dep] && AIRPORTS[f.arr] && (AIRPORTS[f.dep].lon < -30) !== (AIRPORTS[f.arr].lon < -30) && Math.abs(AIRPORTS[f.dep].lon) < 130 && Math.abs(AIRPORTS[f.arr].lon) < 130).length;
-  if (c.kind === "soft") { let n = 0; for (const f of fl) { if (f.landingRate > -150) n++; else break; } return n; }
-  return 0;
+/** The pilot's challenges (buildChallenges in tropo-core.js): made from their own logbook, paid in hours of pay. */
+function myChallenges() {
+  const held = PAY_GROUPS.filter(holds), rate = Math.max(PAY_GROUPS[0].start, ...held.map(g => g.start));
+  const owned = Object.keys(st.owned).filter(code => AL[code]).map(code => ({
+    code, name: AL[code].name,
+    rate: Math.max(PAY_GROUPS[0].start, ...AL[code].types.map(t => GROUP_OF[t]?.start || 0)),   // the airline's biggest aircraft
+  }));
+  return buildChallenges(st.flights, { now: Date.now(), rate, owned, airports: AIRPORTS, claims: st.claims || {} });
 }
-view.challenges = () => page("Challenges", "Sample challenges. Rewards will be paid by the hub when the tracker files the qualifying flight.", `<div class="grid g2">${CHALLENGES.map(c => {
-  const n = Math.min(c.goal, challengeProgress(c));
-  return `<div class="card"><div class="body"><div class="row"><b>${esc(c.title)}</b><span class="sp price">${fmtMoney(c.reward)}</span></div>
-    <div class="muted" style="margin-top:4px">${esc(c.desc)}</div><div class="bar"><i style="width:${(n / c.goal) * 100}%"></i></div>
-    <div class="row" style="margin-top:8px;font-size:12px"><span class="mono">${n} / ${c.goal}</span><span class="sp tag ${n >= c.goal ? "ok" : ""}">${n >= c.goal ? "Complete" : "In progress"}</span></div></div></div>`;
-}).join("")}</div>`);
+function challengeCard(c) {
+  const num = n => n.toLocaleString("en-US") + (c.unit ? " " + c.unit : "");
+  const state = c.claimed ? '<span class="sp tag">Paid</span>'
+    : c.done ? `<button class="btn sm sp" data-act="claim" data-id="${esc(c.id)}">Claim ${fmtMoney(c.reward)}</button>`
+    : '<span class="sp tag">In progress</span>';
+  return `<div class="card ${c.claimed ? "off" : ""}"><div class="body"><div class="row"><b>${esc(c.title)}</b>
+      <span class="sp price" title="${c.hours} ${c.hours === 1 ? "hour" : "hours"} of pay, not taxed">${fmtMoney(c.reward)}</span></div>
+    <div class="muted" style="margin-top:4px">${esc(c.desc)}</div><div class="bar"><i style="width:${(c.n / c.goal) * 100}%"></i></div>
+    <div class="row" style="margin-top:8px;font-size:12px;min-height:28px"><span class="mono">${num(c.n)} / ${num(c.goal)}</span>${state}</div></div></div>`;
+}
+view.challenges = () => {
+  const list = myChallenges(), rank = c => (c.claimed ? 2 : c.done ? 0 : 1);
+  const cards = group => sortRows(sortRows(list.filter(c => c.group === group), c => c.n / c.goal, -1), rank, 1).map(challengeCard).join("");
+  const ends = weekStart(Date.now()) + 7 * 86400000, days = Math.max(1, Math.ceil((ends - Date.now()) / 86400000));
+  const open = list.filter(c => c.done && !c.claimed).reduce((s, c) => s + c.reward, 0);
+  return page("Challenges", `Made from your own logbook. ${open ? `<b class="price">${fmtMoney(open)}</b> ready to claim.` : "Rewards are paid when you claim them, and are not taxed."}`, `
+    <h2 class="gen-h">This week <span class="muted" style="font-weight:400;font-size:13px">new challenges Monday 0000Z, in ${days} ${days === 1 ? "day" : "days"}</span></h2>
+    <div class="grid g2">${cards("week")}</div>
+    <h2 class="gen-h" style="margin-top:22px">Career</h2>
+    <div class="grid g2">${cards("career")}</div>
+    <p class="hint" style="margin-top:16px">A reward is a number of hours of pay: this week's and your personal ones at the starting rate of your best aircraft group, an airline's at the rate of its biggest aircraft. A weekly reward not claimed by Monday 0000Z is lost. Only flights filed by TropoCARS count.</p>`);
+};
 
 view.achievements = () => {
   const s = pilotStats(st.flights);
@@ -1770,6 +1787,13 @@ const act = {
     st.bids.push({ id: s.id, flight: s.flight, airline: s.airline, dep: s.dep, arr: s.arr, distNm: s.distNm, type, minutes: blockMinutes(s.distNm, AIRCRAFT[type].kt), uid: `b${Date.now()}`, airlineName: AL[s.airline]?.name, typeName: AIRCRAFT[type].name });
     f.pick = null;
     toast(`${s.flight} ${s.dep}-${s.arr} added to your bids`);
+  },
+  claim(d) {
+    const c = myChallenges().find(x => x.id === d.id);
+    if (!c || !c.done || c.claimed) return;
+    st.claims = { ...(st.claims || {}), [c.id]: Date.now() };
+    charge(c.reward, `Challenge: ${c.title} (not taxed)`);
+    toast(`${c.title}: ${fmtMoney(c.reward)} paid.`);
   },
   unbid(d) { releasePremium(st.bids.filter(b => b.uid === d.id)); st.bids = st.bids.filter(b => b.uid !== d.id); },
   "unbid-all"() { releasePremium(st.bids); st.bids = []; },
