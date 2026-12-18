@@ -13,6 +13,7 @@
  * time, so the module also loads in node; the UI kit comes from the shell's app object.
  */
 import * as F from "./fsm-core.js";
+import * as X from "./fsm-flight-extra.js";
 
 const MIN = 60e3, HOUR = 3600e3;
 const TAXI_MIN = 10;
@@ -1924,6 +1925,73 @@ function filterDialog(st, win) {
 
 /* ================================================================ Flight Info / Flight Detail */
 
+const pathNm = (p) => { let d = 0; for (let i = 1; i < (p || []).length; i++) d += X.distNm(p[i - 1], p[i]) || 0; return p && p.length > 1 ? d : null; };
+const est = (t) => (t == null || !isFinite(t) ? "-" : "~" + F.ddSlashHhmm(t));
+/** The flight's proposed gate departure (filed deptime) as ms near the ADL time. */
+function proposedTime(f) {
+  if (!f.deptime || !/^\d{4}$/.test(f.deptime)) return null;
+  const n = new Date(app.adl());
+  let t = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), +f.deptime.slice(0, 2), +f.deptime.slice(2));
+  if (t - app.adl() > 14 * HOUR) t -= 24 * HOUR; else if (app.adl() - t > 14 * HOUR) t += 24 * HOUR;
+  return t;
+}
+/**
+ * Extra data for Flight Info / Flight Detail (shared/fsm-flight-extra.js): FIRs, the actual (or estimated)
+ * departure, EET boundary times and US entry / exit, fix estimates, filed ETE, progress, squawks, the
+ * ARTCC the aircraft is in and the centre controllers online.
+ */
+function extraFor(r, f) {
+  const D = app.D;
+  const depLL = Dm.aptLL(r.orig), arrLL = Dm.aptLL(r.dest);
+  const h = D.hist.get(r.cs) || {};
+  const rem = X.parseRemarks(r.remarks || f.remarks || "");
+  const depFir = Dm.firFor(r.orig), arrFir = Dm.firFor(r.dest);
+  const live = r.status !== "CNX" && r.status !== "ARR";
+  // Actual departure: wheels up seen in the feed, else (first seen airborne) estimated back from that position.
+  let artd = D.wheelsUp.get(r.cs) ?? null, artdEst = false;
+  if (artd == null && (r.active || r.status === "ARR") && h.firstAir) {
+    artd = X.estimateDeparture({ depLL, firstLL: h.firstLL, firstAt: h.firstSeen, tas: f.tas, gs: f.gs });
+    artdEst = artd != null;
+  }
+  const depBase = artd ?? r.etd ?? null;
+  const eteFiled = X.hhmmToMin(f.eteFiled);
+  // Filed EETs are elapsed times at the filed speed: once the flight has a live ETA, stretch or shrink them to it
+  // (within 20%), so a boundary is never estimated after the flight lands.
+  const k = depBase != null && r.eta && eteFiled ? (r.eta - depBase) / MIN / eteFiled : 1;
+  const eetScale = k >= 0.8 && k <= 1.2 ? k : 1;
+  const pts = X.eetTimes(rem.eet.map((p) => ({ ...p, filed: p.min, min: Math.round(p.min * eetScale) })), depBase);
+  const ee = X.entryExit(pts, { depUs: depFir.us, arrUs: arrFir.us, arrCenter: r.arrCenter });
+  const pgtd = proposedTime(f);
+  const dfixLL = Dm.fixLL(r.dfix, { refLL: depLL, dep: r.orig, arr: r.dest });
+  const afixLL = Dm.fixLL(r.afix, { refLL: arrLL, dep: r.orig, arr: r.dest });
+  const full = live ? Dm.fullPathFor(f) : null;
+  const ahead = live ? D.paths.get(r.cs) || null : null;
+  const pos = f.lat != null && r.active ? [f.lat, f.lon] : null;
+  const prog = live ? X.progress({ totalNm: pathNm(full), toGoNm: r.active ? pathNm(ahead) : pathNm(full), depLL, arrLL, pos }) : null;
+  // On the ground (not yet airborne) the flight is in its departure centre.
+  const curArtcc = pos ? Dm.artccAt(pos[0], pos[1]) : live && !r.active && depFir.us ? r.depCenter || null : null;
+  return {
+    rem, depFir, arrFir, artd, artdEst, depBase, pts, ee, eteFiled, pgtd, pgta: X.proposedArrival(pgtd, eteFiled, TAXI_MIN),
+    edft: X.departureFixEstimate({ depTime: depBase, depLL, fixLL: dfixLL, tas: f.tas }),
+    eaft: X.arrivalFixEstimate({ eta: r.eta, fixLL: afixLL, arrLL }) ?? (r.afix && r.afix !== "OTHER" && r.eta ? r.eta - 12 * MIN : null),
+    ete: r.eta && depBase ? Math.round((r.eta - depBase) / MIN) : r.ete ?? null,
+    eetScale, full, ahead, pos, prog, curArtcc, depLL, arrLL, dfixLL, afixLL,
+    ctrNow: X.centerControllers(curArtcc, D.controllers), ctrArr: X.centerControllers(r.arrCenter, D.controllers),
+    sq: X.squawkCheck(f.squawk, f.asgnSquawk), live,
+  };
+}
+const centerName = (fir, fallback) => (fir?.id ? fir.id : fallback && fallback !== "UNKN" ? fallback : "-");
+/** Show the flight's route on the Map window. */
+function showOnMap(r, f, x) {
+  if (!x.full && !x.pos) { UI.infoBox(`${r.cs}: the route could not be drawn (route not resolved).`, "Show on Map"); return; }
+  const points = [
+    x.depLL && { ll: x.depLL, name: bare(r.orig) }, x.dfixLL && { ll: x.dfixLL, name: r.dfix },
+    ...x.pts.filter((p) => !p.fir && /^\d{2}[NS]\d{3}[EW]$/.test(p.pt)).map((p) => ({ ll: [(+p.pt.slice(0, 2)) * (p.pt[2] === "S" ? -1 : 1), (+p.pt.slice(3, 6)) * (p.pt[6] === "W" ? -1 : 1)], name: p.pt })),
+    x.afixLL && { ll: x.afixLL, name: r.afix }, x.arrLL && { ll: x.arrLL, name: bare(r.dest) },
+  ].filter(Boolean);
+  app.showRoute({ cs: r.cs, path: x.full, ahead: r.active ? x.ahead : null, pos: x.pos, hdg: f.hdg, points });
+}
+
 function flightTitle(label, apt, mode) {
   const t = app.adl(), d = new Date(t);
   const mon = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
@@ -1944,11 +2012,11 @@ function openFlightInfo(apt, mode, op = {}) {
   const cs = String(op.cs).toUpperCase();
   apt = app.norm(apt || app.S.active?.apt || "");
   const win = UI.openWindow({
-    id: `flightInfo|${cs}|${mode}`, icon: "&#8505;", ...geo(op, 720, 330), data: { kind: "flightInfo", apt, mode },
+    id: `flightInfo|${cs}|${mode}`, icon: "&#8505;", ...geo(op, 760, 380), data: { kind: "flightInfo", apt, mode },
     menus: [
       { label: "File", items: () => [{ label: "Save As", act: () => UI.download(`flight_info_${cs}.txt`, fiText(cs, apt, mode)) }, { label: "Print", act: () => UI.printHtml(win.title, `<pre>${esc(fiText(cs, apt, mode))}</pre>`) }, { label: "Close", act: () => win.close() }] },
       { label: "View", items: () => [{ label: "Flight Detail", act: () => app.openComponent("flightDetail", apt, mode, { cs }) }] },
-      { label: "Help", items: () => [{ label: "Flight Information", act: () => helpBox("Flight Information", "<p>Flight Info shows the general ADL data of one flight. Highlighted (red) delay and cancel codes apply to the flight: GDP controlled by a GDP, DAS delay assignment, GSD ground stop delay, TOD ETD timed out (minutes); TO time-out cancel, DV diverted / rerouted. DO is red Y when the flight dropped out. ENTRY, EXIT and TMA-RT are not available on VATSIM.</p>") }] },
+      { label: "Help", items: () => [{ label: "Flight Information", act: () => helpBox("Flight Information", "<p>Flight Info shows the general ADL data of one flight. Highlighted (red) delay and cancel codes apply to the flight: GDP controlled by a GDP, DAS delay assignment, GSD ground stop delay, TOD ETD timed out (minutes); TO time-out cancel, DV diverted / rerouted. DO is red Y when the flight dropped out. ENTRY and EXIT come from the EET/ times in the remarks (the first and last US boundary); ~ marks a time estimated from where the flight was first seen airborne. Squawk is set / assigned (red when they differ). TMA-RT is not available on VATSIM.</p>") }] },
     ],
     render: (w) => renderFlightInfo(w, cs, apt, mode),
   });
@@ -1960,7 +2028,8 @@ function fiData(cs, apt, mode) {
   const m = r._model;
   const ctd = m ? (m.exempt ? null : m.edct) : r.ctd;
   const cta = m ? (m.exempt ? null : m.cta) : r.cta;
-  return { r, m, ctd, cta, fl: flightFlags(r, Date.now()) };
+  const f = r.f || app.flight(cs) || {};
+  return { r, m, ctd, cta, f, fl: flightFlags(r, Date.now()), x: extraFor(r, f) };
 }
 function fiText(cs, apt, mode) {
   const x = fiData(cs, apt, mode);
@@ -1968,8 +2037,9 @@ function fiText(cs, apt, mode) {
   const { r, ctd, cta, fl } = x;
   const on = (o) => Object.entries(o).filter(([, v]) => v).map(([k]) => k).join(" ") || "-";
   return [`ADL Date/Time: ${adlDate(app.adl())} ${adlTime(app.adl())}    Status: ${infoStatus(r)}`, `Flight ID: ${r.acid || r.cs}    Aircraft Type: ${r.type || "-"}`,
-    `Orig: ${bare(r.orig)}(${r.depCenter || "-"})/${r.dfix && r.dfix !== "OTHER" ? r.dfix : "-"}    Dest: ${bare(r.dest)}(${r.arrCenter || "-"})/${r.afix && r.afix !== "OTHER" ? r.afix : "-"}`,
-    `ETD: ${ddOr(r.etd, r.etdPre || "")}  ENTRY: -  EXIT: -  ETA: ${ddOr(r.eta, r.etaPre || "")}  ETE: ${r.ete ?? "-"}`,
+    `Orig: ${bare(r.orig)}(${centerName(x.x.depFir, r.depCenter)})/${r.dfix && r.dfix !== "OTHER" ? r.dfix : "-"}    Dest: ${bare(r.dest)}(${r.arrCenter || "-"})/${r.afix && r.afix !== "OTHER" ? r.afix : "-"}`,
+    `ETD: ${x.x.artd != null ? (x.x.artdEst ? "~A" : "A") + F.ddSlashHhmm(x.x.artd) : ddOr(r.etd, r.etdPre || "")}  ENTRY: ${x.x.ee.entry ? est(x.x.ee.entry.t) + " " + x.x.ee.entry.center : "-"}  EXIT: ${x.x.ee.exit ? est(x.x.ee.exit.t) + " " + x.x.ee.exit.center : "-"}  ETA: ${ddOr(r.eta, r.etaPre || "")}  ETE: ${x.x.ete ?? "-"}`,
+    `Squawk: ${x.x.sq.set}/${x.x.sq.assigned}  Progress: ${x.x.prog ? `${x.x.prog.pct}% (${x.x.prog.flown}/${x.x.prog.total} nm)` : "-"}  Center: ${x.x.curArtcc || "-"}`,
     `Ctl Element: ${ctd ? bare(r.ctlElement || apt) : "-"}  Ctl Program: ${ctd ? bare(r.ctlElement || apt) : "-"}  CTD: ${ddOr(ctd)}  CTA: ${ddOr(cta)}`, `TMA-RT: -`,
     `Delay: ${on(fl.delay)}    Cancel: ${on(fl.cancel)}    DO: ${fl.do ? "Y" : "-"}`].join("\n");
 }
@@ -1979,21 +2049,27 @@ function renderFlightInfo(win, cs, apt, mode) {
   for (const b of win.toolbar.querySelectorAll("[data-tb]")) b.onclick = () => (b.dataset.tb === "save" ? UI.download(`flight_info_${cs}.txt`, fiText(cs, apt, mode)) : UI.printHtml(win.title, `<pre>${esc(fiText(cs, apt, mode))}</pre>`));
   const x = fiData(cs, apt, mode);
   if (!x) { win.body.innerHTML = `<div class="fill"><div class="grow" style="padding:16px">${esc(cs)} is no longer in the ADL (VATSIM feed).</div><div class="jdlgBtns"><button class="jbtn" data-c>Close</button></div></div>`; win.body.querySelector("[data-c]").onclick = () => win.close(); return; }
-  const { r, ctd, cta, fl } = x;
+  const { r, ctd, cta, fl, f } = x;
+  const e = x.x;
   const L = (l) => `<td class="fm-l">${esc(l)}</td>`, V = (v, cls = "") => `<td class="fm-v ${cls}">${v}</td>`;
   const fix = (f) => (f && f !== "OTHER" ? f : "-");
+  const etdCell = e.artd != null ? `${e.artdEst ? "~A" : "A"}${dd(e.artd)}` : ddOr(r.etd, r.etdPre || "");
+  const bnd = (b) => (b ? `${est(b.t)} <span class="fm-dim">${esc(b.center)}</span>` : "-");
+  const ctrs = e.ctrNow.length ? e.ctrNow.map((c) => `${esc(c.callsign)} ${esc(c.freq || "")}`).join(", ") : e.curArtcc ? "none online" : "";
   win.body.innerHTML = `<div class="fill"><div class="grow fm-panel"><table class="fm-fi">
     <tr class="fm-sep">${L("ADL Date/Time:")}${V(`${adlDate(app.adl())} ${adlTime(app.adl())}`)}<td></td><td></td>${L("Status:")}${V(esc(infoStatus(r)))}<td></td><td></td><td></td><td></td></tr>
     <tr>${L("Flight ID:")}${V(esc(r.acid || r.cs))}<td></td><td></td>${L("Aircraft Type:")}${V(esc(r.type || "-"))}</tr>
-    <tr>${L("Orig:")}${V(esc(`${bare(r.orig)}(${r.depCenter && r.depCenter !== "UNKN" ? r.depCenter : "-"})/${fix(r.dfix)}`))}<td></td><td></td>${L("Dest:")}${V(esc(`${bare(r.dest)}(${r.arrCenter || "-"})/${fix(r.afix)}`))}</tr>
+    <tr>${L("Orig:")}${V(esc(`${bare(r.orig)}(${centerName(e.depFir, r.depCenter)})/${fix(r.dfix)}`))}<td></td><td></td>${L("Dest:")}${V(esc(`${bare(r.dest)}(${r.arrCenter || "-"})/${fix(r.afix)}`))}</tr>
     <tr class="fm-gap"><td colspan="10"></td></tr>
-    <tr>${L("ETD:")}${V(ddOr(r.etd, r.etdPre || ""))}${L("ENTRY:")}${V("-")}${L("EXIT:")}${V("-")}${L("ETA:")}${V(ddOr(r.eta, r.etaPre || ""))}${L("ETE:")}${V(r.ete ?? "-")}</tr>
+    <tr>${L("ETD:")}${V(etdCell)}${L("ENTRY:")}${V(bnd(e.ee.entry))}${L("EXIT:")}${V(bnd(e.ee.exit))}${L("ETA:")}${V(ddOr(r.eta, r.etaPre || ""))}${L("ETE:")}${V(e.ete ?? "-")}</tr>
     <tr>${L("Ctl Element:")}${V(ctd ? esc(bare(r.ctlElement || apt)) : "-")}${L("Ctl Program:")}${V(ctd ? esc(bare(r.ctlElement || apt)) : "-")}${L("CTD:")}${V(ddOr(ctd))}${L("CTA:")}${V(ddOr(cta))}</tr>
-    <tr>${L("TMA-RT:")}${V("-")}</tr>
+    <tr>${L("TMA-RT:")}${V("-")}${L("Squawk:")}${V(`<span class="${e.sq.mismatch ? "fm-red" : ""}">${e.sq.set} / ${e.sq.assigned}</span>`)}${L("Progress:")}<td class="fm-v" colspan="3">${e.prog ? `${e.prog.pct}% &middot; ${e.prog.flown} / ${e.prog.total} nm` : "-"}</td></tr>
+    <tr>${L("Center:")}<td class="fm-v" colspan="5">${e.curArtcc ? `${esc(e.curArtcc)} ${ctrs ? `<span class="fm-dim">(${ctrs})</span>` : ""}` : r.active ? "Outside US ARTCCs" : "-"}</td>${L("Filed ETE:")}${V(e.eteFiled ? X.minToHhmm(e.eteFiled) : "-")}</tr>
     <tr class="fm-gap"><td colspan="10"></td></tr>
     <tr>${L("Delay:")}<td class="fm-v" colspan="3">${codes(fl.delay, { TOD: fl.todMin })}</td>${L("Cancel:")}<td class="fm-v" colspan="3">${codes(fl.cancel, { TO: fl.toMin })}</td>${L("DO:")}${V(fl.do ? '<span class="fm-red">Y</span>' : "-")}</tr>
-    </table></div><div class="jdlgBtns" style="position:relative"><button class="jbtn" data-fd>Flight Detail</button><button class="jbtn" data-c style="position:absolute;right:8px">Close</button></div></div>`;
+    </table></div><div class="jdlgBtns" style="position:relative"><button class="jbtn" data-fd>Flight Detail</button><button class="jbtn" data-map>Show on Map</button><button class="jbtn" data-c style="position:absolute;right:8px">Close</button></div></div>`;
   win.body.querySelector("[data-fd]").onclick = () => app.openComponent("flightDetail", apt, mode, { cs });
+  win.body.querySelector("[data-map]").onclick = () => showOnMap(r, f, e);
   win.body.querySelector("[data-c]").onclick = () => win.close();
 }
 
@@ -2018,19 +2094,20 @@ function fdText(win) {
 }
 function renderFlightDetail(win, cs, apt, mode) {
   win.setTitle(flightTitle("Flight Detail", apt, mode));
-  win.setToolbar(UI.toolBtn("save", UI.ICON.save, "Save As") + UI.toolBtn("print", UI.ICON.print, "Print"));
-  for (const b of win.toolbar.querySelectorAll("[data-tb]")) b.onclick = () => (b.dataset.tb === "save" ? UI.download(`flight_detail_${cs}.txt`, fdText(win)) : UI.printHtml(win.title, win.body.querySelector(".fm-fd")?.outerHTML || ""));
+  win.setToolbar(UI.toolBtn("save", UI.ICON.save, "Save As") + UI.toolBtn("print", UI.ICON.print, "Print") + `<button class="jbtn" data-tb="map" style="margin-left:6px">Show on Map</button>`);
   const keep = win.body.querySelector(".grow")?.scrollTop || 0;
   const x = fiData(cs, apt, mode);
+  for (const b of win.toolbar.querySelectorAll("[data-tb]")) b.onclick = () => (b.dataset.tb === "save" ? UI.download(`flight_detail_${cs}.txt`, fdText(win)) : b.dataset.tb === "map" ? x && showOnMap(x.r, x.f, x.x) : UI.printHtml(win.title, win.body.querySelector(".fm-fd")?.outerHTML || ""));
   if (!x) { win.body.innerHTML = `<div style="padding:16px">${esc(cs)} is no longer in the ADL (VATSIM feed).</div>`; return; }
-  const { r, m, ctd, cta, fl } = x;
-  const f = r.f || app.flight(cs) || {};
+  const { r, m, ctd, cta, fl, f } = x;
+  const e = x.x;
   const pr = procedures(r.route);
   const fix = (v) => (v && v !== "OTHER" ? v : "-");
   const L = (l, cls = "") => `<td class="fm-l ${cls}">${esc(l)}</td>`, V = (v) => `<td class="fm-v">${v == null || v === "" ? "-" : v}</td>`;
   const T = (t, pre = "") => ddOr(t, pre);
-  const proposed = f.deptime && /^\d{4}$/.test(f.deptime) ? (() => { const n = new Date(app.adl()); return Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate(), +f.deptime.slice(0, 2), +f.deptime.slice(2)); })() : null;
-  const actualDep = r.active || r.status === "ARR" ? r.etd : null;
+  const proposed = e.pgtd;
+  const actualDep = e.artd;
+  const A = (t) => (t == null ? "-" : (e.artdEst ? "~" : "") + dd(t));
   const actualArr = r.status === "ARR" ? r.eta : null;
   const cete = ctd && cta ? Math.round((cta - ctd) / MIN) : null;
   const oete = r.oeta && r.oetd ? Math.round((r.oeta - r.oetd) / MIN) : null;
@@ -2045,22 +2122,22 @@ function renderFlightDetail(win, cs, apt, mode) {
       <tr>${L("Aircraft Type:")}${V(esc(r.type))}${L("Aircraft Category:")}${V(({ J: "Jet", T: "Turbo", P: "Prop" })[r.cat] || "Unknown")}${L("Aircraft Class:")}${V(({ S: "Small", L: "Large", H: "Heavy", J: "Super" })[r.cls] || "Unknown")}</tr>
       <tr>${L("Major:")}${V(r.major && r.major !== "GA" ? esc(r.major) : "-")}${L("CDM_Participant:")}${V(esc(r.cdm || "N"))}${L("User:")}${V(esc({ C: "Air Carrier", F: "Air Cargo", T: "Air Taxi", M: "Military", G: "General Aviation", O: "Other" }[r.user] || "Unknown"))}</tr></table>
     <table class="fm-t4"><tr class="fm-sh"><td></td><td>Departure</td><td>GCD</td><td>Arrival</td><td>ADL Element</td></tr>
-      <tr>${L("Airport/Center:")}${V(esc(`${bare(r.orig)} / ${r.depCenter || "-"}`))}${V(r.gcd ?? "-")}${V(esc(`${bare(r.dest)} / ${r.arrCenter || "-"}`))}<td class="fm-v fm-el"></td></tr>
-      <tr>${L("Fix/Estimate:")}${V(esc(`${fix(r.dfix)} / -`))}<td></td>${V(esc(`${fix(r.afix)} / ${r.afix && r.afix !== "OTHER" && r.eta ? dd(r.eta - 12 * MIN) : "-"}`))}<td class="fm-v fm-el">DFIX / EDFT / AFIX / EAFT</td></tr>
+      <tr>${L("Airport/Center:")}${V(esc(`${bare(r.orig)} / ${centerName(e.depFir, r.depCenter)}`))}${V(r.gcd ?? "-")}${V(esc(`${bare(r.dest)} / ${centerName(e.arrFir, r.arrCenter)}`))}<td class="fm-v fm-el"></td></tr>
+      <tr>${L("Fix/Estimate:")}${V(esc(`${fix(r.dfix)} / ${fix(r.dfix) !== "-" ? est(e.edft) : "-"}`))}<td></td>${V(esc(`${fix(r.afix)} / ${fix(r.afix) !== "-" ? est(e.eaft) : "-"}`))}<td class="fm-v fm-el">DFIX / EDFT / AFIX / EAFT</td></tr>
       <tr>${L("Procedure:")}${V(esc(`${pr.dp || "-"} / ${pr.dtrsn || "-"}`))}<td></td>${V(esc(`${pr.star || "-"} / ${pr.strsn || "-"}`))}<td class="fm-v fm-el">DP / DTRSN / STAR / STRSN</td></tr></table>
     <table class="fm-t9"><tr class="fm-sh"><td></td><td>Gate</td><td>Runway</td><td>Entry</td><td>Exit</td><td>Runway</td><td>Gate</td><td>En Route</td><td>ADL Element</td></tr>
       ${grid([
-        ["Estimated:", "", T(r.etd, r.etdPre || ""), "-", "-", T(r.eta, r.etaPre || ""), "", r.ete ?? "-", "ETD / ENTRY / EXIT / ETA / ETE"],
+        ["Estimated:", "", r.etd != null ? T(r.etd, r.etdPre || "") : e.artd != null ? (e.artdEst ? "~A" : "A") + dd(e.artd) : "-", e.ee.entry ? `${est(e.ee.entry.t)} ${esc(e.ee.entry.center)}` : "-", e.ee.exit ? `${est(e.ee.exit.t)} ${esc(e.ee.exit.center)}` : "-", T(r.eta, r.etaPre || ""), "", e.ete ?? "-", "ETD / ENTRY / EXIT / ETA / ETE"],
         ["Controlled:", "", T(ctd), "", "", T(cta), "", cete ?? "-", "CTD / CTA / CETE"],
         ["TMA-RT:", "", "-", "", "", "", "", "", "ETD"],
         "-",
         ["Scheduled:", "-", "", "", "", "", "-", "", "SGTD / SGTA"],
-        ["Proposed:", T(proposed), "", "", "", "", "-", "-", "PGTD / PGTA / PETE"],
+        ["Proposed:", T(proposed), "", "", "", "", T(e.pgta), e.eteFiled ?? "-", "PGTD / PGTA / PETE"],
         ["Airline:", "-", "-", "", "", "-", "-", "", "LGTD / LRTD / LRTA / LGTA"],
         "-",
         ["Initial Estimate:", T(r.igtd), "", "-", "", "", T(r.igta), "", "IGTD / IENTRY / IGTA"],
         "-",
-        ["Actual(TFMS):", "", T(actualDep), "", "", T(actualArr), "", actualDep && actualArr ? Math.round((actualArr - actualDep) / MIN) : "-", "ARTD / ARTA / ETE"],
+        ["Actual(TFMS):", "", A(actualDep), "", "", T(actualArr), "", actualDep && actualArr ? Math.round((actualArr - actualDep) / MIN) : "-", "ARTD / ARTA / ETE"],
         ["Actual(Airline):", "-", "-", "", "", "-", "-", "", "OUT / OFF / ON / IN"],
         "-",
         ["Earliest:", "", "-", "-", "", "-", "", "", "ERTD / EENTRY / ERTA"],
@@ -2077,11 +2154,65 @@ function renderFlightDetail(win, cs, apt, mode) {
     <div style="display:flex;gap:6px;margin-top:4px"><table class="fm-box" style="flex:1"><tr>${L("Absolute Delay (Max(0, ETA - (IGTA - Taxi))):")}${V(r.absDelay ?? 0)}</tr><tr>${L("Schedule Variation (ETA - (IGTA - Taxi)):")}${V(sv ?? "-")}</tr><tr>${L("Program Delay (Max(0, CTA - BETA)):")}${V(m ? m.delayMin : r.progDelay ?? 0)}</tr></table>
       <table class="fm-box" style="flex:1"><tr>${L("Div Recovery:")}${V("-")}</tr><tr>${L("Pilot (VATSIM):")}${V(esc(r.pilot || f.name || "-"))}</tr><tr>${L("Rules / Filed Alt:")}${V(esc(`${r.rules || f.rules || "-"} / ${r.alt || f.fpAlt ? "FL" + Math.round((r.alt || f.fpAlt) / 100) : "-"}`))}</tr>
       <tr>${L("Position:")}${V(f.lat != null ? esc(`${(+f.lat).toFixed(2)} ${(+f.lon).toFixed(2)}  ${f.alt || 0} ft  ${f.gs || 0} kt`) : "-")}</tr></table></div>
+    ${vatsimPanel(r, f, e)}
     <div class="fm-sub">Route</div><div class="fm-route">${esc(r.route || "-")}</div>
-    ${r.remarks ? `<div class="fm-sub">Remarks</div><div class="fm-route">${esc(r.remarks)}</div>` : ""}
+    ${boundaryPanel(r, e)}
+    ${remarksPanel(r, e)}
     <div class="fm-sub">Event History</div><table class="jtable fm-ev"><thead><tr><th>Time</th><th>Event</th></tr></thead><tbody>${ev.length ? ev.map((e) => `<tr><td>${dd(e.t)}Z</td><td>${esc(e.text)}</td></tr>`).join("") : '<tr><td colspan="2">No events recorded yet: the history starts when a data set with this flight is open.</td></tr>'}</tbody></table>
   </div></div></div>`;
   win.body.querySelector(".grow").scrollTop = keep;
+}
+
+/** VATSIM panel of the Flight Detail: flight plan, connection, transponder, position, progress, controllers. */
+function vatsimPanel(r, f, e) {
+  const L = (l) => `<td class="fm-l">${esc(l)}</td>`, V = (v) => `<td class="fm-v">${v == null || v === "" ? "-" : v}</td>`;
+  const now = Date.now();
+  const logon = f.logon ? Date.parse(f.logon) : null;
+  const online = logon && !f.prefile ? Math.round((now - logon) / MIN) : null;
+  const fuel = X.hhmmToMin(f.fuel);
+  const fl = (ft) => (ft ? (ft >= 18000 ? "FL" + Math.round(ft / 100) : `${ft} ft`) : "-");
+  const altDiff = f.alt && f.fpAlt && r.active ? f.alt - f.fpAlt : null;
+  const bar = e.prog ? `<span class="fm-prog"><span style="width:${e.prog.pct}%"></span></span>` : "";
+  const ctr = (list, id) => (!id ? "-" : `${esc(id)}: ${list.length ? list.map((c) => `${esc(c.callsign)} <span class="fm-dim">${esc(c.freq || "")}${c.name ? " " + esc(c.name) : ""}</span>`).join(", ") : '<span class="fm-dim">no centre controller online</span>'}`);
+  return `<div class="fm-sub">VATSIM</div>
+    <div style="display:flex;gap:6px"><table class="fm-box" style="flex:1">
+      <tr>${L("CID / Pilot:")}${V(esc(`${f.cid ?? "-"} / ${f.name || r.pilot || "-"}`))}</tr>
+      <tr>${L(f.prefile ? "Prefiled:" : "Logon / Online:")}${V(logon ? `${dd(logon)}Z${online != null ? ` &middot; ${X.minToHhmm(online)}` : ""}` : "-")}</tr>
+      <tr>${L("Equipment:")}${V(esc(f.equip || r.type || "-"))}</tr>
+      <tr>${L("Filed TAS / Altitude:")}${V(`${f.tas ? f.tas + " kt" : "-"} / ${fl(f.fpAlt)}`)}</tr>
+      <tr>${L("Filed ETE / Fuel:")}${V(`${e.eteFiled ? X.minToHhmm(e.eteFiled) : "-"} / ${fuel ? X.minToHhmm(fuel) : "-"}${e.eteFiled && fuel ? ` <span class="fm-dim">(${X.minToHhmm(fuel - e.eteFiled)} reserve)</span>` : ""}`)}</tr>
+      <tr>${L("Alternate:")}${V(esc(f.altn ? bare(f.altn) : "-"))}</tr>
+      <tr>${L("Flight plan revision:")}${V(f.fpRev ?? "-")}</tr>
+    </table><table class="fm-box" style="flex:1">
+      <tr>${L("Squawk set / assigned:")}${V(`<span class="${e.sq.mismatch ? "fm-red" : ""}">${e.sq.set} / ${e.sq.assigned}${e.sq.mismatch ? " MISMATCH" : ""}</span>`)}</tr>
+      <tr>${L("Altitude (filed):")}${V(r.active ? `${(f.alt || 0).toLocaleString("en-US")} ft (${fl(f.fpAlt)})${altDiff != null && Math.abs(altDiff) >= 1000 ? ` <span class="fm-dim">${altDiff > 0 ? "+" : ""}${altDiff.toLocaleString("en-US")}</span>` : ""}` : "-")}</tr>
+      <tr>${L("Groundspeed / Heading:")}${V(r.active ? `${f.gs || 0} kt / ${String(f.hdg ?? 0).padStart(3, "0")}&deg;` : "-")}</tr>
+      <tr>${L("Position:")}${V(e.pos ? `${e.pos[0].toFixed(2)} ${e.pos[1].toFixed(2)}` : "-")}</tr>
+      <tr>${L("Progress:")}${V(e.prog ? `${bar} ${e.prog.pct}% &middot; flown ${e.prog.flown.toLocaleString("en-US")} nm &middot; to go ${e.prog.toGo.toLocaleString("en-US")} nm &middot; route ${e.prog.total.toLocaleString("en-US")} nm` : "-")}</tr>
+      <tr>${L("Current ARTCC:")}${V(e.curArtcc ? ctr(e.ctrNow, e.curArtcc) + (e.pos ? "" : ' <span class="fm-dim">(on the ground)</span>') : "-")}</tr>
+      <tr>${L("Arrival ARTCC:")}${V(ctr(e.ctrArr, r.arrCenter))}</tr>
+    </table></div>
+    ${e.pos && !e.curArtcc ? '<div class="fm-dim" style="padding:0 6px">Outside the US ARTCC boundaries.</div>' : ""}
+    ${e.artdEst ? `<div class="fm-dim" style="padding:0 6px">~ estimated: ${esc(r.cs)} was first seen airborne, so its departure (ARTD ~${dd(e.artd)}) is worked back from where it was first seen at 90% of its speed; ENTRY, EXIT, EDFT and boundary times follow from it.</div>` : ""}`;
+}
+/** Boundary times from the EET/ remarks: each FIR (and lat/lon point) with its estimated clock time. */
+function boundaryPanel(r, e) {
+  if (!e.pts.length) return "";
+  const mark = (p) => (p === e.ee.entry ? "US entry" : p === e.ee.usEntry ? "First domestic ARTCC" : p === e.ee.arrEntry ? "Arrival ARTCC" : p === e.ee.exit ? "US exit" : "");
+  return `<div class="fm-sub">Boundary Times (EET, from ${e.artd != null ? (e.artdEst ? "estimated " : "") + "actual departure" : "ETD"} ${e.depBase ? dd(e.depBase) + "Z" : "-"}${e.eetScale !== 1 ? `, filed times scaled ${Math.round(e.eetScale * 100)}% to the ETA` : ""})</div>
+    <table class="jtable fm-ev"><thead><tr><th>Point</th><th>Centre</th><th>Elapsed</th><th>Estimate</th><th></th></tr></thead><tbody>
+    ${e.pts.map((p) => { const k = mark(p); return `<tr class="${k ? "fm-hlrow" : ""}"><td>${esc(p.pt)}</td><td>${p.fir ? esc(p.center) + (p.us ? " (US)" : "") : '<span class="fm-dim">position</span>'}</td><td>+${X.minToHhmm(p.filed ?? p.min)}</td><td>${est(p.t)}</td><td>${k}</td></tr>`; }).join("")}</tbody></table>`;
+}
+/** Remarks: item 18 indicators decoded, then the raw text. */
+function remarksPanel(r, e) {
+  const rem = e.rem;
+  if (!rem.raw) return "";
+  const rows = rem.fields.filter((f) => f.key !== "EET");
+  const flags = [rem.voice && `Voice: ${rem.voice}`, rem.tcas && "TCAS", rem.simbrief && "SimBrief flight plan"].filter(Boolean).join(" &middot; ");
+  return `<div class="fm-sub">Remarks</div>
+    ${rows.length ? `<table class="jtable fm-ev"><thead><tr><th>Item</th><th>Meaning</th><th>Value</th><th>Decoded</th></tr></thead><tbody>${rows.map((f) => `<tr><td>${esc(f.key)}</td><td>${esc(f.label)}</td><td>${esc(f.value)}</td><td>${esc(f.decoded || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${flags ? `<div style="padding:2px 6px">${flags}</div>` : ""}
+    <div class="fm-route">${esc(r.remarks || "")}</div>`;
 }
 
 /* ================================================================ Search By Callsign */
@@ -2119,6 +2250,10 @@ function openSearch(apt, mode, op = {}) {
 
 const STYLE = `
 .fm-hdr { white-space: nowrap; overflow: hidden; }
+.fm-dim { color: #555; font-weight: normal; }
+.fm-prog { display: inline-block; width: 80px; height: 9px; border: 1px solid #555; background: #fff; vertical-align: -1px; }
+.fm-prog > span { display: block; height: 100%; background: #3a6fd8; }
+.fm-ev tr.fm-hlrow td { background: #ffffc0; font-weight: bold; }
 .fm-tabs { padding-top: 2px; }
 .fm-note { background: #ffffe1; border: 1px solid #c8c890; margin: 0 8px 3px; padding: 2px 6px; font-weight: normal; }
 .fm-plot { flex: 1; min-height: 120px; position: relative; overflow: hidden; margin: 0 6px; border: 1px solid #a0a0a0; background: var(--panel); }
