@@ -114,3 +114,18 @@ nothing on and leaves CRC's line alone.
 The other user of `mcaExecute` is the EDST MCA itself. The CRC `.openurl` aliases and the `?cmd=` / `?acid=` URL
 intent they used were removed in Nov 2026 (vUSALink App and Lite replace them); don't bring back a URL that sends
 CPDLC.
+
+## FSM tab (fsm.html) and the Command Center
+
+The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) open `fsm.html?apt=…[&gdt=1]` in a tab named
+`vatflow-fsm`; a tab already open is reused (`window.open("", "vatflow-fsm")`, then `{t:'open', apt, gdt}` on the
+`vatflow-fsm` BroadcastChannel; the FSM answers `open-ack`). Keep these message shapes in step on both sides:
+`ping`/`pong`, `fsm-up`, `advs?` → `{t:'advs', list}` (the CC's browser-only advisories, only while the hub is offline),
+`adv-local {advisory}` and `adv-end {id}` (FSM → CC while the hub is offline), `program {apt, id, proposed}`.
+
+Programs issued in GDT mode (`shared/fsm-gdt.js`) are hub `cc-add` advisories: `kind` gdp/gs/free, `gdp {aar, start, end,
+max, avg, scope, reason}`, `gdt {type, start, end, rates, popups, reserve, delayLimit, dasMult, earliestRslotMin, scope,
+include, ctl, causal, stats, cumStart, op}` and, for an actual GDP, `edcts`/`dla`/`revised`. The hub keeps `gdt` through
+`cleanJson` (16 KB, 120 keys per object, 400 per array), so per-flight control types are arrays: `gdt.ctl = {DAS: [cs…],
+RSLOT: […], COMP: […]}` (read by `fsm-data.js` `record`). Purge = `cc-end` + a `free` advisory. ECR = hub `cc-edct
+{id, cs, t, dla}` (t = 0 releases the flight). The old in-page FSM window is kept as "FSM quick view".
