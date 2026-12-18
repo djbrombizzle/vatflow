@@ -400,7 +400,7 @@ async function loadLive() {
   for (const el of document.querySelectorAll(".count[data-live]")) { el.textContent = live.flights.length; el.hidden = !live.flights.length; }
   fillLanding();
 }
-const LIVE_PHASE = { Preflight: "At the gate", Airborne: "In flight", Landed: "Landed" };
+const LIVE_PHASE = { Preflight: "Before take-off", Airborne: "In flight", Landed: "Landed" };
 /** Share of the planned distance already covered, 0 to 1, or null when an airport is not known. */
 function liveProgress(f) {
   const a = AIRPORTS[f.dep], b = AIRPORTS[f.arr];
@@ -1554,8 +1554,8 @@ view.tracker = () => page("TropoCARS", "The desktop app that records your flight
     <div class="card"><header>How a flight works</header><div class="body"><ol class="steps">
       <li><b>Bid</b> on a flight here (Schedules or Dispatcher).</li>
       <li><b>Start TropoCARS</b> and sign in with your Tropo account. It shows your next bid.</li>
-      <li><b>Start Flight</b> once your simulator is running, then fly. It records the flight time and the landing rate at touchdown, and nothing else: it does not check the aircraft or the route.</li>
-      <li><b>End Flight</b> after you land. The flight is filed to your logbook, you are paid for the time flown, and you now sit at the arrival airport.</li>
+      <li><b>Start Flight</b> once your simulator is running, then fly. The clock starts when you release the parking brake for pushback and stops when you shut down all engines after landing. It records the flight time and the landing rate at touchdown, and nothing else: it does not check the aircraft or the route.</li>
+      <li><b>End Flight</b> after you land and shut down. The flight is filed to your logbook, you are paid for the time flown, and you now sit at the arrival airport.</li>
     </ol></div></div>
   </div>`);
 

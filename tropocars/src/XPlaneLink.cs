@@ -21,6 +21,11 @@ namespace TropoCars
             "sim/flightmodel/position/longitude",
             "sim/flightmodel/position/elevation",          // metres above sea level
             "sim/flightmodel/position/true_psi",           // true heading, degrees
+            "sim/cockpit2/controls/parking_brake_ratio",   // 0 released to 1 set
+            "sim/flightmodel/engine/ENGN_running[0]",      // 1 when the engine is running; engines 1 to 4
+            "sim/flightmodel/engine/ENGN_running[1]",
+            "sim/flightmodel/engine/ENGN_running[2]",
+            "sim/flightmodel/engine/ENGN_running[3]",
         };
         const int PerSecond = 30;
 
@@ -98,6 +103,8 @@ namespace TropoCars
             m.Lon = values[5];
             m.AltFt = values[6] * 3.28084;
             m.HeadingDeg = values[7];
+            m.ParkingBrake = values[8] >= 0.5f;
+            m.EnginesRunning = values[9] != 0 || values[10] != 0 || values[11] != 0 || values[12] != 0;
             Action<SimSample> on = Sample;
             if (on != null) on(m);
             return true;

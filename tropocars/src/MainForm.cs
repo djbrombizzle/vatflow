@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -27,7 +28,9 @@ namespace TropoCars
         Bid flying;                 // the bid being flown, null when not flying
         string flyingSim = "";
         string pilotName = "", location = "", notice = "";
-        bool busy, canStart, reporting;
+        bool busy, canStart, reporting, updating;
+        Form presence;              // the "are you still there?" window, null when not asking
+        NotifyIcon tray;
         DateTime reportedAt = DateTime.MinValue;
         const double ReportEverySec = 15;
 
@@ -36,7 +39,7 @@ namespace TropoCars
         Panel main, login, card;
         TextBox email, password;
 
-        public MainForm()
+        public MainForm(bool checkForUpdate)
         {
             Text = "TropoCARS";
             ClientSize = new Size(480, 560);
@@ -65,10 +68,112 @@ namespace TropoCars
                 link.Start();
             }
             tick.Interval = 500;
-            tick.Tick += delegate { Redraw(); ReportPosition(); };
+            tick.Tick += delegate { Redraw(); ReportPosition(); CheckPresence(); };
             tick.Start();
             ShowSignedIn(hub.Token.Length > 0);
             if (hub.Token.Length > 0) LoadBids();
+            if (checkForUpdate) CheckForUpdate();
+        }
+
+        /* ---------- updates ---------- */
+
+        /// <summary>On start: if a newer TropoCARS is released, download it, swap the program and restart.</summary>
+        void CheckForUpdate()
+        {
+            string exe = Application.ExecutablePath;
+            UpdateInfo found = null;
+            Task.Factory.StartNew(delegate { found = Updater.Check(AppInfo.Version); return ""; })
+            .ContinueWith(delegate(Task<string> t)
+            {
+                // Never in the middle of a flight: the next start updates instead.
+                if (found == null || flying != null) return;
+                updating = true;
+                notice = "Updating TropoCARS to version " + found.Version + "...";
+                Redraw();
+                Task.Factory.StartNew(delegate { return Updater.Install(found, exe); })
+                .ContinueWith(delegate(Task<string> done)
+                {
+                    string problem = done.IsFaulted ? "The update failed." : done.Result;
+                    if (problem.Length == 0)
+                    {
+                        try { Process.Start(exe, Updater.RestartArg); Application.Exit(); return; }
+                        catch (Exception) { problem = "The update is installed. Close TropoCARS and open it again."; }
+                    }
+                    updating = false;
+                    version.Text = "V" + AppInfo.Version;
+                    notice = "Version " + found.Version + " is out. " + problem + " You can also download it at vatflow.io/tropo.";
+                    Redraw();
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        /* ---------- still there? ---------- */
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct FlashInfo { public uint Size; public IntPtr Window; public uint Flags; public uint Count; public uint Timeout; }
+        [DllImport("user32.dll")]
+        static extern bool FlashWindowEx(ref FlashInfo info);
+        const uint FlashStop = 0, FlashAll = 3, FlashTimer = 4;
+
+        void Flash(bool on)
+        {
+            try
+            {
+                FlashInfo f = new FlashInfo();
+                f.Size = (uint)Marshal.SizeOf(typeof(FlashInfo)); f.Window = Handle;
+                f.Flags = on ? FlashAll | FlashTimer : FlashStop; f.Count = on ? uint.MaxValue : 0;
+                FlashWindowEx(ref f);
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>
+        /// The aircraft has stood still for 45 minutes between pushback and take-off: flash the taskbar button,
+        /// show a notification and ask. The clock waits until the pilot answers or the aircraft moves.
+        /// </summary>
+        void CheckPresence()
+        {
+            bool ask = flying != null && tracker.AwaitingPresence;
+            if (ask && presence == null)
+            {
+                Flash(true);
+                System.Media.SystemSounds.Exclamation.Play();
+                try
+                {
+                    if (tray == null) { tray = new NotifyIcon(); tray.Icon = Icon; tray.Text = "TropoCARS"; tray.BalloonTipClicked += delegate { Activate(); if (presence != null) presence.Activate(); }; }
+                    tray.Visible = true;
+                    tray.ShowBalloonTip(30000, "TropoCARS: are you still there?", flying.Flight + " has not moved for 45 minutes. The flight clock is stopped until you answer.", ToolTipIcon.Warning);
+                }
+                catch (Exception) { }
+
+                Form f = new Form();
+                f.Text = "TropoCARS"; f.ClientSize = new Size(360, 150); f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.MaximizeBox = false; f.MinimizeBox = false; f.TopMost = true; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.CenterScreen;
+                f.BackColor = Bg; f.ForeColor = Text1; f.Font = Ui; f.Icon = Icon;
+                Label q = Add(f, new Label(), 20, 16, 320, 24); q.Text = "Are you still there?"; q.Font = MonoBig;
+                Label why = Add(f, new Label(), 20, 46, 320, 40); why.ForeColor = Muted;
+                why.Text = flying.Flight + " has not moved for 45 minutes. The flight clock is stopped until you answer.";
+                Button here = Btn(f, "I'm here", 20, 98, 320, 34, true);
+                here.Click += delegate { f.Close(); };
+                // Closing the window any way is an answer.
+                f.FormClosed += delegate { if (presence == f) { presence = null; tracker.ConfirmPresence(); StopAsking(); Redraw(); } };
+                presence = f;
+                f.Show(this);
+            }
+            else if (!ask && presence != null)
+            {
+                // The aircraft moved, took off, or the flight ended: no answer needed any more.
+                Form f = presence;
+                presence = null;
+                f.Close();
+                StopAsking();
+            }
+        }
+
+        void StopAsking()
+        {
+            Flash(false);
+            if (tray != null) tray.Visible = false;
         }
 
         /* ---------- layout ---------- */
@@ -382,7 +487,7 @@ namespace TropoCars
             if (pending != null) { text = "Send " + pending.Flight + " again"; can = !busy; }
             else if (flying == null)
             {
-                can = b != null && sim != null && !busy;
+                can = b != null && sim != null && !busy && !updating;
                 if (b != null && sim == null) line = notice.Length > 0 ? notice + "\nWaiting for sim..." : "Waiting for sim...";
             }
             else
@@ -391,13 +496,18 @@ namespace TropoCars
                 text = "End Flight";
                 can = ph == Phase.Landed && tracker.HasLanding && !busy;
                 string t = Clock(tracker.FlightSeconds);
-                if (ph == Phase.Preflight) line = "Recording  " + t + "\nTake off when ready.";
+                if (ph == Phase.Gate) line = "Ready  " + t + "\nThe clock starts when you release the parking brake.";
+                else if (ph == Phase.Preflight && tracker.AwaitingPresence) line = "Are you still there?  " + t + "\nThe clock is stopped until you answer.";
+                else if (ph == Phase.Preflight) line = "Recording  " + t + "\nTake off when ready.";
                 else if (ph == Phase.Airborne) line = "In the air  " + t + (tracker.HasLanding ? "\nLast touchdown " + tracker.LandingRate + " fpm" : "");
                 else
                 {
                     double away = DistanceToArrival();
                     line = "Landed  " + t + "   " + tracker.LandingRate + " fpm\n"
-                        + (away > Geo.ArrivalNm ? Math.Round(away) + " NM from " + b.Arr + ": End Flight files a diversion." : "Press End Flight to file it.");
+                        + (away > Geo.ArrivalNm ? Math.Round(away) + " NM from " + b.Arr + ": End Flight files a diversion."
+                            : tracker.Stopped ? "Engines off, clock stopped. Press End Flight to file it."
+                            : tracker.EnginesSeen ? "The clock stops when all engines are shut down."
+                            : "Press End Flight to file it.");
                 }
                 if (sim == null) line += "\nSimulator disconnected: time is not counting.";
             }
@@ -415,6 +525,7 @@ namespace TropoCars
         {
             if (flying != null && MessageBox.Show("A flight is in progress. Close TropoCARS and drop it?", "TropoCARS", MessageBoxButtons.YesNo) != DialogResult.Yes) e.Cancel = true;
             base.OnFormClosing(e);
+            if (!e.Cancel && tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
         }
     }
 }

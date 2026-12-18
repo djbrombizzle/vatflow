@@ -22,6 +22,7 @@ namespace TropoCars
         const int RecvException = 1, RecvOpen = 2, RecvQuit = 3, RecvEvent = 4, RecvSimObjectData = 8;
         const int DataTypeFloat64 = 4, PeriodSimFrame = 3, DefineId = 1, RequestId = 1, PauseEventId = 1;
         const uint Unused = 0xffffffff;
+        public const int Engines = 4;                 // engines 1 to 4 are read; an aircraft without one reports it as off
 
         public string Name { get { return "MSFS"; } }
         public bool Connected { get { return connected; } }
@@ -105,6 +106,8 @@ namespace TropoCars
             AddDatum(s, "PLANE LONGITUDE", "degrees");
             AddDatum(s, "PLANE ALTITUDE", "feet");
             AddDatum(s, "PLANE HEADING DEGREES TRUE", "degrees");
+            AddDatum(s, "BRAKE PARKING POSITION", "Bool");
+            for (int e = 1; e <= Engines; e++) AddDatum(s, "GENERAL ENG COMBUSTION:" + e, "Bool");
 
             MemoryStream req = new MemoryStream();
             PutInt(req, RequestId); PutInt(req, DefineId);
@@ -133,7 +136,7 @@ namespace TropoCars
                     // group id, event id, data
                     if (BitConverter.ToInt32(body, 4) == PauseEventId) paused = BitConverter.ToInt32(body, 8) != 0;
                 }
-                else if (id == RecvSimObjectData && body.Length >= 28 + 56)
+                else if (id == RecvSimObjectData && body.Length >= 28 + 8 * (8 + Engines))
                 {
                     // request id, object id, define id, flags, entry number, out of, define count, then the data
                     if (BitConverter.ToInt32(body, 0) != RequestId) continue;
@@ -146,6 +149,8 @@ namespace TropoCars
                     m.Lon = BitConverter.ToDouble(body, 60);
                     m.AltFt = BitConverter.ToDouble(body, 68);
                     m.HeadingDeg = BitConverter.ToDouble(body, 76);
+                    m.ParkingBrake = BitConverter.ToDouble(body, 84) != 0;
+                    for (int e = 0; e < Engines; e++) if (BitConverter.ToDouble(body, 92 + 8 * e) != 0) m.EnginesRunning = true;
                     m.Paused = paused;
                     Action<SimSample> on = Sample;
                     if (on != null) on(m);
