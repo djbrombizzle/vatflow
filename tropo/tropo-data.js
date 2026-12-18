@@ -1,6 +1,6 @@
 /**
  * Tropo virtual airline: career rules (pay, prices, ranks) and sample
- * challenges and achievements.
+ * achievements. (Challenges are made per pilot: buildChallenges in tropo-core.js.)
  * Airlines, airports, aircraft and flights are real: tropo/data/, built by
  * scripts/build-tropo-data.mjs.
  */
@@ -68,13 +68,6 @@ export const PROFILE_ITEMS = [
   P("g-diamond", "badge", "Diamond", 12000, "\u25C6"),
 ];
 export const MAX_BADGES = 3;
-
-export const CHALLENGES = [
-  { id: "c1", title: "Florida Hopper", desc: "Land at five different Florida airports.", goal: 5, reward: 400, apts: ["KMIA", "KFLL", "KMCO", "KTPA", "KSRQ", "KJAX", "KPBI", "KSFB"] },
-  { id: "c2", title: "Butter", desc: "Three landings in a row softer than -150 fpm.", goal: 3, reward: 250, kind: "soft" },
-  { id: "c3", title: "Across the Pond", desc: "Fly one transatlantic leg.", goal: 1, reward: 750, kind: "atlantic" },
-  { id: "c4", title: "Line Pilot", desc: "Log 25 flights.", goal: 25, reward: 500, kind: "flights" },
-];
 
 export const ACHIEVEMENTS = [
   { id: "a1", title: "First Flight", desc: "Complete your first tracked flight.", test: s => s.flights >= 1 },

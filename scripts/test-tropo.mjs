@@ -225,6 +225,58 @@ assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g =
   assert(ap.airports.join() === "KDFW,KJFK,EGLL" && ap.unknown.join() === "XXX", "airport codes: ticket and ICAO codes, unknown ones reported");
 }
 
+// Challenges: made from the pilot's own logbook, paid in hours of pay
+{
+  const { buildChallenges, weekStart } = await import("../tropo/tropo-core.js");
+  const now = Date.UTC(2026, 11, 18, 12), mon = Date.UTC(2026, 11, 14), day = 86400000;   // a Friday; that week's Monday
+  assert(weekStart(now) === mon && weekStart(mon) === mon && weekStart(mon - 1) === mon - 7 * day, "the week starts Monday 0000Z");
+  let k = 0;
+  const F = (ts, airline, arr, landingRate, distNm = 400) => ({ id: `f${k++}`, ts, airline, dep: "KSLC", arr, landingRate, distNm, minutes: 80, status: "Accepted" });
+  const apts = { KDEN: { country: "US" }, KBOI: { country: "US" }, CYVR: { country: "CA" }, MMMX: { country: "MX" }, KPHX: { country: "US" }, KLAX: { country: "US" } };
+  const o = { now, rate: 175, owned: [{ code: "SKW", name: "SkyWest", rate: 100 }, { code: "DAL", name: "Delta", rate: 250 }], airports: apts, claims: {} };
+  // Before this week: 8 flights over the last four weeks, average landing -125 fpm, usual leg 400 NM.
+  const old = [-100, -150, -125, -125, -90, -160, -130, -120].map((r, i) => F(mon - (i + 1) * 3 * day, "SKW", i % 2 ? "KDEN" : "KBOI", r));
+  const by = list => Object.fromEntries(list.map(c => [c.id.replace(/^w-\d{4}-\d\d-\d\d-/, "w-"), c]));
+  let c = by(buildChallenges(old, o));
+  assert(c["w-busy"].goal === 3 && c["w-busy"].n === 0 && c["w-busy"].reward === 130, "busy week: one more than the usual two a week, 0.75 h of pay: " + c["w-busy"].goal + " " + c["w-busy"].reward);
+  assert(/average landing is -125 fpm/.test(c["w-smooth"].desc) && c["w-smooth"].goal === 3 && c["w-smooth"].reward === 90, "landing challenge names the pilot's own average: " + c["w-smooth"].desc);
+  assert(c["w-long"].goal === 500 && c["w-long"].unit === "NM", "a leg a quarter longer than the usual one: " + c["w-long"].goal);
+  assert(["SkyWest week", "Delta week"].includes(c["w-airline"].title), "an owned airline is the airline of the week");
+  assert(c["a-SKW-5"].done && c["a-SKW-5"].reward === 100 && c["a-DAL-5"].n === 0 && c["a-DAL-5"].reward === 250, "airline challenges pay at the airline's own rate");
+  assert(c["n-SKW-10"].n === 2 && c["f-10"].n === 8 && c["c-3"].n === 1 && c["long-haul"].n === 400 && !c["long-haul"].done, "career progress");
+  assert(c["b-3"].n === 3 && c["b-3"].done, "butter: the best run of landings softer than -150 fpm (130, 120 after 160; then 90... counted in time order): " + c["b-3"].n);
+
+  // This week: three flights, two of them softer than -125, one new airport, one 650 NM leg.
+  const wk = [F(mon + day, "SKW", "KDEN", -110), F(mon + 2 * day, "SKW", "CYVR", -124, 650), F(mon + 3 * day, "DAL", "KDEN", -200)];
+  c = by(buildChallenges([...old, ...wk], o));
+  assert(c["w-busy"].done && c["w-smooth"].n === 2 && !c["w-smooth"].done && c["w-fresh"].n === 1 && c["w-long"].done && c["w-long"].n === 500, "this week's progress");
+  assert(c["w-busy"].goal === 3 && c["w-long"].goal === 500, "this week's flights do not move this week's targets");
+  assert(c["c-3"].n === 2 && c["f-10"].done && c["f-10"].n === 10, "career challenges count every flight");
+  // Claimed tiers move on to the next one; a claimed weekly one stays claimed for that week only.
+  const wid = new Date(mon).toISOString().slice(0, 10);
+  c = by(buildChallenges([...old, ...wk], { ...o, claims: { "a-SKW-5": 1, "f-10": 1, [`w-${wid}-busy`]: 1 } }));
+  assert(!c["a-SKW-5"] && c["a-SKW-25"].n === 10 && c["a-SKW-25"].reward === 300 && c["f-50"].n === 11 && c["w-busy"].claimed, "a claimed tier gives way to the next");
+  c = by(buildChallenges([...old, ...wk], { ...o, now: now + 7 * day, claims: { [`w-${wid}-busy`]: 1 } }));
+  assert(!c["w-busy"].claimed && c["w-busy"].n === 0 && c["w-fresh"].n === 0, "next week starts again");
+  // A new pilot gets fixed targets, and nothing breaks without flights or airlines.
+  c = by(buildChallenges([], { now, rate: 100, owned: [], airports: apts }));
+  assert(c["w-busy"].goal === 3 && /softer than -200 fpm/.test(c["w-smooth"].desc) && c["w-long"].goal === 300 && !c["w-airline"] && Object.values(c).every(x => !x.done && x.reward >= 5), "a new pilot's challenges");
+  // Landing targets stay sensible for very soft and very hard averages; rejected flights do not count.
+  const hard = [-500, -600, -550].map((r, i) => F(mon - (i + 1) * day, "SKW", "KDEN", r)), soft = [-30, -40, -50].map((r, i) => F(mon - (i + 1) * day, "SKW", "KDEN", r));
+  assert(/softer than -300 fpm/.test(by(buildChallenges(hard, o))["w-smooth"].desc) && /softer than -80 fpm/.test(by(buildChallenges(soft, o))["w-smooth"].desc), "landing target between -300 and -80 fpm");
+  assert(by(buildChallenges(old.map(f => ({ ...f, status: "Rejected" })), o))["f-10"].n === 0, "only accepted flights count");
+  // Everything a pilot could earn in one week from the weekly set stays under three hours of pay.
+  assert(Object.values(by(buildChallenges(old, o))).filter(x => x.group === "week").reduce((s, x) => s + x.hours, 0) <= 3, "weekly rewards add up to at most 3 hours of pay");
+}
+
+// SimBrief link on a bid
+{
+  const { simbriefLink } = await import("../tropo/tropo-core.js");
+  assert(simbriefLink({ flight: "JBU2694", airline: "JBU", dep: "MYNN", arr: "KFLL", type: "A320" })
+    === "https://www.simbrief.com/system/dispatch.php?orig=MYNN&dest=KFLL&type=A320&airline=JBU&fltnum=2694&units=LBS", "SimBrief link for a bid");
+  assert(simbriefLink({ flight: "X 1", airline: "DAL", dep: "KATL", arr: "KMIA", type: "B738" }).includes("airline=DAL&fltnum=X+1&"), "SimBrief link: a flight number without the airline prefix is kept and encoded");
+}
+
 // Radio callsigns: the hand-kept list is what the airline data carries.
 {
   const callsigns = JSON.parse(fs.readFileSync(new URL("../tropo/data-src/callsigns.json", import.meta.url), "utf8"));

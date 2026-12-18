@@ -475,6 +475,14 @@ export function generateItinerary(flights, opts, rnd = Math.random) {
 }
 
 /** Airport codes typed by a pilot ("DFW, KJFK") -> {airports: [ICAO], unknown: [typed]}. iata: ticket code -> ICAO. */
+/** SimBrief's flight plan form, filled in for a bid: {flight "JBU2694", airline "JBU", dep, arr, type}. */
+export function simbriefLink(b) {
+  const flight = String(b.flight || ""), airline = String(b.airline || "");
+  const num = airline && flight.startsWith(airline) ? flight.slice(airline.length) : flight;
+  const q = new URLSearchParams({ orig: b.dep, dest: b.arr, type: b.type, airline, fltnum: num, units: "LBS" });
+  return `https://www.simbrief.com/system/dispatch.php?${q}`;
+}
+
 export function parseAirports(text, airports, iata = {}) {
   const out = { airports: [], unknown: [] };
   for (const c of String(text || "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)) {
@@ -482,5 +490,109 @@ export function parseAirports(text, airports, iata = {}) {
     if (!icao) out.unknown.push(c);
     else if (!out.airports.includes(icao)) out.airports.push(icao);
   }
+  return out;
+}
+
+/* ---------- challenges ---------- */
+
+const WEEK_MS = 7 * 86400000;
+/** Monday 0000Z of the week `now` is in (milliseconds). */
+export function weekStart(now) {
+  const d = new Date(now), day = (d.getUTCDay() + 6) % 7;   // Monday = 0
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** The first tier not claimed yet, or the last one when all are. tiers: [[goal, hours], ...] */
+function nextTier(tiers, claimed, idOf) {
+  return tiers.find(([goal]) => !claimed[idOf(goal)]) || tiers[tiers.length - 1];
+}
+export const CHALLENGE_TIERS = {
+  airline: [[5, 1], [25, 3], [100, 10]],          // flights for one airline -> hours of pay
+  network: [[10, 2], [25, 4]],                    // different airports landed at for one airline
+  flights: [[10, 1], [50, 3], [100, 5], [250, 10], [500, 15]],
+  butter: [[3, 0.5], [5, 1], [10, 2]],            // landings in a row softer than BUTTER_FPM
+  countries: [[3, 1], [10, 3], [25, 6]],
+};
+export const BUTTER_FPM = -150, LONG_HAUL_NM = 3000;
+export const WEEK_HOURS = { busy: 0.75, smooth: 0.5, airline: 0.5, fresh: 0.5, long: 0.5 };
+
+/**
+ * A pilot's challenges, made from their own logbook. A reward is a number of hours of pay, so it keeps
+ * its weight as the pilot moves up: weekly and personal ones use `rate` (the starting hourly rate of the
+ * pilot's best pay group), an airline's use that airline's own rate.
+ *   flights  the logbook (only accepted flights count)
+ *   o.now    time in ms;  o.rate  $/h;  o.claims  {id: time claimed}
+ *   o.owned  [{code, name, rate}] the pilot's airlines;  o.airports  {ICAO: {country}}
+ * Weekly challenges run Monday 0000Z to Monday 0000Z; their targets come from the flights before that
+ * week, so they do not move during it. Returns [{id, group: "week"|"career", title, desc, n, goal, unit,
+ * hours, reward, done, claimed}].
+ */
+export function buildChallenges(flights, o) {
+  const now = o.now, claims = o.claims || {}, owned = o.owned || [], airports = o.airports || {};
+  const all = flights.filter(f => f.status === "Accepted").sort((a, b) => a.ts - b.ts);
+  const start = weekStart(now), wid = new Date(start).toISOString().slice(0, 10);
+  const before = all.filter(f => f.ts < start), week = all.filter(f => f.ts >= start && f.ts < start + WEEK_MS);
+  const money = (hours, rate) => Math.max(5, Math.round((hours * rate) / 5) * 5);
+  const out = [];
+  const add = (group, id, title, desc, n, goal, hours, rate, unit = "") => {
+    n = Math.min(goal, Math.max(0, Math.round(n)));
+    out.push({ id, group, title, desc, n, goal, unit, hours, reward: money(hours, rate), done: n >= goal, claimed: !!claims[id] });
+  };
+  const fpm = n => `${Math.round(n)} fpm`;
+  const softer = (f, than) => Number.isFinite(f.landingRate) && f.landingRate > than;
+
+  /* this week */
+  const recent = before.filter(f => f.ts >= start - 4 * WEEK_MS).length / 4;
+  const busy = clamp(Math.round(recent) + 1, 3, 10);
+  add("week", `w-${wid}-busy`, "Busy week", before.length ? `Fly ${busy} flights this week. You averaged ${recent.toFixed(1)} a week over the last four.` : `Fly ${busy} flights this week.`,
+    week.length, busy, WEEK_HOURS.busy, o.rate);
+
+  const rates = before.map(f => f.landingRate).filter(Number.isFinite);
+  const avg = rates.length >= 3 ? rates.reduce((s, r) => s + r, 0) / rates.length : null;
+  const target = avg == null ? -200 : clamp(Math.round(avg), -300, -80);
+  add("week", `w-${wid}-smooth`, "Smoother than usual",
+    avg == null ? `Make 3 landings softer than ${fpm(target)} this week.`
+      : `Your average landing is ${fpm(avg)}. Make 3 landings softer than ${Math.round(avg) === target ? "that" : fpm(target)} this week.`,
+    week.filter(f => softer(f, target)).length, 3, WEEK_HOURS.smooth, o.rate);
+
+  if (owned.length) {
+    const pick = [...owned].sort((a, b) => a.code.localeCompare(b.code))[Math.floor(start / WEEK_MS) % owned.length];
+    add("week", `w-${wid}-airline`, `${pick.name} week`, `Fly 3 flights for ${pick.name} this week.`,
+      week.filter(f => f.airline === pick.code).length, 3, WEEK_HOURS.airline, o.rate);
+  }
+
+  const seen = new Set(before.map(f => f.arr));
+  add("week", `w-${wid}-fresh`, "New horizons", "Land at 2 airports you had never landed at before this week.",
+    new Set(week.map(f => f.arr).filter(a => !seen.has(a))).size, 2, WEEK_HOURS.fresh, o.rate);
+
+  const typical = before.length ? before.reduce((s, f) => s + (f.distNm || 0), 0) / before.length : 0;
+  const far = clamp(Math.ceil((typical * 1.25) / 50) * 50, 300, 4500);
+  add("week", `w-${wid}-long`, "Stretch your legs", before.length ? `Fly one leg of ${far.toLocaleString("en-US")} NM or more this week. Your usual leg is ${Math.round(typical).toLocaleString("en-US")} NM.` : `Fly one leg of ${far} NM or more this week.`,
+    Math.max(0, ...week.map(f => f.distNm || 0)), far, WEEK_HOURS.long, o.rate, "NM");
+
+  /* career */
+  for (const a of owned) {
+    const mine = all.filter(f => f.airline === a.code);
+    const [goal, hours] = nextTier(CHALLENGE_TIERS.airline, claims, g => `a-${a.code}-${g}`);
+    add("career", `a-${a.code}-${goal}`, `${a.name}: ${goal} flights`, `Fly ${goal} flights for ${a.name}.`, mine.length, goal, hours, a.rate);
+    const [apts, h2] = nextTier(CHALLENGE_TIERS.network, claims, g => `n-${a.code}-${g}`);
+    add("career", `n-${a.code}-${apts}`, `${a.name} network`, `Land at ${apts} different airports flying for ${a.name}.`, new Set(mine.map(f => f.arr)).size, apts, h2, a.rate);
+  }
+  {
+    const [goal, hours] = nextTier(CHALLENGE_TIERS.flights, claims, g => `f-${g}`);
+    add("career", `f-${goal}`, `${goal} flights`, `Log ${goal} flights in total.`, all.length, goal, hours, o.rate);
+  }
+  {
+    let best = 0, run = 0;
+    for (const f of all) { run = softer(f, BUTTER_FPM) ? run + 1 : 0; best = Math.max(best, run); }
+    const [goal, hours] = nextTier(CHALLENGE_TIERS.butter, claims, g => `b-${g}`);
+    add("career", `b-${goal}`, "Butter", `Make ${goal} landings in a row softer than ${fpm(BUTTER_FPM)}. Your best run is ${best}.`, best, goal, hours, o.rate);
+  }
+  {
+    const n = new Set(all.map(f => airports[f.arr]?.country).filter(Boolean)).size;
+    const [goal, hours] = nextTier(CHALLENGE_TIERS.countries, claims, g => `c-${g}`);
+    add("career", `c-${goal}`, "Passport stamps", `Land in ${goal} different countries.`, n, goal, hours, o.rate);
+  }
+  add("career", "long-haul", "Long hauler", `Fly one leg of ${LONG_HAUL_NM.toLocaleString("en-US")} NM or more.`, Math.max(0, ...all.map(f => f.distNm || 0)), LONG_HAUL_NM, 2, o.rate, "NM");
   return out;
 }
