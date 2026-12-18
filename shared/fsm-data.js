@@ -148,6 +148,13 @@ function pathFor(f) {
   return full;
 }
 
+/** Just after take-off the groundspeed is far below cruise: within 100 nm of the origin use at least 85% of the filed TAS. */
+function climbing(f) {
+  if (!f.air || !(f.tas > 100) || (f.gs || 0) >= f.tas * 0.85) return f;
+  const d = aptLL(f.dep);
+  return d && f.lat != null && CC.distNm(f.lat, f.lon, d[0], d[1]) < 100 ? { ...f, gs: Math.round(f.tas * 0.85) } : f;
+}
+
 let computing = false, again = false;
 async function recompute() {
   if (computing) { again = true; return; }
@@ -161,7 +168,7 @@ async function recompute() {
       const p = pathFor(f);
       if (!p) continue;
       paths.set(f.cs, p);
-      const eta = CC.etaAlong(f, p, now, TAXI_MIN);
+      const eta = CC.etaAlong(climbing(f), p, now, TAXI_MIN);
       if (eta) etas.set(f.cs, eta);
       if (performance.now() - t0 > 25) { await sleep(0); t0 = performance.now(); }
     }
@@ -201,8 +208,10 @@ function trackHistory(now) {
     if (h.air && f.arrived && !h.done) D.landed.push({ cs: f.cs, apt: arr, t: now, f: h.f });
     if (h.igta == null && eta) h.igta = eta + TAXI_MIN * 60e3;
     const tod = !f.air && etd != null && h.oetd != null && now > h.oetd + 5 * 60e3;
-    if (!h.frozenO) { h.oetd = etd; h.oeta = eta; if (f.air || ctl || tod) h.frozenO = true; }
-    if (!h.frozenB) { h.betd = etd; h.beta = eta; if (f.air || ctl) h.frozenB = true; }
+    // Going airborne freezes the last ground values: the first airborne ETA uses the climb-out groundspeed, and
+    // an airborne flight has no ETD.
+    if (!h.frozenO) { if (f.air) h.frozenO = true; else { h.oetd = etd; h.oeta = eta; if (ctl || tod) h.frozenO = true; } }
+    if (!h.frozenB) { if (f.air) h.frozenB = true; else { h.betd = etd; h.beta = eta; if (ctl) h.frozenB = true; } }
     Object.assign(h, { arr, air: f.air, f, done: f.arrived || (h.done && h.arr === arr), at: now, eta: eta || h.eta });
   }
   for (const [cs, h] of D.hist) {
