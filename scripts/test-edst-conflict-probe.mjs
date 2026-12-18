@@ -145,27 +145,24 @@ const m2 = {
   hdg: 270,
   routeFixes: [],
 };
-const mapM = probeConflicts([m1, m2], {
-  assigned: { ASA1: 350 },
-  altPending: new Set(),
-});
-const em = mapM.get("ASA1");
-assert(em.r >= 1 || em.y >= 1, "uncleared climb creates conflict");
-assert(
-  (em.r >= 1 && em.rMuted) || (em.y >= 1 && em.yMuted),
-  "uncleared altitude conflict is muted",
-);
+const ec = probeConflicts([m1, m2], { assigned: { ASA1: 350 } }).get("ASA1");
+assert(ec.r >= 1 && !ec.rMuted, "conflict on an assigned (cleared) climb is bright");
+// Interim 330: level there, clear of the traffic at 350. Past the interim it would conflict: muted.
+const em = probeConflicts([m1, m2], { assigned: { ASA1: 350 }, interim: { ASA1: 330 } }).get("ASA1");
+assert(em.r >= 1 && em.rMuted && em.problems[0].muted, "conflict past an interim altitude is muted");
+// Traffic at the interim: bright, however far the assigned altitude is.
+const ei = probeConflicts([m1, { ...m2, alt: 330 }], { assigned: { ASA1: 350 }, interim: { ASA1: 330 } }).get("ASA1");
+assert(ei.r >= 1 && !ei.rMuted, "conflict at the interim altitude is bright");
+// Interim with nothing assigned: the filed altitude is what lies past it.
+const ef = probeConflicts([{ ...m1, cruise: "FL350" }, m2], { interim: { ASA1: 330 } }).get("ASA1");
+assert(ef.r >= 1 && ef.rMuted, "past the interim to the filed altitude: muted");
 
-const mapC = probeConflicts([m1, m2], {
-  assigned: { ASA1: 350 },
-  altPending: new Set(["ASA1"]),
-});
-const ec = mapC.get("ASA1");
-assert(ec.r >= 1 || ec.y >= 1, "cleared climb still probes");
-assert(
-  !(ec.rMuted && ec.r >= 1) && !(ec.yMuted && ec.y >= 1 && !ec.r),
-  "cleared climb conflict is not muted",
-);
+// The hub sends the whole filed route: passed fixes are dropped, or the aircraft would be flown back to them.
+const full = { cs: "P1", lat: 35, lon: -90, alt: 350, gs: 480, hdg: 90,
+  routeFixes: [-97, -92, -88, -80].map((lon, i) => ({ name: "F" + i, lat: 35, lon })) };
+assert(buildProbeSamples(full, {}).every(s => s.lon >= -90.001), "passed fixes are not probed");
+const turn = { ...full, routeFixes: [{ name: "BACK", lat: 35, lon: -95 }, { name: "B2", lat: 35, lon: -99 }], routeFromHere: true };
+assert(buildProbeSamples(turn, {}).some(s => s.lon < -91), "a trial route from here is kept as given");
 
 // Aircraft on the ground (under 40 kt) aren't probed: two parked at the same field must not conflict.
 const gA = { cs: "GND1", lat: 33.64, lon: -84.43, alt: 10, gs: 0, hdg: 90, routeFixes: [] };
@@ -183,19 +180,12 @@ assert(probeConflicts([a], { frozen: new Set(["AAL1"]) }).get("AAL1").status ===
 const samples = buildProbeSamples({
   cs: "X", lat: 30, lon: -81, alt: 200, gs: 400, hdg: 90,
   routeFixes: [{ lat: 31.5, lon: -79.5, name: "FIXA" }],
-}, { assignedFl: 350, altPending: false });
+}, { assignedFl: 350 });
 assert(samples.length >= 2, "samples along route");
 assert(samples[0].altFl === 200 && samples[samples.length - 1].altFl === 350, "samples climb from present to assigned");
 assert(samples.every((s, i) => !i || s.altFl >= samples[i - 1].altFl), "altitude never drops in a climb");
 assert(samples.some(s => Math.abs(s.tMin - 7.5) < 1e-6 && s.altFl === 350), "level-off sample at 7.5 min (15,000 ft at 2,000 fpm)");
-assert(samples.every(s => s.projected), "uncleared assigned marks projected");
-
-const samplesCleared = buildProbeSamples({
-  cs: "X", lat: 30, lon: -81, alt: 200, gs: 400, hdg: 90,
-  routeFixes: [{ lat: 31.5, lon: -79.5, name: "FIXA" }],
-}, { assignedFl: 350, altPending: true });
-assert(samplesCleared[samplesCleared.length - 1].altFl === 350, "cleared climb still probes to assigned");
-assert(!samplesCleared.some(s => s.projected), "cleared climb samples not muted/projected");
+assert(!samples.some(s => s.projected), "assigned altitude is cleared, not projected");
 
 const coords = segmentCoords(samples, 1, 2, 1);
 assert(coords.length >= 2, "segmentCoords returns a polyline");

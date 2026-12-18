@@ -16,6 +16,10 @@
  * The EDST uses that for a plain QZ <alt> <FLID>: it amends the assigned
  * altitude locally and sends nothing.
  *
+ * FLID: the callsign, or a CID / beacon code when opts.resolveFlid(token) knows it (returns the callsign).
+ * selectedCs is used only when NO FLID was typed. A typed FLID that isn't known is rejected
+ * (FLID NOT FOUND): falling back to the selected row would clear the wrong aircraft.
+ *
  * Crossing restriction uplinks (ERAM UC; the command itself is the uplink, no /U):
  *   UC <position> A<alt> [/reason] <FLID>[/<FLID>…]    cross <position> at and maintain <alt>
  *   UC <position> S<kt>  [/reason] <FLID>[/<FLID>…]    cross <position> at <kt>
@@ -77,8 +81,32 @@ function isFixToken(tok) {
 }
 
 /**
+ * Takes a typed FLID off the end of `body` when it isn't callsign-shaped (a CID such as 511 or 6C2, a beacon
+ * code, or a typing error). Returns the token, or "" when every token belongs to the command itself.
+ */
+function takeTailFlid(verb, body, resolve) {
+  if (body.length < 2) return "";
+  const last = body[body.length - 1];
+  if (last.startsWith("/")) return "";
+  if (verb === "QU") {
+    // "QU <fix> <fix>": a second fix is fine, unless it is an aircraft we know.
+    if (isFixToken(last) && !resolve(last)) return "";
+  } else if (verb === "QS") {
+    if (/^(LT|L|RT|RH|R|PH|PHDG)$/.test(last)) return "";
+    // "QS LT 090" has no FLID; "QS 090 511" and "QS /280 511" do.
+    const complete = body.slice(0, -1).some(t => /^H?\d{1,3}$/.test(t) || /^S\d{2,3}$/.test(t)
+      || t === "PH" || t === "PHDG" || t.startsWith("/") || /^M\.\d+$/.test(t));
+    if (!complete) return "";
+  } else if (verb !== "QZ" && verb !== "QQ") {
+    return "";
+  }
+  body.pop();
+  return last;
+}
+
+/**
  * @param {string} raw
- * @param {{ selectedCs?: string|null, requireU?: boolean }} [opts]
+ * @param {{ selectedCs?: string|null, requireU?: boolean, resolveFlid?: (tok: string) => string|null }} [opts]
  * @returns {{ ok: true, verb: string, flid: string, uplink: boolean, mods: Set<string>, payload: object }
  *          |{ ok: false, error: string }}
  */
@@ -132,6 +160,19 @@ export function parseMcaCommand(raw, opts = {}) {
       continue;
     }
     body.push(t);
+  }
+  const resolve = t => {
+    const cs = opts.resolveFlid ? opts.resolveFlid(t) : null;
+    return cs ? String(cs).toUpperCase() : "";
+  };
+  if (flid) flid = resolve(flid) || flid;
+  else {
+    const tail = takeTailFlid(verb, body, resolve);
+    if (tail) {
+      flid = resolve(tail);
+      // Without a resolver (CRC / host commands) this stays NO FLID, which the caller ignores.
+      if (!flid) return { ok: false, error: opts.resolveFlid ? "FLID NOT FOUND" : "NO FLID", flid: opts.resolveFlid ? tail : "", verb };
+    }
   }
   if (!flid && opts.selectedCs) flid = String(opts.selectedCs).toUpperCase();
   if (!flid) return { ok: false, error: "NO FLID" };
@@ -266,9 +307,15 @@ function parseUcCommand(rest, mods, opts) {
   }
   if (rest.length > 3) return { ok: false, error: "FORMAT", verb: "UC" };
   let flids = rest[2] ? rest[2].split("/").filter(Boolean) : [];
+  if (flids.length && opts.resolveFlid) {
+    const bad = flids.find(t => !opts.resolveFlid(t) && !isCallsignToken(t));
+    if (bad) return { ok: false, error: "FLID NOT FOUND", flid: bad, verb: "UC" };
+    flids = flids.map(t => String(opts.resolveFlid(t) || t).toUpperCase());
+  }
   if (!flids.length && opts.selectedCs) flids = [String(opts.selectedCs).toUpperCase()];
   if (!flids.length) return { ok: false, error: "NO FLID", verb: "UC" };
-  return { ok: true, verb: "UC", flid: flids[0], flids, uplink: true, mods, payload };
+  // flidText: the FLID field as typed, so a caller can repeat the command for one aircraft at a time.
+  return { ok: true, verb: "UC", flid: flids[0], flids, flidText: rest[2] || "", uplink: true, mods, payload };
 }
 
 /**
@@ -299,7 +346,7 @@ export function buildMcaUplinkEntry(parsed, ac = {}) {
     if (pd) msg += " AT PILOTS DISCRETION";
     msg += suf;
     // crc: the ERAM command CRC gets when vUSALink App echoes EDST uplinks into CRC (the page adds the FLID).
-    return { label: "ALT", msg, effects: { type: "alt", alt: fl }, crc: `${parsed.verb === "QQ" ? "QQ" : "QZ"} ${("000" + fl).slice(-3)}` };
+    return { label: "ALT", msg, effects: { type: "alt", alt: fl, ...(parsed.verb === "QQ" ? { interim: true } : {}) }, crc: `${parsed.verb === "QQ" ? "QQ" : "QZ"} ${("000" + fl).slice(-3)}` };
   }
 
   if (p.type === "cross") {

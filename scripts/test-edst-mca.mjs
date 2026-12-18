@@ -20,6 +20,29 @@ assert(ae && /CLIMB TO AND MAINTAIN @FL340@/.test(ae.msg), "QZ builds climb FL34
 const b = parseMcaCommand("QZ 340 /U", { selectedCs: "DAL495" });
 assert(b.ok && b.flid === "DAL495", "FLID from selection");
 
+// A typed FLID that isn't callsign-shaped (CID, beacon): resolved, or rejected. Never the selected row.
+{
+  const known = { "511": "FDX1290", "6C2": "DAL2201", "4231": "UAL219", AAL123: "AAL123", NASA: "NASA" };
+  const o = { selectedCs: "UAL219", resolveFlid: t => known[t] || null };
+  const p = t => parseMcaCommand(t, o);
+  for (const [cmd, want] of [
+    ["QZ 330 6C2 /U", "DAL2201"], ["QZ 310 511 /U", "FDX1290"], ["QQ 290 511 /U", "FDX1290"], ["QZ 310 4231 /U", "UAL219"],
+    ["QU ROBUC 6C2 /U", "DAL2201"], ["QU ROBUC NASA /U", "NASA"], ["QS 090 511 /U", "FDX1290"], ["QS LT 090 511 /U", "FDX1290"],
+    ["QS /280 6C2 /U", "DAL2201"], ["QS PH 6C2 /U", "DAL2201"], ["QZ 340 AAL123 /U", "AAL123"],
+    ["QZ 340 /U", "UAL219"], ["QU ROBUC /U", "UAL219"], ["QU ROBUC SOT /U", "UAL219"], ["QS LT 090 /U", "UAL219"], ["QS /M.80 /U", "UAL219"],
+  ]) { const r = p(cmd); assert(r.ok && r.flid === want, `${cmd} -> ${want} (got ${r.flid || r.error})`); }
+  assert(p("QS 090 511 /U").payload.hdg === 90 && p("QZ 310 511 /U").payload.fl === 310, "the value is still the value");
+  for (const cmd of ["QZ 330 999 /U", "QZ 330 6C9 /U", "QU ROBUC 999 /U", "QS 090 999 /U", "QS /280 9X9 /U", "UC VUH A100 999"]) {
+    assert(p(cmd).error === "FLID NOT FOUND", `${cmd}: unknown FLID rejected`);
+  }
+  const uc = p("UC VUH A100 511/6C2");
+  assert(uc.ok && uc.flids.join() === "FDX1290,DAL2201" && uc.flidText === "511/6C2", "UC by CID");
+  // CRC / host commands pass no resolver: a leftover token is NO FLID, which the page ignores.
+  assert(parseMcaCommand("QZ 330 511 /U").error === "NO FLID", "no resolver: NO FLID");
+}
+assert(buildMcaUplinkEntry(parseMcaCommand("QQ 290 AAL123 /U")).effects.interim === true, "QQ is an interim");
+assert(!buildMcaUplinkEntry(parseMcaCommand("QZ 290 AAL123 /U")).effects.interim, "QZ is not");
+
 const c = parseMcaCommand("QZ 340 AAL123");
 assert(!c.ok && c.error === "REQUIRE /U", "require /U");
 

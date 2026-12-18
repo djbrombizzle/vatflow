@@ -1023,7 +1023,7 @@
   function wrapAwcList(promise) {
     return Promise.resolve(promise)
       .then(function (data) {
-        return { ok: true, list: Array.isArray(data) ? data : [] };
+        return { ok: Array.isArray(data), list: Array.isArray(data) ? data : [] };
       })
       .catch(function () {
         return { ok: false, list: [] };
@@ -1056,7 +1056,9 @@
    * Fetch currently valid SIGMETs for an ARTCC/FIR (e.g. ZTL or KZTL).
    * opts.want: sequences a previous fetch listed without bulletin text; the hub
    * refreshes its AWC cache for those instead of serving the same header again.
-   * @returns {Promise<{artcc:string, entries:Array, pending:Array, error:?string}>}
+   * error: no feed answered (entries is then empty and says nothing about the weather).
+   * warning: some feeds didn't answer, so the list may be incomplete.
+   * @returns {Promise<{artcc:string, entries:Array, pending:Array, error:?string, warning:?string}>}
    */
   function fetchSigmetsForArtcc(artccRaw, opts) {
     opts = opts || {};
@@ -1077,7 +1079,7 @@
     return Promise.all([
       loadArtccBoundaries(),
       fetchJson(nwsUrl, { timeoutMs: 5000 }).catch(function () {
-        return { features: [] };
+        return { features: [], failed: true };
       }),
       // AWC origin can be 10–30s; hub cache / short race, then proceed without it.
       withTimeoutFallback(
@@ -1110,6 +1112,7 @@
       var isigIdx = indexAwcBySeries(isigPack.list);
       var airOk = !!airPack.ok;
       var isigOk = !!isigPack.ok;
+      var nwsOk = !nws.failed && Array.isArray(nws.features);
       var now = new Date();
       var seen = Object.create(null);
       var entries = [];
@@ -1175,7 +1178,15 @@
         artcc: bareArtcc(artcc),
         entries: entries,
         pending: pendingSequences(entries),
-        error: null,
+        error:
+          nwsOk || airOk || isigOk
+            ? null
+            : "SIGMET FEEDS DOWN - SIGMETs unknown",
+        // NWS carries every US SIGMET; without it both AWC feeds are needed for a full list.
+        warning:
+          nwsOk || (airOk && isigOk)
+            ? null
+            : "some SIGMET feeds down, list may be incomplete",
       };
     });
   }

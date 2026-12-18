@@ -10,13 +10,18 @@
  * assigned altitude (else filed/cruise) at CLIMB_FPM, so two aircraft that will be
  * thousands of feet apart where their routes cross don't alert.
  *
- * Muted = conflict only appears when projecting an uncleared altitude change
- * (assigned alt ≠ present alt, and no altitude uplink pending WILCO).
+ * Bright = on the altitudes the aircraft is cleared for: present to the assigned altitude (else filed),
+ * or only as far as the interim altitude while it has one.
+ * Muted = only if it goes on past an interim altitude, a change it isn't cleared for yet.
+ *
+ * Route: the fixes ahead of the aircraft. The hub sends the whole filed route, so passed fixes are dropped.
  *
  * GPD highlights only the route segment(s) where the conflict occurs.
  *
  * No audio — visual only.
  */
+
+import { fixEntriesAheadOfAircraft } from "./route-engine.js";
 
 const RED_NM = 5;
 const YELLOW_NM = RED_NM;      // no yellow band: a conflict is 5 NM / 1,000 ft only
@@ -136,8 +141,10 @@ export function resolveProbeFl(ac, opts = {}) {
 }
 
 /**
- * Build time-tagged samples along remaining route.
- * altFl is the assigned/filed probe altitude (constant along the path).
+ * Build time-tagged samples along the remaining route.
+ * opts: assignedFl; interimFl (the aircraft levels off there); beyondInterim: true for the flight it would
+ * make if it didn't stop at the interim (every sample is then projected, i.e. not cleared).
+ * ac.routeFromHere: routeFixes already start at the aircraft (a trial route), so none are dropped.
  * @returns {{lat,lon,tMin,altFl,projected}[]}
  */
 export function buildProbeSamples(ac, opts = {}) {
@@ -146,11 +153,8 @@ export function buildProbeSamples(ac, opts = {}) {
   if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
 
   const curFl = ac.alt != null ? +ac.alt : (ac.fl != null ? +ac.fl : 0);
-  const assigned = opts.assignedFl != null ? +opts.assignedFl : null;
-  const probeFl = resolveProbeFl(ac, opts);
-  // Muted when controller has assigned a level the aircraft is not yet cleared to.
-  const uncleared = !!(assigned != null && Math.abs(assigned - curFl) >= 5 && !opts.altPending);
-  const projected = uncleared && Math.abs(probeFl - curFl) >= 3;
+  const projected = !!opts.beyondInterim;
+  const probeFl = opts.interimFl != null && !projected ? +opts.interimFl : resolveProbeFl(ac, opts);
   const gs = Math.max(120, +(ac.gs || 0) || 400); // kt
   const nmPerMin = gs / 60;
   // Altitude at t minutes: from present toward the probe altitude at CLIMB_FPM (unknown present: level at probe).
@@ -162,7 +166,10 @@ export function buildProbeSamples(ac, opts = {}) {
   };
 
   const pts = [[lat, lon]];
-  const fixes = ac.routeFixes || ac.route_fixes || [];
+  let fixes = ac.routeFixes || ac.route_fixes || [];
+  if (Array.isArray(fixes) && !ac.routeFromHere) {
+    fixes = fixEntriesAheadOfAircraft(fixes, lat, lon, ac.hdg != null ? +ac.hdg : null);
+  }
   if (Array.isArray(fixes)) {
     for (const x of fixes) {
       const la = x.lat != null ? +x.lat : (x.latitude != null ? +x.latitude : null);
@@ -336,6 +343,23 @@ function pairConflicts(sa, sb) {
   return { red: bestRed, yellow: bestYel, redTimes, yelTimes };
 }
 
+/**
+ * Conflicts between two aircraft, each {clear, beyond} (beyond: samples past an interim altitude, or null).
+ * Cleared altitudes first (bright); only when those are clear of each other, past the interim (muted).
+ * Returns {hit, sa, sb} with the samples the hit was found on.
+ */
+function pairClearThenBeyond(a, b) {
+  let sa = a.clear, sb = b.clear, hit = pairConflicts(sa, sb);
+  if (!hit.red && !hit.yellow) {
+    for (const [x, y] of [[a.beyond, b.clear], [a.clear, b.beyond], [a.beyond, b.beyond]]) {
+      if (!x || !y) continue;
+      const h = pairConflicts(x, y);
+      if (h.red || h.yellow) { hit = h; sa = x; sb = y; break; }
+    }
+  }
+  return { hit, sa, sb };
+}
+
 /** Earliest conflict time (minutes from now) in a list of hits. */
 function firstTime(hits) {
   return hits.length ? Math.min(...hits.map((h) => h.t)) : 0;
@@ -422,13 +446,12 @@ export async function loadSuaData(baseUrl = "") {
   return suaLoading;
 }
 
-function countSaaHits(samples, active) {
+function countSaaHits(samples, active, skip) {
+  const seen = new Set(skip || []);              // SAA indexes already counted
   if (!suaLoaded || !samples.length || !active || !active.size) {
-    return { count: 0, muted: false, times: [] };
+    return { count: 0, times: [], hits: [], seen };
   }
   let count = 0;
-  let anyMuted = false;
-  const seen = new Set();
   const times = [];
   const hits = [];                 // first hit per SAA: {name, tMin, muted}
   for (const s of samples) {
@@ -437,6 +460,7 @@ function countSaaHits(samples, active) {
     for (let i = 0; i < suaPolys.length; i++) {
       const poly = suaPolys[i];
       if (!active.has(poly.name)) continue;            // closed SAA
+      if (skip && skip.has(i)) continue;
       if (altFt < poly.floorFt - 100 || altFt > poly.ceilFt + 100) continue;
       const d = distToPolygonNm(s.lat, s.lon, poly.rings);
       if (d <= SAA_NM) {
@@ -445,13 +469,12 @@ function countSaaHits(samples, active) {
           seen.add(i);
           count++;
           hits.push({ name: poly.name || "SAA", tMin: s.tMin, muted: !!s.projected });
-          if (s.projected) anyMuted = true;
         }
       }
     }
     if (hit) times.push({ t: s.tMin, muted: !!s.projected });
   }
-  return { count, muted: anyMuted && count > 0, times, hits };
+  return { count, times, hits, seen };
 }
 
 /**
@@ -463,7 +486,7 @@ function countSaaHits(samples, active) {
  */
 export function probeConflicts(aircraft, ctx = {}) {
   const assigned = ctx.assigned || {};
-  const altPending = ctx.altPending || new Set();
+  const interims = ctx.interim || {};                 // cs -> interim altitude (FL)
   const stopProbe = ctx.stopProbe || new Set();
   const holdActive = ctx.holdActive || new Set();
   const frozen = ctx.frozen || new Set();
@@ -493,18 +516,19 @@ export function probeConflicts(aircraft, ctx = {}) {
     if (status) continue;
     // On the ground (taxiing or parked, under 40 kt): not probed, or every aircraft at an airport would conflict.
     if (a.gs != null && Number.isFinite(+a.gs) && +a.gs < 40) continue;
-    samplesBy.set(cs, buildProbeSamples(a, {
-      assignedFl: assigned[cs],
-      altPending: altPending.has(cs),
-    }));
+    const alts = { assignedFl: assigned[cs], interimFl: interims[cs] };
+    const past = alts.interimFl != null && resolveProbeFl(a, alts) !== +alts.interimFl;
+    samplesBy.set(cs, {
+      clear: buildProbeSamples(a, alts),
+      beyond: past ? buildProbeSamples(a, { ...alts, beyondInterim: true }) : null,
+    });
   }
 
   const keys = [...samplesBy.keys()];
   for (let i = 0; i < keys.length; i++) {
     for (let j = i + 1; j < keys.length; j++) {
       const ca = keys[i], cb = keys[j];
-      const sa = samplesBy.get(ca), sb = samplesBy.get(cb);
-      const hit = pairConflicts(sa, sb);
+      const { hit, sa, sb } = pairClearThenBeyond(samplesBy.get(ca), samplesBy.get(cb));
       if (hit.red) {
         const ea = out.get(ca), eb = out.get(cb);
         ea.r++; eb.r++;
@@ -544,15 +568,17 @@ export function probeConflicts(aircraft, ctx = {}) {
   }
 
   for (const [cs, samples] of samplesBy) {
-    const saa = countSaaHits(samples, activeSaa);
+    const saa = countSaaHits(samples.clear, activeSaa);
+    const far = samples.beyond ? countSaaHits(samples.beyond, activeSaa, saa.seen) : null;
     const e = out.get(cs);
-    e.a = saa.count;
-    e.aMuted = !!saa.muted;
-    for (const h of saa.hits || []) e.problems.push({ cs: h.name, sev: "a", tMin: h.tMin, muted: h.muted, saa: true });
-    e.problems.sort((x, y) => x.tMin - y.tMin);
-    for (const run of timeRuns(saa.times)) {
-      mergeSeg(e, "a", run.muted, segmentCoords(samples, run.tStart, run.tEnd));
+    e.a = saa.count + (far ? far.count : 0);
+    e.aMuted = !saa.count && e.a > 0;
+    for (const [s, path] of [[saa, samples.clear], [far, samples.beyond]]) {
+      if (!s) continue;
+      for (const h of s.hits) e.problems.push({ cs: h.name, sev: "a", tMin: h.tMin, muted: h.muted, saa: true });
+      for (const run of timeRuns(s.times)) mergeSeg(e, "a", run.muted, segmentCoords(path, run.tStart, run.tEnd));
     }
+    e.problems.sort((x, y) => x.tMin - y.tMin);
   }
 
   return out;

@@ -96,7 +96,7 @@ function nearestCandidate(cands, refLL) {
  * (2025 epoch, within about 3 degrees). Only used to turn a filed radial into
  * a true bearing, where 3 degrees is 1 nm per 20 nm of distance.
  */
-function approxMagVar(lat, lon) {
+export function approxMagVar(lat, lon) {
   const d = -91 - lon;
   return d >= 0 ? 0.45 * d : 0.62 * d * Math.max(0.6, lat / 38);
 }

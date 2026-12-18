@@ -2973,7 +2973,9 @@ let rmkSeen=LS.get('vedst_rmkseen',{})||{};      // cs -> remarksKey last viewed
 let fifrAck=LS.get('vedst_fifrack',{})||{};      // cs -> route key whose FIFR coding was acknowledged
 let gpdScope=null,gpdGuessArtcc='';      // no ARTCC known (signed out, no VIEW ARTCC): the one under the map center
 const gpdShown=new Set();                // Show All: aircraft whose route and alerts are on the GPD
-const interimAlt={};                     // cs -> interim altitude (QQ, TEMP, Send INT): GPD "290T242"
+// cs -> interim altitude (QQ, TEMP, Send INT): GPD "290T242". Kept apart from `assigned`, which stays the flight
+// plan altitude. While there is one, it is what the aircraft is cleared to (clearedAlt).
+const interimAlt=LS.get('vedst_interim',{})||{};
 const blockAlt={};                       // cs -> [lo, hi] block altitude: GPD "230B350"
 const GPD_DEFAULTS={suppress:false,saved:{},
   features:{sectors:'off',adjacent:true,apch:true,saa:true,saaLabels:false,airports:false,airportLabels:false,
@@ -3033,7 +3035,7 @@ function demoLive(){return [
  {cs:'KII9145',type:'B734/L',alt:310,hs:'/430',squawk:'0000',assignedSquawk:'',route:'KEWR ELVAE NECCK DIXIE Y481 KINGG KINER L461 BOVIC MOMOM1 TXKF',_routeRaw:'ELVAE NECCK DIXIE Y481 KINGG KINER L461 BOVIC'},
 ];}
 function persist(){LS.set('vedst_settings',settings);LS.set('vedst_min',minCounter);
-  LS.set('vedst_manual',manual);LS.set('vedst_assigned',assigned);LS.set('vedst_sq_pending',sqPending);}
+  LS.set('vedst_manual',manual);LS.set('vedst_assigned',assigned);LS.set('vedst_interim',interimAlt);LS.set('vedst_sq_pending',sqPending);}
 //============================================================ TEST MODE
 // Synthetic traffic so the board can be practised without a VATSIM position or
 // a CPDLC logon. Main window only. Signed out, or signed in but not controlling
@@ -3095,7 +3097,7 @@ function testStartTraffic(){
   testTick=setInterval(()=>{
     if(!testMode()){testStopTraffic();return;}
     const now=Date.now(),dt=Math.min(30,(now-testLastTick)/1000);testLastTick=now;
-    testMod.advanceTestFlights(testFlights,dt,assigned);
+    testMod.advanceTestFlights(testFlights,dt,{...assigned,...interimAlt});
     if(!menusOpen())renderBoard();
     if(typeof runConflictProbe==='function')runConflictProbe();
   },4000);
@@ -3890,7 +3892,8 @@ let queueActiveCs='';
 function applyUplinkEffects(cs,min,effects){
   if(!effects||min==null)return;
   if(effects.type==='alt'){
-    if(effects.alt!=null){assigned[cs]=effects.alt;delete altAmended[cs];persist();}
+    if(!effects.interim)delete altAmended[cs];
+    applyAltEffect(cs,effects);
     altMin[cs]=min;altPending.add(cs);
   }else if(effects.type==='route'){
     rtMin[cs]=min;routePending.add(cs);
@@ -3915,10 +3918,27 @@ function applyUplinkEffects(cs,min,effects){
 // "QU LUNNI" + the callsign), so CRC's data block matches. Only after the uplink went out, only when the app
 // asked for it (setHost), and never for commands that came from CRC (opts.noEcho).
 let hostCrcEcho=false;
+// Host API v4: the app answers each echo with echoResult({id, ok, why, off}): typed into CRC, or why not.
+// "Typed" isn't "accepted": CRC's own answer isn't read.
+let hostEchoResults=false,crcEchoSeq=0;
+const crcEchoWait=new Map();             // id -> {cb, timer}
+const CRC_ECHO_WAIT_MS=30000;
 // amend: true for an AMEND (the app types it even with its CRC ECHO toggle off; AMEND is an explicit "put this in CRC").
-function crcEcho(text,amend){
+// cb(ok, why, off) is called once the app has answered (never with an app older than v4).
+function crcEcho(text,amend,cb){
   if(!hostCrcEcho||testMode())return false;   // TEST MODE never types into CRC
-  try{window.chrome.webview.postMessage(JSON.stringify({t:'crcEcho',text,amend:!!amend}));return true;}catch(e){return false;}
+  const m={t:'crcEcho',text,amend:!!amend};
+  if(hostEchoResults&&cb)m.id=String(++crcEchoSeq);
+  try{window.chrome.webview.postMessage(JSON.stringify(m));}catch(e){return false;}
+  if(m.id)crcEchoWait.set(m.id,{cb,timer:setTimeout(()=>crcEchoResult({id:m.id,ok:false,why:'NO ANSWER FROM vUSALink App'}),CRC_ECHO_WAIT_MS)});
+  return true;
+}
+function crcEchoResult(r){
+  const w=r&&crcEchoWait.get(String(r.id));
+  if(!w)return false;
+  crcEchoWait.delete(String(r.id));clearTimeout(w.timer);
+  try{w.cb(!!r.ok,String(r.why||''),!!r.off);}catch(e){console.warn('crcEcho result',e);}
+  return true;
 }
 // entry.crc is the ERAM command without the FLID ("QU LUNNI" -> "QU LUNNI DAL123"), or has a {FLID} placeholder
 // where the FLID goes elsewhere ("AM {FLID} RTE ...").
@@ -3983,12 +4003,36 @@ function noteRouteAmend(cs,eff){
     }
   }
   if(!body||body===cur)return;
+  const known=eff.direct&&fixes;                 // direct to a fix of the filed route: its fixes are right
   // Previous Route: the route before this change (also for the ACL route menu).
   prevRoutes[cs]={route:cur,at:Date.now(),fix:(plansMod&&a.lat!=null)?plansMod.latLonFix(a.lat,a.lon):''};
   routeAmends[cs]={base:feed,body,arr:newArr,fixes,direct:!!eff.direct,at:Date.now()};
   saveRouteAmends();
   [liveFlights,testFlights,manual,hubGroundRows].forEach(L=>(L||[]).forEach(x=>{if(x&&x.cs===cs)applyRouteAmend(x);}));
   if(manual.some(x=>x.cs===cs))persist();
+  if(!known)fillAmendFixes(cs,!!eff.direct);
+}
+// Fixes of an amended route from the navigation data, so the probe and the GPD use the new route. (Until then, and
+// if the data can't be loaded: the fixes it shares with the filed route.)
+async function fillAmendFixes(cs,direct){
+  const r=routeAmends[cs],a=planAc(cs);
+  if(!r||!a||a.lat==null||a.lon==null)return;
+  try{
+    const M=await ensureTrialPath(),gnd=isOnGround(a);
+    const path=M.trialPath({lat:a.lat,lon:a.lon,hdg:a.hdg,dep:a.dep,arr:r.arr||a.arr},r.body,{direct:direct||gnd});
+    if(routeAmends[cs]!==r||!path.fixes.length)return;
+    r.fixes=path.fixes;
+    saveRouteAmends();
+    [liveFlights,testFlights,manual,hubGroundRows].forEach(L=>(L||[]).forEach(x=>{if(x&&x.cs===cs)applyRouteAmend(x);}));
+    scheduleConflictProbe();
+  }catch(e){console.warn('Amended route fixes',e);}
+}
+let trialPathReady=null;
+function ensureTrialPath(){
+  if(!trialPathReady)trialPathReady=import('../../shared/edst-trial-path.js')
+    .then(async M=>{await M.prepareTrialPath('../../');return M;})
+    .catch(e=>{trialPathReady=null;throw e;});
+  return trialPathReady;
 }
 // Puts a kept route amendment on an aircraft row (called on every traffic refresh). Returns the row.
 function applyRouteAmend(a){
@@ -4007,26 +4051,37 @@ function applyRouteAmend(a){
   return a;
 }
 
-// GPD line 2: an interim (QQ) or block altitude next to the assigned one.
-function noteAltKind(cs,entry){
-  const e=entry&&entry.effects;
-  if(!e||e.type!=='alt')return;
-  if(e.block){blockAlt[cs]=e.block;delete interimAlt[cs];}
-  else if(entry.crc&&/^QQ\b/.test(entry.crc)){interimAlt[cs]=e.alt;delete blockAlt[cs];}
-  else{delete interimAlt[cs];delete blockAlt[cs];}
+// Records an altitude: {alt, interim, block:[lo,hi]}. An interim leaves the assigned altitude alone; a new
+// assigned altitude ends the interim.
+function applyAltEffect(cs,e){
+  if(!cs||!e||e.alt==null)return;
+  if(e.interim){interimAlt[cs]=e.alt;delete blockAlt[cs];}
+  else{
+    assigned[cs]=e.alt;delete interimAlt[cs];
+    if(e.block)blockAlt[cs]=e.block;else delete blockAlt[cs];
+  }
+  persist();
+}
+// The altitude the aircraft is cleared to now: the interim while it has one, else the assigned. undefined: none.
+function clearedAlt(cs){return interimAlt[cs]!=null?interimAlt[cs]:assigned[cs];}
+// UNABLE: take back the altitude just sent.
+function dropSentAlt(cs){
+  if(interimAlt[cs]!=null)delete interimAlt[cs];else delete assigned[cs];
+  persist();
 }
 function amendEntry(cs,entry){
   if(!cs||!entry)return;
-  noteAltKind(cs,entry);
   noteRouteAmend(cs,entry.effects);
   const e=entry.effects||{};
-  if(e.type==='alt'&&e.alt!=null){assigned[cs]=e.alt;persist();}
+  if(e.type==='alt')applyAltEffect(cs,e);
   else if(e.type==='hdg'&&e.hdg!=null)hdgAssigned[cs]=e.hdg;
   else if(e.type==='spd'&&e.spd!=null)spdAssigned[cs]=e.spd;
   else if(e.type==='spd'&&e.resumeSpd)delete spdAssigned[cs];
   else if(e.type==='route'&&e.resumeNav)delete hdgAssigned[cs];
   const line=crcLine(entry,cs);
-  if(line&&crcEcho(line,true))mcaSetFeedback(['AMEND',line,'\u2192 CRC'],'ok');
+  if(line&&crcEcho(line,true,(ok,why)=>mcaSetFeedback(ok?['AMEND',line,'SENT TO CRC']
+    :['NOT SENT TO CRC',line,why,'EDST ONLY: TYPE IT IN CRC'],ok?'ok':'err')))
+    mcaSetFeedback(['AMEND',line,hostEchoResults?'SENDING TO CRC':'\u2192 CRC'],hostEchoResults?'':'ok');
   else mcaSetFeedback(['AMEND',cs,line?'EDST ONLY (NOT IN vUSALink App)':'EDST ONLY (NO CRC COMMAND FOR THIS)'],'ok');
   renderBoard();
 }
@@ -4035,9 +4090,11 @@ async function sendUplinkEntry(cs,entry,opts){
   const min=await sendCpdlc(cs,'WU',entry.msg);
   if(min!=null){
     applyUplinkEffects(cs,min,entry.effects);
-    noteAltKind(cs,entry);
     noteRouteAmend(cs,entry.effects);
-    if(entry.crc&&!(opts&&opts.noEcho))crcEcho(crcLine(entry,cs));
+    if(entry.crc&&!(opts&&opts.noEcho)){
+      const line=crcLine(entry,cs);
+      crcEcho(line,false,(ok,why,off)=>{if(!ok&&!off)mcaSetFeedback(['UPLINK SENT, BUT NOT TYPED IN CRC',line,why],'err');});
+    }
   }
   else if(lastSendError)flashStatus(lastSendError);
   return min;
@@ -4264,8 +4321,8 @@ function clearPendingOnReject(cs,mrn){
   }else if(handoffPending.has(cs)){
     handoffPending.delete(cs);delete handoffMin[cs];handoffEndService.delete(cs);
   }
-  if(altMin[cs]!=null&&minMatches(altMin[cs],mrn)){altPending.delete(cs);delete altMin[cs];delete assigned[cs];persist();}
-  else if(altPending.has(cs)){altPending.delete(cs);delete altMin[cs];delete assigned[cs];persist();}
+  if(altMin[cs]!=null&&minMatches(altMin[cs],mrn)){altPending.delete(cs);delete altMin[cs];dropSentAlt(cs);}
+  else if(altPending.has(cs)){altPending.delete(cs);delete altMin[cs];dropSentAlt(cs);}
   if(rtMin[cs]!=null&&minMatches(rtMin[cs],mrn)){routePending.delete(cs);delete rtMin[cs];}
   else if(routePending.has(cs)){routePending.delete(cs);delete rtMin[cs];}
   if(hdgMin[cs]!=null&&minMatches(hdgMin[cs],mrn)){hdgPending.delete(cs);delete hdgMin[cs];delete hdgAssigned[cs];}
@@ -4332,7 +4389,7 @@ function handlePeerUplink(m){
     if(m){sqPending[cs]=m[1];sqPendingSet.add(cs);sqMin[cs]=min;persist();}
   }else if(/CLIMB|DESCEND|MAINTAIN/.test(msg)){
     const fl=msg.match(/FL(\d{3})/);              // altitude (not a speed/heading uplink)
-    if(fl){assigned[cs]=parseInt(fl[1],10);altMin[cs]=min;altPending.add(cs);persist();}
+    if(fl){applyAltEffect(cs,{alt:parseInt(fl[1],10)});altMin[cs]=min;altPending.add(cs);}
   }
   renderBoard();
 }
@@ -4386,7 +4443,9 @@ function renderFeed(msgs,evtId){
   });
   if(evtId!=null)feedSince=evtId;
 }
-function menusOpen(){return ['altmenu','sqkmenu','xresmenu','hdgmenu','spdmenu','holdmenu','gimenu','cpdlchist','sigmenu','routemenu','handoffpop','cpdlcadv','depmenu','wxmenu','altimmenu','windmenu','notmenu','msgpop','ackmenu','volpop','plansub'].some(id=>{const m=document.getElementById(id);return m&&!m.classList.contains('hidden');});}
+// Menus tied to an aircraft row: the list isn't redrawn under them. Windows that can stay up (SIG, NOT, GI, WX
+// REPORT, ALTIM SET, WIND, DEP, CPDLC logs, volume) don't belong here: traffic would freeze while one is open.
+function menusOpen(){return ['altmenu','sqkmenu','xresmenu','hdgmenu','spdmenu','holdmenu','routemenu','handoffpop','cpdlcadv','msgpop','ackmenu','plansub'].some(id=>{const m=document.getElementById(id);return m&&!m.classList.contains('hidden');});}
 async function refreshMonitor(force){
   const art=monitorArtcc();
   if(!art){liveFlights=[];connected.clear();renderBoard();
@@ -4540,9 +4599,16 @@ function ackColumnPending(cs,col){
   renderBoard();
 }
 function altCellHtml(a){
-  const asg=assigned[a.cs];
+  const asg=assigned[a.cs],itm=interimAlt[a.cs];
   const mark=uplinkMarkClass(a.cs,altPending);
   const pendAttrs=mark.includes('ul-red')?` data-pend="alt" data-cs="${a.cs}"`:'';
+  if(itm!=null){
+    const cur=round10(a.alt||0);
+    return `<span title="Interim ${pad3(itm)}${asg!=null?', assigned '+pad3(asg):''}">`
+      +(cur&&cur!==itm?`<span style="color:var(--fg-dim)">${pad3(cur)}</span> `:'')
+      +`<span class="${mark.trim()}"${pendAttrs}>${pad3(itm)}T</span>`
+      +(asg!=null&&asg!==itm?pad3(asg):'')+'</span>';
+  }
   if(asg!=null){
     const cur=round10(a.alt||0);
     return (cur&&cur!==asg?`<span style="color:var(--fg-dim)">${pad3(cur)}</span> `:'')
@@ -5360,7 +5426,7 @@ async function buildAltMessage(target,tgt,altimVal,apd,localTalt){
   // TEMP: interim altitude, QQ in CRC. Otherwise the assigned altitude, QZ. A block altitude isn't echoed to CRC
   // (the CPDLC block uplink still goes out).
   const crc=blk?null:(altTemp?'QQ ':'QZ ')+pad3(tgt);
-  return {label,msg,effects:{type:'alt',alt:tgt,block:blk?[Math.min(tgt,blockTo),Math.max(tgt,blockTo)]:null},crc};
+  return {label,msg,effects:{type:'alt',alt:tgt,interim:altTemp&&!blk,block:blk?[Math.min(tgt,blockTo),Math.max(tgt,blockTo)]:null},crc};
 }
 function setAltApd(on){
   altApd=!!on;
@@ -7039,6 +7105,7 @@ function renderSigList(){
   if(scope){
     if(sigLoading)scope.textContent='FIR '+short+' — loading…';
     else if(sigCache.error)scope.textContent='FIR '+short+' — '+sigCache.error;
+    else if(sigCache.warning)scope.textContent='FIR '+short+' — '+sigCache.warning;
     else scope.textContent='FIR '+short+' — convective + FIR SIGMETs';
   }
   if(sigLoading&&!(sigCache.entries&&sigCache.entries.length)){
@@ -7051,7 +7118,8 @@ function renderSigList(){
   }
   const entries=sigCache.entries||[];
   if(!entries.length){
-    list.innerHTML='<div class="sig-empty">No active SIGMETs for '+esc(short)+'</div>';
+    list.innerHTML='<div class="sig-empty">'+(sigCache.warning?'No SIGMETs received for '+esc(short)+': '+esc(sigCache.warning)
+      :'No active SIGMETs for '+esc(short))+'</div>';
     return;
   }
   // Drop expand/new state for entries that disappeared after refresh
@@ -7154,6 +7222,7 @@ async function refreshSigmets(force,opts){
   try{
     const result=await EdstSigmets.fetchSigmetsForArtcc(art,{want:want});
     if(gen!==sigFetchGen)return; // superseded
+    if(result.error)throw new Error(result.error);   // no feed answered: not the same as no SIGMETs
     const raw=result.entries||[];
     const entries=sigApplyHold(raw,result.artcc||art);
     noteSigEntries(entries,result.artcc||art);
@@ -7162,17 +7231,27 @@ async function refreshSigmets(force,opts){
       entries:entries,
       raw:raw,
       pending:result.pending||[],
-      error:result.error||null,
+      error:null,
+      warning:result.warning||null,
       fetchedAt:Date.now(),
     };
   }catch(e){
     if(gen!==sigFetchGen)return;
+    // Keep this FIR's last list (without the expired ones), marked as old.
+    const same=sigBareArtcc(sigCache.artcc)===sigBareArtcc(art);
+    const live=L=>(same&&L||[]).filter(x=>{
+      let t=x&&(x.end||x.validTimeTo);
+      if(t==null)return true;
+      t=+new Date(typeof t==='number'&&t<1e12?t*1000:t);
+      return isNaN(t)||t>Date.now();
+    });
+    const kept=live(sigCache.entries);
     sigCache={
       artcc:art,
-      entries:sigCache.entries||[],
-      raw:sigCache.raw||[],
-      pending:sigPendingSeqs(),
-      error:(e&&e.message)||'Failed to fetch SIGMETs',
+      entries:kept,
+      raw:live(sigCache.raw),
+      pending:same?sigPendingSeqs():[],
+      error:((e&&e.message)||'Failed to fetch SIGMETs')+(kept.length?' (last list shown)':''),
       fetchedAt:Date.now(),
     };
   }
@@ -8604,7 +8683,7 @@ function selectedAircraft(){
 
 //============================================================ HOLD DATA menu
 const holdmenu=document.getElementById('holdmenu');
-let holdTarget=null,holdFix=null,holdDir='N',holdTurn='RT',holdLeg='STD',holdMode='HOLD'; // HOLD | PUBLISHED | CANCEL
+let holdTarget=null,holdFix=null,holdDir='',holdTurn='RT',holdLeg='STD',holdMode='HOLD'; // HOLD | PUBLISHED | CANCEL
 const HOLD_DIR_HDG={
   N:{out:0,inb:180},NE:{out:45,inb:225},E:{out:90,inb:270},SE:{out:135,inb:315},
   S:{out:180,inb:0},SW:{out:225,inb:45},W:{out:270,inb:90},NW:{out:315,inb:135}
@@ -8625,7 +8704,12 @@ function parseHhmm(s){
   if(hh>23||mm>59)return null;
   return hh*100+mm;
 }
-function nowHhmm(){const d=new Date();return d.getUTCHours()*100+d.getUTCMinutes();}
+// HHMM (string) `min` minutes after an HHMM string, or after now when none is given.
+function addMinHhmm(hhmm,min){
+  const v=hhmm?parseHhmm(hhmm):null,d=new Date();
+  const t=((v!=null?Math.floor(v/100)*60+v%100:d.getUTCHours()*60+d.getUTCMinutes())+min+1440)%1440;
+  return pad2(Math.floor(t/60))+pad2(t%60);
+}
 function estimateFixEta(a,fix){
   if(!a||!fix||fix.lat==null||fix.lon==null||a.lat==null||a.lon==null)return '';
   const gs=+a.gs||0;if(gs<40)return '';
@@ -8636,10 +8720,47 @@ function estimateFixEta(a,fix){
   return pad2(d.getUTCHours())+pad2(d.getUTCMinutes());
 }
 function holdAltText(a){
-  const fl=assigned[a.cs]!=null?assigned[a.cs]:round10(a.alt||0);
+  const clr=clearedAlt(a.cs),fl=clr!=null?clr:round10(a.alt||0);
   if(!fl)return '';
   if(isBelowFl180(fl))return formatFeetAlt(fl);
   return flStr(fl);
+}
+// Defaults for the chosen fix, until the controller sets them: EFC = time at the fix + 30 minutes (blank when that
+// isn't known; present position: now + 30); inbound = magnetic course into the fix, direction = the side the
+// aircraft comes from (3.2.2).
+let holdEfcSet=false,holdDirSet=false;
+function holdDefaults(){
+  const a=holdTarget;if(!a)return;
+  const pp=!holdFix||holdFix==='PRESENT POSITION';
+  const list=pp?[]:routeFixEntries(a),i=list.findIndex(f=>f.name===holdFix),fix=list[i];
+  if(!holdEfcSet){
+    const eta=pp?'':estimateFixEta(a,fix);
+    document.getElementById('holdEfc').value=pp?addMinHhmm('',30):(eta?addMinHhmm(eta,30):'');
+  }
+  if(holdDirSet)return;
+  let crs=null;
+  if(holdFix&&pp)crs=a.hdg!=null?+a.hdg:null;
+  else if(fix&&fix.lat!=null&&fix.lon!=null){
+    const prev=list.slice(0,i).reverse().find(f=>f.lat!=null&&f.lon!=null)||a;
+    if(prev.lat!=null&&prev.lon!=null)crs=bearingDeg(+prev.lat,+prev.lon,+fix.lat,+fix.lon);
+  }
+  const at=pp?a:fix;
+  if(crs!=null&&Number.isFinite(crs)&&window.approxMagVar&&at&&at.lat!=null)crs-=window.approxMagVar(+at.lat,+at.lon);
+  if(crs==null||!Number.isFinite(crs)){holdDir='';holdOutInb('','');}
+  else{
+    const inb=((Math.round(crs)%360)+360)%360||360,out=(inb+180)%360||360;
+    holdDir=['N','NE','E','SE','S','SW','W','NW'][Math.round(out/45)%8];
+    holdOutInb(pad3(out),pad3(inb));
+  }
+  syncHoldDirButtons();
+}
+function holdOutInb(out,inb){
+  document.getElementById('holdOutbound').value=out;
+  document.getElementById('holdInbound').value=inb;
+}
+function holdInboundDeg(){
+  const n=parseInt(document.getElementById('holdInbound').value,10);
+  return n>=0&&n<=360?(n||360):null;
 }
 function syncHoldDirButtons(){
   document.querySelectorAll('#holdDirs .hold-dir').forEach(b=>{
@@ -8647,14 +8768,11 @@ function syncHoldDirButtons(){
     b.classList.toggle('on',b.dataset.dir===holdDir);
   });
 }
-function applyHoldDirection(dir,forceIo){
-  holdDir=dir||'N';
+function applyHoldDirection(dir){
+  holdDir=dir;holdDirSet=true;
   syncHoldDirButtons();
-  const map=HOLD_DIR_HDG[holdDir]||HOLD_DIR_HDG.N;
-  if(forceIo!==false){
-    document.getElementById('holdOutbound').value=pad3(map.out);
-    document.getElementById('holdInbound').value=pad3(map.inb);
-  }
+  const map=HOLD_DIR_HDG[holdDir];
+  holdOutInb(pad3(map.out||360),pad3(map.inb||360));
   syncHoldUplink();
 }
 function syncHoldTurnButtons(){
@@ -8671,7 +8789,8 @@ function syncHoldModeButtons(){
 }
 function syncHoldUplink(){
   const efcOk=parseHhmm(document.getElementById('holdEfc').value)!=null;
-  const canFull=holdMode==='CANCEL'?!!holdTarget:!!(holdTarget&&holdFix);
+  // HOLD needs an inbound course; AS PUBLISHED and CANCEL don't.
+  const canFull=holdMode==='CANCEL'?!!holdTarget:!!(holdTarget&&holdFix&&(holdMode==='PUBLISHED'||holdInboundDeg()!=null));
   showUplink('holdUplink',canFull);
   showUplink('holdUplinkEfc',!!(holdTarget&&efcOk&&holdMode!=='CANCEL'));
 }
@@ -8682,7 +8801,7 @@ function buildHoldDirs(){
     if(!d){b.className='hold-dir spacer';b.tabIndex=-1;b.setAttribute('aria-hidden','true');}
     else{
       b.className='hold-dir';b.dataset.dir=d;b.textContent=d;
-      b.onclick=()=>applyHoldDirection(d,true);
+      b.onclick=()=>applyHoldDirection(d);
     }
     G.appendChild(b);
   });
@@ -8706,7 +8825,7 @@ function buildHoldFixList(){
     row.dataset.fix=key;
     if(holdFix===key)row.classList.add('on');
     row.innerHTML=`<span>${esc(name)}</span><span class="eta">${esc(eta||'')}</span>`;
-    row.onclick=()=>{holdFix=key;buildHoldFixList();syncHoldUplink();};
+    row.onclick=()=>{holdFix=key;buildHoldFixList();holdDefaults();syncHoldUplink();};
     L.appendChild(row);
   };
   mk('PRESENT POSITION','','PRESENT POSITION');
@@ -8716,12 +8835,11 @@ function buildHoldFixList(){
 }
 function resetHoldForm(keepTarget){
   const a=keepTarget?holdTarget:null;
-  holdFix=null;holdDir='N';holdTurn='RT';holdLeg='STD';holdMode='HOLD';
-  applyHoldDirection('N',true);
+  holdFix=null;holdDir='';holdTurn='RT';holdLeg='STD';holdMode='HOLD';
+  holdEfcSet=false;holdDirSet=false;
   syncHoldTurnButtons();syncHoldLegButtons();syncHoldModeButtons();
-  const efc=document.getElementById('holdEfc');
-  efc.value=pad4hhmm(nowHhmm()+30);
   if(a){holdTarget=a;buildHoldFixList();}
+  holdDefaults();
   syncHoldUplink();
 }
 function openHoldMenu(a,x,y){
@@ -8761,7 +8879,8 @@ function buildHoldMessage(efcOnly){
     if(efc!=null)msg+=` EXPECT FURTHER CLEARANCE AT @${pad4hhmm(efc)}@`;
     return {label:'HOLD PUB',msg,effects:{type:'route'}};
   }
-  const inb=pad3(parseInt(document.getElementById('holdInbound').value,10)||0);
+  if(holdInboundDeg()==null)return null;
+  const inb=pad3(holdInboundDeg());
   const turns=holdTurn==='LT'?'LEFT':'RIGHT';
   let msg=`HOLD AT @${holdFix}@ MAINTAIN @${alt}@ INBOUND TRACK @${inb}@ ${turns} TURNS ${holdLegPhrase()}`;
   if(efc!=null)msg+=` EXPECT FURTHER CLEARANCE AT @${pad4hhmm(efc)}@`;
@@ -8780,21 +8899,15 @@ document.getElementById('holdModeHold').onclick=()=>{holdMode='HOLD';syncHoldMod
 document.getElementById('holdModePub').onclick=()=>{holdMode='PUBLISHED';syncHoldModeButtons();syncHoldUplink();};
 document.getElementById('holdModeCancel').onclick=()=>{holdMode='CANCEL';syncHoldModeButtons();syncHoldUplink();};
 document.getElementById('holdClearData').onclick=()=>resetHoldForm(true);
-document.getElementById('holdEfcDelete').onclick=()=>{document.getElementById('holdEfc').value='';syncHoldUplink();};
-document.getElementById('holdEfc').addEventListener('input',syncHoldUplink);
-document.getElementById('holdInbound').addEventListener('input',syncHoldUplink);
-document.getElementById('holdEfcPlus').onclick=()=>{
-  const cur=parseHhmm(document.getElementById('holdEfc').value);
-  const base=cur!=null?cur:nowHhmm();
-  let hh=Math.floor(base/100), mm=base%100;mm+=1;if(mm>=60){mm=0;hh=(hh+1)%24;}
-  document.getElementById('holdEfc').value=pad2(hh)+pad2(mm);syncHoldUplink();
-};
-document.getElementById('holdEfcMinus').onclick=()=>{
-  const cur=parseHhmm(document.getElementById('holdEfc').value);
-  const base=cur!=null?cur:nowHhmm();
-  let hh=Math.floor(base/100), mm=base%100;mm-=1;if(mm<0){mm=59;hh=(hh+23)%24;}
-  document.getElementById('holdEfc').value=pad2(hh)+pad2(mm);syncHoldUplink();
-};
+document.getElementById('holdEfcDelete').onclick=()=>{holdEfcSet=true;document.getElementById('holdEfc').value='';syncHoldUplink();};
+document.getElementById('holdEfc').addEventListener('input',()=>{holdEfcSet=true;syncHoldUplink();});
+['holdInbound','holdOutbound'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{holdDirSet=true;syncHoldUplink();}));
+function stepHoldEfc(min){
+  const el=document.getElementById('holdEfc');
+  holdEfcSet=true;el.value=addMinHhmm(parseHhmm(el.value)!=null?el.value:'',min);syncHoldUplink();
+}
+document.getElementById('holdEfcPlus').onclick=()=>stepHoldEfc(1);
+document.getElementById('holdEfcMinus').onclick=()=>stepHoldEfc(-1);
 document.getElementById('holdRouteMenu').onclick=()=>{
   const a=selectedAircraft();
   if(!a){comingSoon('Select an aircraft row first');return;}
@@ -8808,10 +8921,10 @@ document.getElementById('holdUplink').onclick=async()=>{
   if(document.getElementById('holdUplink').classList.contains('disabled'))return;
   if(!canControl()){comingSoon('Sign in / verify to uplink');return;}
   const entry=buildHoldMessage(false);if(!entry||!holdTarget)return;
-  const cs=holdTarget.cs;
+  const cs=holdTarget.cs,cancel=holdMode==='CANCEL';
   close('holdmenu');
   const min=await sendUplinkEntry(cs,entry);
-  if(min!=null)holdActiveCs.add(cs);
+  if(min!=null){if(cancel)holdActiveCs.delete(cs);else holdActiveCs.add(cs);}
   renderBoard();
 };
 document.getElementById('holdUplinkEfc').onclick=async()=>{
@@ -8881,7 +8994,7 @@ async function runConflictProbe(){
     });
     const map=mod.probeConflicts(pool,{
       assigned,
-      altPending,
+      interim:interimAlt,
       stopProbe:stopProbeCs,
       holdActive:holdActiveCs,
       frozen:frozenCs,
@@ -9056,7 +9169,9 @@ function refreshGpdMap(refit){
     futureMin:gpdFuture,
     suppress:gpdCfg.suppress,
     nonAdsb:settings.nonAdsb&&plansMod?(cs=>plansMod.isNonAdsb(planFp(cs).icaoType)):null,
-    altInfo:cs=>({assigned:assigned[cs],interim:interimAlt[cs],block:blockAlt[cs]}),
+    // With an interim and nothing assigned here, line 4 shows the filed altitude.
+    altInfo:cs=>({assigned:assigned[cs]!=null||interimAlt[cs]==null||!plansMod?assigned[cs]
+      :(parseInt(plansMod.fpAltText(planFp(cs).alt),10)||undefined),interim:interimAlt[cs],block:blockAlt[cs]}),
     graphic:gpdGraphic,
     saaAlert:gpdSaaAlerts(),
     features:gpdCfg.features,
@@ -9606,7 +9721,7 @@ function renderDepRows(items,filter){
       +`<td class="dep-chk"><span class="smbox"></span></td>`
       +`<td class="dep-p">${p}</td>`
       +`<td class="dep-time">${time}</td>`
-      +`<td class="dep-fid"><span class="cid">${esc(r.cid||'---')}</span><span class="cs">${esc(r.cs)}</span></td>`
+      +`<td class="dep-fid"><span class="cid" title="CRC CID">${esc((crcCidByCs.get(r.cs)||{}).cid||'---')}</span><span class="cs">${esc(r.cs)}</span></td>`
       +`<td>${esc(edct)}</td>`
       +`<td>${esc(r.type||'')}</td>`
       +`<td>${esc(r.alt||'')}</td>`
@@ -9711,7 +9826,7 @@ function psEl(){return document.getElementById('plansub');}
 function plansIsOpen(){const el=pdEl();return !!(el&&!el.classList.contains('hidden'));}
 import('../../shared/edst-acl-route.js').then(m=>{aclRtMod=m;try{renderBoard();}catch(_){}})
   .catch(e=>console.warn('ACL route module',e));
-import('../../shared/edst-plans.js').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
+import('../../shared/edst-plans.js?v=4').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
   .catch(e=>console.warn('Plans Display module failed',e));
 function planById(id){return plans.find(p=>p.id===id)||null;}
 function planSelected(){return planSel?planById(planSel.id):null;}
@@ -9733,10 +9848,10 @@ function planFp(cs){
     return r&&routeKey(f.route)===r.base?{...f,route:r.body,arr:r.arr||f.arr}:f;
   }
   const a=planAc(cs),d=planDep(cs),r=a||d||{};
-  return {cs,vatsimCid:r.cid||r.rawCid||'',type:r.type||'----',icaoType:'',tas:0,alt:String(r.cruise||(d&&d.alt)||''),
+  return {cs,vatsimCid:r.rawCid||r.cid||'',type:r.type||'----',icaoType:'',tas:0,alt:String(r.cruise||(d&&d.alt)||''),
     dep:(r.dep||'').toUpperCase(),arr:(r.arr||'').toUpperCase(),altn:'',
     route:String(r._routeRaw||r.route||'').toUpperCase().replace(/\s+/g,' ').trim(),
-    rmk:'',deptime:(d&&d.deptime)||'',enroute:'',rules:'I',bcn:r.assignedSquawk||''};
+    rmk:'',deptime:(d&&d.deptime)||'',enroute:'',rules:'I',bcn:(a?a.assignedSquawk:r.squawk)||''};
 }
 function refreshPlanFps(force){
   if(!plansMod||testMode())return;
@@ -9749,7 +9864,7 @@ function refreshPlanFps(force){
 }
 function planCidOf(cs){
   const e=crcCidByCs.get(cs);
-  return plansMod?plansMod.planCid(e&&e.cid,planFp(cs).vatsimCid):((e&&e.cid)||'---');
+  return (e&&e.cid)||'---';
 }
 function planAirborne(a){return !!(a&&a.lat!=null&&a.lon!=null&&!isOnGround(a));}
 function planPos(a){return planAirborne(a)&&plansMod?plansMod.latLonFix(a.lat,a.lon):'';}
@@ -9838,7 +9953,7 @@ function plansTickFn(){
   if(!plansIsOpen()||!plansMod){if(!plansIsOpen()&&plansTick){clearInterval(plansTick);plansTick=null;}return;}
   const now=Date.now(),n=plans.length;
   // Trial plans expire; accepted AM plans go away on their own (6.1.3).
-  plans=plans.filter(p=>!(p.kind==='trial'&&p.expires<=now)&&!(p.kind==='am'&&p.accepted&&now-p.created>plansMod.AM_KEEP_MS));
+  plans=plans.filter(p=>!(p.kind==='trial'&&p.expires<=now)&&!(p.kind==='am'&&p.accepted&&now-(p.sentAt||p.created)>plansMod.AM_KEEP_MS));
   // Stop Probe at a fix starts once the aircraft has passed the fix.
   Object.keys(stopProbeAt).forEach(cs=>{
     const a=planAc(cs);
@@ -9863,24 +9978,32 @@ async function probeTrialPlan(p){
   try{
     const a=planAc(p.cs);
     p.problems=[];p.probeNote='';
-    if(t.ptime)return;
+    if(t.ptime){p.probeNote='Trial departure not probed';return;}
     if(!a||!planAirborne(a)){p.probeNote='Aircraft not probed: No trajectory available';return;}
     if(stopProbeCs.has(p.cs)){p.probeNote='Aircraft not probed: Flight has probe stopped';return;}
     if(holdActiveCs.has(p.cs)){p.probeNote='Aircraft not probed: Flight is in Hold';return;}
     const mod=await ensureConflictProbe();
     const me=Object.assign({},a);
-    if(t.spd!=null&&!t.mach)me.gs=t.spd;
-    if(t.fixes&&t.fixes.length)me.routeFixes=t.fixes;      // graphic trial: its own points
-    else if(t.route){const fx=plansMod.trialFixes(a.routeFixes,t.route);if(fx.length)me.routeFixes=fx;}
+    me.gs=p.gs=trialGsOf(a,t);
+    if(t.fixes&&t.fixes.length){me.routeFixes=p.path=t.fixes;me.routeFromHere=true;}      // graphic trial: its own points
+    else if(t.route){
+      // The new route, from the navigation data. Never fall back to the filed route: that would probe the wrong one.
+      let path=null;
+      try{path=(await ensureTrialPath()).trialPath({lat:a.lat,lon:a.lon,hdg:a.hdg,dep:a.dep,arr:a.arr},t.route,{direct:!!t.direct});}
+      catch(e){console.warn('Trial route',e);}
+      if(!path||!path.fixes.length){p.path=null;p.probeNote='Aircraft not probed: No data for this route';return;}
+      me.routeFixes=p.path=path.fixes;me.routeFromHere=true;
+      if(path.missing.length)p.probeNote='Route not fully probed: '+path.missing.join(' ')+' unknown';
+    }
     const pool=[me],seen=new Set([me.cs]);
     [].concat(displayList()||[],liveFlights||[]).forEach(o=>{
       if(!o||!o.cs||seen.has(o.cs)||o.lat==null||o.lon==null)return;
       seen.add(o.cs);
       if(plansMod.distNm(a.lat,a.lon,o.lat,o.lon)<=200)pool.push(o);
     });
-    const asg=Object.assign({},assigned);if(t.alt!=null)asg[me.cs]=t.alt;
-    const pend=new Set(altPending);pend.add(me.cs);      // a trial is coded as if cleared (not muted)
-    const map=mod.probeConflicts(pool,{assigned:asg,altPending:pend,stopProbe:stopProbeCs,holdActive:holdActiveCs,frozen:frozenCs,activeSaa:saaActive});
+    const asg=Object.assign({},assigned),itm=Object.assign({},interimAlt);
+    if(t.alt!=null){if(t.int)itm[me.cs]=t.alt;else{asg[me.cs]=t.alt;delete itm[me.cs];}}
+    const map=mod.probeConflicts(pool,{assigned:asg,interim:itm,stopProbe:stopProbeCs,holdActive:holdActiveCs,frozen:frozenCs,activeSaa:saaActive});
     const e=map.get(me.cs);
     p.problems=(e&&e.problems)||[];
     if(e&&e.status==='X')p.probeNote='Aircraft not probed: No trajectory available';
@@ -9889,6 +10012,11 @@ async function probeTrialPlan(p){
     p.probing=false;p.probedAt=Date.now();
     if(plansIsOpen())renderPlans();
   }
+}
+
+// Ground speed the trial would give (its speed change applied to the present ground speed).
+function trialGsOf(a,t){
+  return plansMod.trialGs(groundSpeedKt(a)||a.gs,planFp(a.cs).tas,t,t.alt!=null?t.alt:a.alt);
 }
 
 function planProblems(p){
@@ -9934,9 +10062,8 @@ function planRender(p,now){
     const t=p.trial||{};
     line(M.amLine(cid,t,{fix:t.ptime?fp.dep:pos,tim:t.ptime?'':timE}));
     if(t.route){
-      const fx=t.fixes&&t.fixes.length?t.fixes:M.trialFixes(a&&a.routeFixes,t.route);
-      const gs=(t.spd!=null&&!t.mach)?t.spd:(a?(groundSpeedKt(a)||a.gs):0);
-      const eta=a?M.etaAlong(a.lat,a.lon,fx,gs,p.created):'';
+      const fx=t.fixes&&t.fixes.length?t.fixes:p.path;     // p.path: set by the trial probe
+      const eta=a&&fx?M.etaAlong(a.lat,a.lon,fx,p.gs||a.gs,p.created):'';
       line('RTE '+M.readoutRoute({route:pos?planRouteAfterDep(t.route,fp.dep):t.route,pos,arr:M.routeDest(t.route)?'':fp.arr,eta}));
     }
     if(p.probeNote)line(p.probeNote,'pd-brown');
@@ -10324,39 +10451,46 @@ function planSendAmend(cs,changes,fromPlan,override){
   const all=plansMod.crcAmendLines(ch).map(l=>l.replace('{FLID}',cs));
   const lines=all.filter(l=>/^[A-Z0-9 .\/+\-]+$/.test(l));
   const untypable=all.filter(l=>!lines.includes(l));
-  if(ch.alt!=null){assigned[cs]=ch.alt;persist();if(ch.int)interimAlt[cs]=ch.alt;else delete interimAlt[cs];delete blockAlt[cs];}
+  if(ch.alt!=null)applyAltEffect(cs,{alt:ch.alt,interim:!!ch.int});
   if(ch.route){
     const fp=planFp(cs);
     if(fp.route)prevRoutes[cs]={route:fp.route,at:Date.now(),fix:planPos(planAc(cs))};
     delete hdgAssigned[cs];
     noteRouteAmend(cs,ch.direct?{type:'route',direct:ch.direct}:{type:'route',newRoute:ch.route});
   }
-  let sent=0;
-  lines.forEach(l=>{if(crcEcho(l,true))sent++;});
-  const result=[];
+  const extra=[];
+  if(ch.mach)extra.push('SPD M'+ch.spd+' not typed: CRC has no Mach form');
+  untypable.forEach(l=>extra.push('Not typed (characters vUSALink App cannot type): '+l));
   const edstOnly=Object.keys(ch).every(k=>k==='alt'||k==='int'||ch[k]==null);   // the EDST can hold this itself
-  let accepted;
-  if(sent&&sent===lines.length){
-    // Everything typeable went to CRC; anything that couldn't be typed is listed below and keeps the plan up.
-    accepted=!untypable.length&&!ch.mach;
-    result.push({ok:true,text:accepted?'ACCEPT':'ACCEPT (PART)'});
-    lines.forEach(l=>result.push({ok:true,text:'→ CRC  '+l}));
-  }else if(edstOnly&&ch.alt!=null){
-    accepted=true;
-    result.push({ok:true,text:'ACCEPT (EDST ONLY: CRC is typed only when the EDST runs in vUSALink App)'});
-  }else if(hostCrcEcho&&!lines.length){
-    accepted=false;
-    result.push({ok:false,text:'NOT SENT'});
-  }else{
-    accepted=false;
-    result.push({ok:false,text:'NOT SENT: CRC is typed only when the EDST runs in vUSALink App'+(ch.alt!=null?' (altitude set in the EDST)':'')});
-  }
-  if(ch.mach)result.push({ok:false,text:'SPD M'+ch.spd+' not typed: CRC has no Mach form'});
-  untypable.forEach(l=>result.push({ok:false,text:'Not typed (characters vUSALink App cannot type): '+l}));
-  mcaSetFeedback(['AM '+cs,sent?'→ CRC ('+sent+' line'+(sent>1?'s':'')+')':'EDST ONLY'],accepted?'ok':'err');
+  let am=null;
+  const echoes=[];
+  lines.forEach(l=>{
+    const e={line:l,state:hostEchoResults?'sending':'passed',why:''};
+    if(crcEcho(l,true,(ok,why)=>{e.state=ok?'typed':'failed';e.why=why;amEchoUpdate(am);}))echoes.push(e);
+  });
+  let st;
+  if(echoes.length)st=plansMod.amEchoStatus(echoes,extra);
+  else if(edstOnly&&ch.alt!=null)st={accepted:true,result:[{ok:true,text:'EDST ONLY: CRC is typed only when the EDST runs in vUSALink App'}]};
+  else st={accepted:false,result:[{ok:false,text:hostCrcEcho&&!lines.length?'NOT SENT'
+    :'NOT SENT: CRC is typed only when the EDST runs in vUSALink App'+(ch.alt!=null?' (altitude set in the EDST)':'')}]
+    .concat(extra.map(text=>({ok:false,text})))};
+  mcaSetFeedback(['AM '+cs,echoes.length?(hostEchoResults?'SENDING TO CRC':'\u2192 CRC'):'EDST ONLY'],st.accepted?'ok':(echoes.length?'':'err'));
   if(fromPlan&&fromPlan.kind==='trial')plans=plans.filter(x=>x.id!==fromPlan.id);
-  postPlan('am',cs,{trial:ch,result,accepted});
+  am=postPlan('am',cs,{trial:ch,result:st.result,accepted:st.accepted,echoes,extra});
   renderBoard();
+}
+// vUSALink App answered for one line of an amendment: update its .AM entry. It clears itself 30 s after everything
+// went in; anything that didn't stays up, in red.
+function amEchoUpdate(p){
+  if(!p)return;
+  const st=plansMod.amEchoStatus(p.echoes,p.extra);
+  p.result=st.result;p.accepted=st.accepted;
+  if(st.done){
+    p.sentAt=Date.now();
+    mcaSetFeedback(['AM '+p.cs,st.result[0].text],st.accepted?'ok':'err');
+    if(!st.accepted&&plans.includes(p)&&!plansIsOpen())openPlans();
+  }
+  if(plansIsOpen())renderPlans();
 }
 function planSendFromTrial(intAlt){
   const p=planSelected();
@@ -10833,7 +10967,7 @@ async function sendAdvUplink(msg,label){
   }
 }
 function advAssignedAltText(a){
-  const fl=assigned[a.cs]!=null?assigned[a.cs]:round10(a.alt||0);
+  const clr=clearedAlt(a.cs),fl=clr!=null?clr:round10(a.alt||0);
   return fl?flStr(fl):'';
 }
 document.getElementById('advConfirmAlt').onclick=()=>{
@@ -10891,6 +11025,24 @@ function mcaFindAircraft(cs){
     || manual.find(a=>a.cs===cs)
     || null;
 }
+// FLID typed in the EDST's MCA -> callsign: the callsign itself, a CRC CID, or a discrete beacon code. null when
+// unknown or when it fits more than one aircraft (the command is then rejected, never sent to the selected row).
+function mcaResolveFlid(tok){
+  tok=String(tok||'').toUpperCase();
+  if(!tok)return null;
+  if(mcaFindAircraft(tok))return tok;
+  const one=s=>s.size===1?[...s][0]:null;
+  const byCid=new Set([...crcCidByCs].filter(([,v])=>v.cid===tok).map(([cs])=>cs));
+  if(byCid.size){
+    const here=new Set([...byCid].filter(cs=>mcaFindAircraft(cs)));
+    return one(here.size?here:byCid);
+  }
+  if(!/^[0-7]{4}$/.test(tok)||/00$/.test(tok))return null;     // xx00 (1200, 7700, ...) isn't discrete
+  const all=[].concat(displayList()||[],liveFlights||[]);
+  const has=k=>new Set(all.filter(a=>a&&normSquawk(a[k])===tok).map(a=>a.cs));
+  const byAsg=has('assignedSquawk');
+  return one(byAsg.size?byAsg:has('squawk'));
+}
 function mcaSetFeedback(lines, kind){
   if(!mcaFeedback)return;
   const mark=kind==='ok'
@@ -10908,7 +11060,8 @@ function mcaClear(){
 }
 async function mcaEnsureMod(){
   if(mcaMod)return mcaMod;
-  mcaMod=await import('../../shared/edst-mca-commands.js');
+  // ?v: a browser must not pair this page with a cached older parser. Raise it when the two change together.
+  mcaMod=await import('../../shared/edst-mca-commands.js?v=4');
   return mcaMod;
 }
 // Commands that arrive from outside the page (a host such as vUSALink App
@@ -10932,7 +11085,8 @@ async function mcaExecute(rawOverride,opts){
   }
   if(!raw){mcaSetFeedback(['NULL CMD'],'err');return {ok:false,error:'NULL CMD'};}
   const mod=await mcaEnsureMod();
-  const parsed=mod.parseMcaCommand(raw,{selectedCs:external?null:selectedCs,requireU:false});
+  const parsed=mod.parseMcaCommand(raw,{selectedCs:external?null:selectedCs,requireU:false,
+    resolveFlid:external?undefined:mcaResolveFlid});
   if(external&&!parsed.ok&&parsed.error==='NO FLID'){
     return {ok:false,action:'ignored',error:'IGNORED'};   // finished by clicking a target in CRC
   }
@@ -10955,9 +11109,11 @@ async function mcaExecute(rawOverride,opts){
   if(parsed.flids&&parsed.flids.length>1){
     const all=parsed.flids.join('/');
     const toks=raw.toUpperCase().replace(/\s+/g,' ').split(' ');
-    const sent=[],failed=[];
+    const sent=[],failed=[],field=parsed.flidText||all;
+    // The FLID field must be there to replace, or each repeat would be the whole command again.
+    if(!toks.includes(field)){mcaSetFeedback(mod.formatMcaReject('FORMAT',all),'err');return {ok:false,error:'FORMAT',flid:all};}
     for(const f of parsed.flids){
-      const r=await mcaExecute(toks.map(t=>t===all?f:t).join(' '),opts);
+      const r=await mcaExecute(toks.map(t=>t===field?f:t).join(' '),opts);
       if(r&&r.ok)sent.push(f);else failed.push(f+' '+((r&&r.error)||'FAIL'));
     }
     mcaSetFeedback([sent.length?'ACCEPT':'REJECT',sent.length?('SENT '+sent.join('/')):'',failed.join(' · ')],sent.length?'ok':'err');
@@ -11003,9 +11159,8 @@ function mcaAmendAltitude(mod,parsed){
     return {ok:false,error:'NO TRACK',flid:parsed.flid};
   }
   const fl=parsed.payload.fl;
-  assigned[ac.cs]=fl;
+  applyAltEffect(ac.cs,{alt:fl});
   altAmended[ac.cs]=fl;
-  persist();
   mcaSetFeedback(['AMEND','ALT '+pad3(fl)+' '+ac.cs,'UPLINK FROM ALT MENU'],'ok');
   if(mcaInput)mcaInput.value='';
   renderBoard();
@@ -11274,12 +11429,15 @@ window.addEventListener('vatflow-auth-changed',updateAuthChip);
 //                               'handoff' {sector, facility, freq}; row shows ▶| (sector), click = CONTACT
 //   setCids({CS:{cid,sector}}) -> v2: CRC CIDs (from CRC QF readouts) shown left of the callsign, and
 //                               "(sector)" after it when another sector owns the track. Replaces the table.
+//   setHost({crcEcho,results}) -> v3: the page posts {t:'crcEcho', text, amend} for the app to type into CRC.
+//                               v4, results:true: each has an id, and the app answers echoResult({id, ok, why, off})
 //   status()                 -> {signedIn, canControl, testMode, listMode, refreshMs}
 window.vUSALinkEDST=Object.freeze({
-  version:3,
+  version:4,
   command:(text,opts)=>mcaExecute(String(text||''),Object.assign({source:'host'},opts||{})),
   setCids:map=>setCrcCids(map),
-  setHost:o=>{hostCrcEcho=!!(o&&o.crcEcho);return true;},
+  setHost:o=>{hostCrcEcho=!!(o&&o.crcEcho);hostEchoResults=!!(o&&o.crcEcho&&o.results);return true;},
+  echoResult:r=>crcEchoResult(r),
   status:()=>({signedIn:oauthSignedIn(),canControl:canControl(),testMode:testMode(),
     listMode:listMode(),refreshMs:vatsimRefreshMs(),mySectors:[...mySectors]})
 });
@@ -11410,11 +11568,12 @@ window.vUSALinkEDST=Object.freeze({
 import * as VatflowAuth from "../../shared/vatflow-auth.js";
 import * as VFRefresh from "../../shared/vatflow-refresh.js";
 import * as EdstSpdIsa from "../../shared/edst-spd-isa.js";
-import { fixEntriesAheadOfAircraft } from "../../shared/route-engine.js";
+import { fixEntriesAheadOfAircraft, approxMagVar } from "../../shared/route-engine.js";
 import * as CpdlcRole from "../../shared/cpdlc-position-role.js";
 window.VFRefresh = VFRefresh;
 window.VatflowAuth = VatflowAuth;
 window.fixEntriesAheadOfAircraft = fixEntriesAheadOfAircraft;
+window.approxMagVar = approxMagVar;
 window.EdstSpdIsa = EdstSpdIsa;
 window.CpdlcRole = CpdlcRole;
 onPositionChanged();          // position rules are live now — re-apply the Sort lock

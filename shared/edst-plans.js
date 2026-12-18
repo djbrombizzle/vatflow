@@ -8,9 +8,11 @@
  *    route, direct, ptime}, created, expires, accepted, icao}
  */
 
+import { isaMach1Kt } from "./edst-spd-isa.js";
+
 export const VATSIM_DATA_URL = "https://data.vatsim.net/v3/vatsim-data.json";
 export const TRIAL_LIFE_MS = 5 * 60 * 1000;   // a trial plan expires 5 min after it was made
-export const AM_KEEP_MS = 30 * 1000;          // an accepted AM plan is removed after 30 s
+export const AM_KEEP_MS = 30 * 1000;          // an AM plan that reached CRC is removed after 30 s
 export const NEW_PROBLEM_MS = 60 * 1000;      // a problem shows NEW for its first minute
 
 // Order of entries in the display (6.1.3): current plans on top, then proposed, previous route,
@@ -33,11 +35,9 @@ export function hhmm(ms) {
   return pad2(d.getUTCHours()) + pad2(d.getUTCMinutes());
 }
 
-/** CID shown in the plan ID: the CRC CID if CRC told us (QF), else the last 3 digits of the VATSIM CID. */
-export function planCid(crcCid, vatsimCid) {
-  if (crcCid) return String(crcCid);
-  const s = String(vatsimCid || "").replace(/\D/g, "");
-  return s ? s.slice(-3).padStart(3, "0") : "---";
+/** CID shown in the plan ID: the CRC CID if CRC told us (QF), else "---" (a VATSIM CID means nothing to CRC). */
+export function planCid(crcCid) {
+  return crcCid ? String(crcCid) : "---";
 }
 
 /** Plan ID suffix: .T1 for trial 1, .AM, .PR (previous route). */
@@ -256,18 +256,42 @@ export function etaAlong(lat, lon, fixes, gs, now = Date.now()) {
 }
 
 /**
- * Fixes for a trial route: the current fix list re-ordered to follow the trial route's tokens,
- * keeping only fixes whose names are on it (fixes we have no coordinates for are skipped).
+ * Ground speed for a trial speed: the present ground speed changed by the difference between the trial TAS and
+ * the filed TAS, so the wind stays in it. No filed TAS: the trial TAS. fl: altitude, for a Mach trial
+ * (TAS = Mach x 600 from FL280 up, the same rule as the speed menu).
  */
-export function trialFixes(fixes, route) {
-  const byName = new Map();
-  for (const f of fixes || []) if (f && f.name && !byName.has(f.name)) byName.set(String(f.name).toUpperCase(), f);
-  const out = [];
-  for (const t of routeTokens(route)) {
-    const f = byName.get(t);
-    if (f && !out.includes(f)) out.push(f);
+export function trialGs(gs, filedTas, trial, fl) {
+  const t = trial || {};
+  if (t.spd == null) return gs;
+  const tas = t.mach ? (t.spd / 100) * (+fl >= 280 ? 600 : isaMach1Kt(fl)) : +t.spd;
+  if (!(+gs > 0) || !(+filedTas > 0)) return Math.round(tas);
+  return Math.max(60, Math.round(+gs + tas - filedTas));
+}
+
+/**
+ * Progress of an amendment typed into CRC. echoes: [{line, state: 'sending'|'typed'|'failed'|'passed', why}]
+ * ('passed': handed to a vUSALink App too old to report back). extra: lines that can't be typed at all.
+ * "Typed" isn't "accepted": CRC's own answer isn't read, so this never says ACCEPT.
+ * Returns {done, accepted, result: [{ok, text}]}; accepted = everything went in (the plan may clear itself).
+ */
+export function amEchoStatus(echoes, extra = []) {
+  const n = (s) => echoes.filter((e) => e.state === s).length;
+  const failed = n("failed"), sending = n("sending");
+  const part = failed < echoes.length || !echoes.length;
+  let head;
+  if (sending) head = { ok: true, text: "SENDING TO CRC" };
+  else if (failed) head = { ok: false, text: part ? "SENT TO CRC (PART)" : "NOT SENT TO CRC" };
+  else if (n("passed")) head = { ok: true, text: "PASSED TO vUSALink App (NOT CONFIRMED)" };
+  else head = { ok: true, text: extra.length ? "SENT TO CRC (PART)" : "SENT TO CRC" };
+  const result = [head];
+  for (const e of echoes) {
+    result.push(e.state === "failed"
+      ? { ok: false, text: "NOT TYPED: " + e.line + " (" + (e.why || "FAILED") + ")" }
+      : { ok: true, text: "\u2192 CRC  " + e.line });
   }
-  return out;
+  if (failed && !sending) result.push({ ok: false, text: "The EDST shows this change but CRC doesn't: type it in CRC" });
+  for (const t of extra) result.push({ ok: false, text: t });
+  return { done: !sending, accepted: !sending && !failed && !extra.length, result };
 }
 
 /**

@@ -35,6 +35,7 @@ eq(altLine({ present: 300, block: [350, 230] }), "230B350", "inside the block");
 eq(altLine({ present: 219.4 }), "219", "nothing assigned: present");
 
 eq(line4({ present: 242, assigned: 350, interim: 290 }), "350", "line 4: FP altitude while climbing to an interim");
+eq(altLine({ present: 110, assigned: 350, interim: 290 }) + " " + line4({ present: 110, assigned: 350, interim: 290 }), "290T110 350", "interim keeps the assigned altitude on line 4");
 eq(line4({ present: 320, assigned: 350, interim: 290 }), "", "line 4: not when above the interim");
 eq(line4({ present: 219, block: [230, 350] }), "230B350", "line 4: block while climbing into it");
 eq(line4({ present: 300, block: [230, 350] }), "", "line 4: nothing inside the block");

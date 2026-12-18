@@ -2,8 +2,8 @@
 // Tests for shared/edst-plans.js (EDST Plans Display text). Run: node scripts/test-edst-plans.mjs
 import {
   fpFromVatsim, indexFeed, isNonAdsb, fpAltText, latLonFix, eramRoute, routeTokens, remainingRoute,
-  readoutRoute, readoutLines, amLine, directRoute, routeDest, etaAlong, trialFixes, icaoLines,
-  problemText, countdown, crcAmendLines, ptimeMs, planCid, planSuffix, sortPlans, hhmm,
+  readoutRoute, readoutLines, amLine, directRoute, routeDest, etaAlong, icaoLines,
+  problemText, countdown, crcAmendLines, ptimeMs, planCid, planSuffix, sortPlans, hhmm, trialGs, amEchoStatus,
 } from "../shared/edst-plans.js";
 
 let failed = 0;
@@ -79,7 +79,6 @@ eq(hhmm(now), "1300", "hhmm");
 eq(etaAlong(0, 0, [{ lat: 0, lon: 1 }], 600, now), "1306", "ETA 60 NM at 600 kt = 6 min");
 eq(etaAlong(0, 0, [], 600, now), "", "no fixes: no ETA");
 const fixes = [{ name: "A", lat: 0, lon: 0 }, { name: "B", lat: 0, lon: 1 }, { name: "C", lat: 0, lon: 2 }];
-eq(trialFixes(fixes, "C A").map((f) => f.name), ["C", "A"], "trial fixes follow the trial route");
 
 const icao = icaoLines(fp);
 eq(icao[0], "-DAL123-IS", "ICAO line 1");
@@ -109,7 +108,23 @@ eq(ptimeMs("1245", now), Date.UTC(2026, 10, 25, 12, 45), "P time within 30 min s
 eq(ptimeMs("2500", now), null, "bad P time");
 
 eq(planCid("413", 1234567), "413", "CRC CID wins");
-eq(planCid("", 1234567), "567", "VATSIM CID last 3");
+eq(planCid(null), "---", "no CRC CID: not a VATSIM CID in its place");
+eq(trialGs(500, 450, { spd: 470 }, 350), 520, "speed trial keeps the wind");
+eq(trialGs(500, 450, { spd: 80, mach: true }, 350), 530, "Mach .80 at FL350 is 480 kt TAS");
+eq(trialGs(500, 0, { spd: 470 }, 350), 470, "no filed TAS: the trial TAS");
+eq(trialGs(500, 450, {}, 350), 500, "no speed change");
+{
+  const L = (...st) => st.map((state, i) => ({ line: "L" + i, state, why: "CRC NOT RUNNING" }));
+  const s = (e, x) => { const r = amEchoStatus(e, x); return [r.result[0].text, r.done, r.accepted]; };
+  eq(s(L("typed", "sending")), ["SENDING TO CRC", false, false], "still typing");
+  eq(s(L("typed", "typed")), ["SENT TO CRC", true, true], "all typed");
+  eq(s(L("failed")), ["NOT SENT TO CRC", true, false], "not typed: stays up");
+  eq(s(L("typed", "failed")), ["SENT TO CRC (PART)", true, false], "one line failed");
+  eq(s(L("typed"), ["SPD M78 not typed"]), ["SENT TO CRC (PART)", true, false], "a part CRC can't take");
+  eq(s(L("passed")), ["PASSED TO vUSALink App (NOT CONFIRMED)", true, true], "older app");
+  eq(amEchoStatus(L("failed")).result[1], { ok: false, text: "NOT TYPED: L0 (CRC NOT RUNNING)" }, "the reason shows");
+  eq(JSON.stringify(amEchoStatus(L("typed"))).includes("ACCEPT"), false, "never claims ACCEPT");
+}
 eq(planCid("", ""), "---", "no CID");
 eq(planSuffix({ kind: "trial", tn: 2 }), ".T2", "trial suffix");
 eq(planSuffix({ kind: "prev" }), ".PR", "previous route suffix");

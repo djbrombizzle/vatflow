@@ -20,9 +20,13 @@ free to change.
 **Keep stable**, or the app's CRC mirroring silently stops working:
 
 - `window.vUSALinkEDST`, defined in the "Host API" section near the end of the page script:
-  - `version`: currently `3`. Bump it if `command()` or `status()` change shape or meaning.
+  - `version`: currently `4`. Bump it if `command()` or `status()` change shape or meaning.
     The app only sends ERAM handoff lines to pages that report version 2 or higher, and only turns on
     CRC echo for version 3 or higher.
+  - `setHost({crcEcho, results})`, `echoResult({id, ok, why, off})` (v4): with `results: true` each `crcEcho` post has
+    a string `id` and the app answers it through `echoResult`. The `.AM` entry and the MCA show "SENT TO CRC" only
+    after `ok` (typed, not accepted: CRC's answer isn't read), and say what to type by hand otherwise. No answer in
+    30 s counts as failed. An older app (no `results`) shows as "PASSED TO vUSALink App (NOT CONFIRMED)".
   - `setHost({crcEcho})` (v3): vUSALink App calls it after load. With `crcEcho: true`, `sendUplinkEntry` posts
     `{t:'crcEcho', text}` via `window.chrome.webview.postMessage` after a successful uplink whose entry has a
     `crc` field (the ERAM equivalent without the FLID, e.g. `QU LUNNI`; the page appends the callsign). The app
@@ -45,6 +49,15 @@ free to change.
     Its menus reuse the Plans Display popup (`#plansub`, `openPlanSub`); amendments go through `planSendAmend`, so
     they echo to CRC the same way. GPD state is declared with the board state near the top (refreshGpdMap runs from
     renderBoard during start-up). The GPD is a window: it is not in `menusOpen()` and doesn't close on outside clicks.
+  - `menusOpen()` stops the list from being redrawn. Only list menus tied to an aircraft row there, never a window
+    that can stay up (SIG, NOT, GI, WX REPORT, ...): traffic and alerts would freeze behind it.
+  - Altitudes: `assigned[cs]` is the assigned altitude and `interimAlt[cs]` a separate interim (QQ / TEMP / INT).
+    Set them through `applyAltEffect`; `clearedAlt(cs)` is what the aircraft is cleared to now.
+  - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on
+    the cleared path (to the interim if there is one, else the assigned altitude); muted = only past an interim. The
+    hub sends the whole filed route, so fixes already passed are trimmed, unless `ac.routeFromHere` (a trial route).
+  - Trial and amended routes get their fixes from `shared/edst-trial-path.js` (tests
+    `node scripts/test-edst-trial-path.mjs`). Without data, say the aircraft isn't probed; never probe the old route.
   - ACL Route field: `shared/edst-acl-route.js` (ERAM dotted route `aclRouteText`, `remarksOf`, `fifrCheck`; tests
     `node scripts/test-edst-acl-route.mjs`), drawn by `aclRouteCoding` in the page. Remarks and the equipment suffix
     come from the VATSIM feed (`plansFps`, refreshed with traffic). Page font: `ERAM` (ERAMv110, base64 @font-face),
@@ -96,6 +109,9 @@ free to change.
     handoffs.
 - `shared/edst-mca-commands.js`: `parseMcaCommand(raw, {requireU: false})` must report
   `uplink` as whether `/U` was actually typed. Tests: `node scripts/test-edst-mca.mjs`.
+  A typed FLID that isn't a callsign goes through `resolveFlid` (CRC CID, then discrete beacon); one that isn't
+  found is rejected, never replaced by the selected row. CRC/host commands pass no resolver and get `NO FLID`.
+  The page imports this file and `edst-plans.js` with `?v=N`: raise it when the page and the file change together.
 - Traffic refresh is `vatsimRefreshMs()` (15 s; LIST windows 4 s). The app no longer
   overrides it, so the page owns the rate.
 

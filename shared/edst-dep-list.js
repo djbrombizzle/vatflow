@@ -7,6 +7,7 @@
  *   - not airborne (gs ≤ 60 or alt ≤ 300)
  *
  * "A" (active) = callsign currently connected on VATSIM.
+ * rawCid is the pilot's VATSIM CID. The CID the list shows is CRC's, which the page knows.
  */
 import { fetchArtccBoundaries } from "./artcc-scope.js";
 import {
@@ -47,10 +48,10 @@ function depBelongsToArtcc(depIcao, artcc) {
   return !!owner && owner === art;
 }
 
-function shortCid(cid) {
-  const s = String(cid || "").replace(/\D/g, "");
-  if (!s) return "---";
-  return s.slice(-3).padStart(3, "0");
+/** The beacon code ATC assigned (from the flight plan), or "" when none. Not the code the pilot has dialed. */
+function assignedCode(fp) {
+  const s = String((fp && fp.assigned_transponder) || "").trim();
+  return /^[0-7]{4}$/.test(s) && s !== "0000" ? s : "";
 }
 
 function fmtType(fp) {
@@ -127,11 +128,10 @@ export function buildDepList(artcc, vatsim, nowMs = Date.now()) {
     if (live && isAirborne(live.groundspeed, live.altitude)) continue;
     upsert({
       cs,
-      cid: shortCid(pf.cid || (live && live.cid)),
       rawCid: pf.cid || (live && live.cid) || "",
       type: fmtType(fp),
       alt: cruiseFl(fp),
-      squawk: (live && live.transponder) || "",
+      squawk: assignedCode(live && live.flight_plan) || assignedCode(fp),
       route: routeText(fp, fields.dep, fields.arr),
       dep: fields.dep,
       arr: fields.arr,
@@ -157,11 +157,10 @@ export function buildDepList(artcc, vatsim, nowMs = Date.now()) {
     if (!cs) continue;
     upsert({
       cs,
-      cid: shortCid(p.cid),
       rawCid: p.cid || "",
       type: fmtType(fp),
       alt: cruiseFl(fp),
-      squawk: p.transponder || "",
+      squawk: assignedCode(fp),
       route: routeText(fp, fields.dep, fields.arr),
       dep: fields.dep,
       arr: fields.arr,
