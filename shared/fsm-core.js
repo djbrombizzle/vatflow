@@ -532,7 +532,10 @@ export function programStats(model, p, flights, now, cancelTime = p.start) {
   const total = ctl.reduce((s, r) => s + r.delayMin, 0);
   // Airborne holding left: modeled arrival times against the program rate (no reduction for pop-ups).
   let maxHold = 0, sumHold = 0;
-  if (p.rates && p.rates.length && p.type !== "GS") {
+  if (rows.some((r) => r.control === "HOLD")) { // an Airborne Holding model: its delay is the holding
+    for (const r of rows) { maxHold = Math.max(maxHold, r.hold || 0); sumHold += r.hold || 0; }
+    sumHold = rows.length ? sumHold / rows.length : 0;
+  } else if (p.rates && p.rates.length && p.type !== "GS") {
     const air = modelAirborne(rows.map((r) => ({ ...r, eta: r.cta })), { start: p.start, end: p.end + 8 * HOUR, rates: [...p.rates, ...Array(8).fill(p.rates[p.rates.length - 1])] }, now);
     for (const r of air.flights) { maxHold = Math.max(maxHold, r.hold); sumHold += r.hold; }
     sumHold = air.flights.length ? sumHold / air.flights.length : 0;

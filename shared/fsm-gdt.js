@@ -12,6 +12,7 @@
 import * as F from "./fsm-core.js";
 import * as A from "./fsm-advisory.js";
 import { createMap } from "./fsm-map.js";
+import { carrierStatistics, carrierStatsText } from "./fsm-reports.js";
 
 let app, UI, Dm, D, esc, $, $$;
 const MIN = 60e3, HOUR = 3600e3, Q = 15 * MIN;
@@ -323,7 +324,7 @@ function renderSetup(w, s) {
   w.setTitle(w.data.name ? `${w.data.name}` : app.title("GDT Setup", apt, "GDT").replace(/ GDT$/, " GDT"));
   const scroll = $(".gdtTabBody", w.body)?.scrollTop || 0;
   const subs = app.S.subsOff[apt] ? "SUBS: ALL OFF" : "SUBS: ALL ON";
-  const canRun = !!s.model && !s.dirty && P.type !== "AIRBORNE";
+  const canRun = !!s.model && !s.dirty;
   w.setToolbar(`<button class="jtb" data-g="save" title="Save the parameters to a file">${UI.ICON.save}</button>
     <button class="jbtn" data-g="map">GDT Map</button>
     <button class="jbtn" data-g="reload"${app.adl() > s.dataTime ? "" : " disabled"} title="Load the latest ADL and model">Reload</button>
@@ -519,8 +520,8 @@ function wireSetup(w, s, en) {
   tb("map", () => openGdtMap(apt));
   tb("reload", () => { snapshot(s); s.dataTimeSet = null; doModel(s); });
   tb("model", () => doModel(s));
-  tb("prop", () => runCoversheet(s, true));
-  tb("act", () => runCoversheet(s, false));
+  tb("prop", () => (P.type === "AIRBORNE" ? openAirborneReports(s) : runCoversheet(s, true)));
+  tb("act", () => (P.type === "AIRBORNE" ? openAirborneReports(s) : runCoversheet(s, false)));
   tb("sub", () => { if (app.S.subsOff[apt]) delete app.S.subsOff[apt]; else app.S.subsOff[apt] = true; app.save(); app.emit("model"); w.render(); });
   tb("reset", async () => {
     if ((await UI.askBox("Reset all GDT parameters to their defaults and load the latest ADL?", ["OK", "Cancel"], "FSM Warning")) !== "OK") return;
@@ -1000,6 +1001,42 @@ function openDemand(apt) {
 }
 
 /* ---------------------------------------------------------------- Coversheet */
+
+/**
+ * Airborne Holding (Chapter 18): Run Proposed / Run Actual sends nothing; it opens the Airborne Holding Flight List
+ * (ASLOT, ASLOT - ETA, sorted by holding) and the Carrier Statistics of the holding.
+ */
+function openAirborneReports(s) {
+  if (s.dirty || !s.model) { UI.infoBox("Model the parameters first.", "FSM Error", "error"); return; }
+  const apt = s.apt, m = s.model, P = s.params;
+  const rows = m.flights.filter((r) => r.control === "HOLD").sort((a, b) => b.hold - a.hold || a.cta - b.cta || a.cs.localeCompare(b.cs));
+  const n = rows.filter((r) => r.hold > 0).length;
+  const total = rows.reduce((t, r) => t + r.hold, 0);
+  const max = rows.reduce((t, r) => Math.max(t, r.hold), 0);
+  const head = `${app.bare(apt)} Airborne Holding ${F.ddhhmm(P.start)}-${F.ddhhmm(P.end)} &middot; PR ${esc(F.programHours(P.start, P.end).map((h) => P.pr[h] ?? "").join(" "))} &middot; modeled ${F.hhmm(s.modelNow)}Z`;
+  const sum = `${rows.length} flights &middot; ${n} holding &middot; total ${total} min &middot; avg ${rows.length ? (total / rows.length).toFixed(1) : 0} min &middot; max ${max} min`;
+  const text = () => [`${app.bare(apt)} AIRBORNE HOLDING FLIGHT LIST`, sum.replace(/&middot;/g, "-"), "", "ACID      ORIG  TYPE  STATUS   ETA     ASLOT   ASLOT-ETA",
+    ...rows.map((r) => `${r.cs.padEnd(9)} ${app.bare(r.dep || "").padEnd(5)} ${(r.type || "").padEnd(5)} ${(r.active ? "ACTIVE" : "SCHED").padEnd(8)} ${F.hhmm(r.eta)}Z   ${F.hhmm(r.cta)}Z   ${String(r.hold).padStart(5)}`)].join("\n");
+  for (const id of [`ahFlights|${apt}`, `ahCarriers|${apt}`]) UI.getWindow(id)?.close(); // a new run replaces the old reports
+  const fl = UI.openWindow({
+    id: `ahFlights|${apt}`, icon: "&#9992;", w: 620, h: 420, data: { kind: "ahFlights", apt, mode: "GDT" }, title: app.title("Airborne Holding Flight List", apt, "GDT"),
+    menus: () => [{ label: "File", items: [{ label: "Save As", act: () => UI.download(`airborne_holding_${app.bare(apt).toLowerCase()}.txt`, text()) }, { label: "Print", act: () => UI.printHtml("Airborne Holding Flight List", `<pre>${esc(text())}</pre>`) }] },
+      { label: "Help", items: [{ label: "Airborne Holding", act: () => UI.infoBox("Each flight keeps its ETA (no ground delay) and lands in the first free arrival slot at the program rate: ASLOT. ASLOT - ETA is the airborne holding it would take. If the holding is small for every flight and carrier, airborne holding may do instead of a GDP. Nothing is sent.", "Airborne Holding") }] }],
+    render: (win) => {
+      win.body.innerHTML = `<div class="fill"><div style="padding:4px 6px;font-weight:bold">${head}</div><div style="padding:0 6px 4px">${sum}</div>
+        <div class="grow"><table class="jtable"><thead><tr><th>ACID</th><th>ORIG</th><th>TYPE</th><th>Status</th><th>ETA</th><th>ASLOT</th><th>ASLOT - ETA</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td>${esc(r.cs)}</td><td>${esc(app.bare(r.dep || ""))}</td><td>${esc(r.type || "")}</td><td>${r.active ? "Active" : "Scheduled"}</td><td>${F.ddhhmm(r.eta)}</td><td>${F.ddhhmm(r.cta)}</td><td style="text-align:right${r.hold >= 30 ? ";color:#d00;font-weight:bold" : ""}">${r.hold}</td></tr>`).join("") || '<tr><td colspan="7">No arrivals in the program period.</td></tr>'}
+        </tbody></table></div></div>`;
+    },
+  });
+  const st = carrierStatistics(rows.map((r) => ({ group: r.carrier || "Other", cdm: "Y", exempt: false, cnx: false, scheduled: !!r.carrier, delay: r.hold })));
+  UI.openWindow({
+    id: `ahCarriers|${apt}`, icon: "&#128200;", w: 860, h: 360, x: (fl.el?.offsetLeft || 0) + 40, y: (fl.el?.offsetTop || 0) + 60, data: { kind: "ahCarriers", apt, mode: "GDT" }, title: app.title("Carrier Statistics (Airborne Holding)", apt, "GDT"),
+    menus: () => [{ label: "File", items: [{ label: "Save As", act: () => UI.download(`airborne_holding_carriers_${app.bare(apt).toLowerCase()}.txt`, carrierStatsText(st)) }] }],
+    render: (win) => { win.body.innerHTML = `<div class="fill"><div style="padding:4px 6px">Delay = airborne holding (ASLOT - ETA), in minutes.</div><div class="grow" style="margin:0 6px 6px;border:1px solid var(--panel-dk)"><pre class="rtxt">${esc(carrierStatsText(st))}</pre></div></div>`; },
+  });
+  fl.focus();
+}
 
 function runCoversheet(s, proposed) {
   if (s.dirty || !s.model) { UI.infoBox("Model the parameters first.", "FSM Error", "error"); return; }
