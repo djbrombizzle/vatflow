@@ -336,6 +336,16 @@ export function proposedWheelsUp(f, now) {
   return filed == null ? null : filed + (f.prefile ? 10 * 60e3 : 0);
 }
 
+/**
+ * Departure estimate for a GDP: the P-time, or now once it has passed. No taxi time:
+ * a pilot gets the EDCT when they file and connect, and it applies from clearance on.
+ */
+export function gdpDepartureTime(f, now) {
+  if (f.air) return null;
+  const filed = hhmmToMs(f.deptime, now);
+  return Math.max(filed == null ? now : filed, now);
+}
+
 export function departureTime(f, now, taxiMin = 15) {
   if (f.air) return null;
   const filed = hhmmToMs(f.deptime, now);
@@ -599,7 +609,7 @@ export function arrivalDelay(etas, aar, now, windowMin = 120) {
  * the program are not touched. A delay under `minDelayMin` is not assigned (the
  * flight keeps its times): it is inside the EDCT compliance window anyway.
  */
-export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all" }, exemptDepMin = 0, minDelayMin = 0 } = {}) {
+export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all" }, exemptDepMin = 0, minDelayMin = 0, locked = {} } = {}) {
   const gap = 3600e3 / Math.max(1, aar);
   const inProgram = arrivals.filter((a) => a.eta >= start && a.eta < end).sort((a, b) => a.eta - b.eta);
   const centers = new Set((scope.centers || []).map((c) => String(c).toUpperCase()));
@@ -617,16 +627,26 @@ export function modelGdp(arrivals, { aar, start, end, now, scope = { mode: "all"
     used.add(k);
     return k === own ? t : start + k * gap;
   };
-  // Exempt flights first: they are where they are.
-  const isExempt = (a) => a.active || !inScope(a) || (a.etd != null && a.etd - now < exemptDepMin * 60e3);
   const rows = [];
+  // Locked EDCTs (already issued) first: the flight keeps its EDCT and the slot it lands in.
+  const isLocked = (a) => !a.active && a.etd != null && locked[a.cs] != null;
+  for (const a of inProgram) {
+    if (!isLocked(a)) continue;
+    const edct = +locked[a.cs];
+    const delay = Math.max(0, edct - a.etd);
+    const cta = a.eta + delay;
+    used.add(Math.max(0, Math.floor((cta - start) / gap + 1e-9)));
+    rows.push({ ...a, exempt: false, locked: true, cta, delayMin: Math.round(delay / 60e3), edct });
+  }
+  // Exempt flights next: they are where they are.
+  const isExempt = (a) => !isLocked(a) && (a.active || !inScope(a) || (a.etd != null && a.etd - now < exemptDepMin * 60e3));
   for (const a of inProgram) {
     if (!isExempt(a)) continue;
     slotAtOrAfter(a.eta);
     rows.push({ ...a, exempt: true, cta: a.eta, delayMin: 0, edct: null });
   }
   for (const a of inProgram) {
-    if (isExempt(a)) continue;
+    if (isExempt(a) || isLocked(a)) continue;
     let cta = slotAtOrAfter(a.eta);
     let delay = Math.max(0, cta - a.eta);
     if (delay < minDelayMin * 60e3) { cta = a.eta; delay = 0; }
