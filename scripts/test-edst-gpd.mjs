@@ -29,8 +29,8 @@ eq(altLine({ present: 139, assigned: 140 }), "140C", "within 200 ft is in confor
 eq(altLine({ present: 219, assigned: 350 }), "350↑219", "climbing");
 eq(altLine({ present: 310, assigned: 240 }), "240↓310", "descending");
 eq(altLine({ present: 242, assigned: 350, interim: 290 }), "290T242", "interim: 290T242");
-eq(altLine({ present: 219, block: [230, 350] }), "350219", "climbing to a block: upper + present");
-eq(altLine({ present: 370, block: [230, 350] }), "230370", "descending to a block: lower + present");
+eq(altLine({ present: 219, block: [230, 350] }), "350↑219", "climbing to a block: upper, arrow, present");
+eq(altLine({ present: 370, block: [230, 350] }), "230↓370", "descending to a block: lower, arrow, present");
 eq(altLine({ present: 300, block: [350, 230] }), "230B350", "inside the block");
 eq(altLine({ present: 219.4 }), "219", "nothing assigned: present");
 

@@ -277,6 +277,7 @@ td.eh-bk{text-align:center;min-width:14px}
 .abox.alert-a{border-color:#e0913f;color:#e0913f}
 .abox.alert-a.bright{background:rgba(224,145,63,.22);color:#f0a04a;border-color:#f0a04a}
 .abox.alert-a.muted{border-color:#8a5a28;color:#8a5a28;background:transparent}
+.abox.alert.acked,.abox.alert.acked.muted{border-color:#f0f0ec;color:#f0f0ec;background:transparent}
 .abox.alert-sel{outline:1px solid #fff;outline-offset:1px}
 .abox.probe-mark{border-color:#8a5a30;color:#8a5a30;font-size:9px;font-weight:bold}
 .acid.probe-brown{color:#8a5a30!important}
@@ -298,6 +299,8 @@ td.eh-bk{text-align:center;min-width:14px}
   padding:6px 10px;cursor:pointer;border-bottom:1px solid #222;
 }
 #ackmenu .ack-list .ack-item:hover{background:#1c1c1c}
+#ackmenu .ack-item.r{color:#ff5a4a}#ackmenu .ack-item.y{color:#ebe64a}#ackmenu .ack-item.a{color:#f0a04a}
+#ackmenu .ack-item.on{color:#f0f0ec}
 #ackmenu .ack-list .ack-meta{color:#8a9088;font-size:11px}
 @keyframes edstflash{50%{background:#3a0f0c}}
 .smbox{width:14px;height:14px;border:1px solid #7d847e;display:inline-block;vertical-align:middle;box-sizing:border-box}
@@ -312,6 +315,7 @@ td.eh-bk{text-align:center;min-width:14px}
 /* CRC CID left of the callsign and, when another sector owns the track, "(sector)" after it.
    Both come from vUSALink App (learned from CRC QF readouts); the CID slot stays blank to keep alignment. */
 .efid .ecid{display:inline-block;width:3ch;margin:0 1.2ch 0 .6ch;color:#b4b4ae;text-align:left}
+.efid .evoice,.dep-fid .evoice{margin-left:.5ch;color:#ebe64a;font-size:.82em}
 .efid .eown{margin-left:.6ch;color:#d2d2cd}
 .efid.conn .acid{color:#fff}
 .efid:hover .acid,.efid:active .acid{color:#fff;text-decoration:underline}
@@ -1187,6 +1191,10 @@ td.eh-bk{text-align:center;min-width:14px}
 }
 #depmenu .dep-table .dep-n{color:#888;font-size:12px}
 #depmenu .dep-table .dep-time{color:#f0f0ec}
+#depmenu .dep-table .dep-time.late{color:#777}
+#depmenu .dep-table tbody tr[data-cs]{cursor:pointer}
+#depmenu .dep-table tbody tr.selected{background:#173a38}
+#depmenu .dep-table .dep-alt:hover,#depmenu .dep-table .dep-route:hover{text-decoration:underline}
 #depmenu .dep-table .dep-time .star{color:var(--amber)}
 #depmenu .dep-table .dep-fid .cid{color:#8a9088;margin-right:6px}
 #depmenu .dep-table .dep-fid .cs{color:#fff}
@@ -1830,8 +1838,8 @@ html.list-mode #cpdlcListWin{
 <div id="aclbar">
   <span class="mini"></span>
   <span class="seg">Aircraft List</span>
-  <span class="seg">ACID</span>
-  <span class="seg">Automatic</span>
+  <span class="seg" id="aclTitleSort" title="Sort order (click a column heading to sort)">Unsorted</span>
+  <span class="seg" id="aclTitleMode" title="Which aircraft are listed (Sort...)">Freq A/C</span>
   <span class="right">
     <span id="authChip" data-auth-chip="main">SIGN IN</span>
     <a class="classic-link" href="../../cpdlc-map.html" target="_blank" rel="noopener">CPDLC Map</a>
@@ -1874,13 +1882,13 @@ html.list-mode #cpdlcListWin{
       </div>
     </div>
   </div>
-  <button type="button" class="et-btn" data-stub="Tools">Tools...</button>
+  <button type="button" class="et-btn" id="btnAclTools" title="Airspace Status">Tools...</button>
   <button type="button" class="et-btn" data-stub="Posting Mode">Posting Mode</button>
-  <button type="button" class="et-btn" data-stub="Template">Template...</button>
+  <button type="button" class="et-btn" id="btnAclTemplate" title="Amendment Template for the selected aircraft; nothing selected: Flight Plan Template">Template...</button>
   <button type="button" class="et-btn" id="btnCleanUp" title="Remove manually added strips that are not on VATSIM">Clean Up</button>
   <div class="et-field">
     <label for="find">ADD/FIND</label>
-    <input id="find" autocomplete="off" placeholder="callsign">
+    <input id="find" autocomplete="off" placeholder="callsign" title="Callsign, CRC CID or beacon code, then Enter. An aircraft that isn't on the list is added.">
   </div>
 </div>
 
@@ -2375,8 +2383,8 @@ html.list-mode #cpdlcListWin{
 <div id="depmenu" class="edst-pop hidden">
   <div class="edst-pop-hdr">
     <span class="title">Departure List</span>
-    <span class="seg" id="depDestLabel">Destination</span>
-    <span class="seg">Manual</span>
+    <span class="seg" id="depDestLabel" title="Sort order">P-Time</span>
+    <span class="seg" title="New entries are added in sort order">Automatic</span>
     <span class="x" data-close="depmenu" title="Close">X</span>
   </div>
   <div class="dep-tools">
@@ -2397,7 +2405,7 @@ html.list-mode #cpdlcListWin{
       <input id="depFind" autocomplete="off" placeholder="callsign">
     </div>
   </div>
-  <div class="dep-scope">ARTCC <b id="depArtcc">——</b> · proposed <b id="depWindow">−30m … +2h</b> · <b id="depCount">0</b> strips</div>
+  <div class="dep-scope">ARTCC <b id="depArtcc">——</b> · connected, or proposed <b id="depWindow">−30m … +2h</b> · <b id="depCount">0</b> strips</div>
   <div class="dep-wrap">
     <table class="dep-table" id="depTable">
       <thead>
@@ -2912,10 +2920,17 @@ let suppressSounds=false;                 // silence chimes while replaying that
 let listSoundPrimed=false;                // first list snapshot after poll primed: no chime
 const prevDisplayedConnected=new Set();   // connected a/c on controller list last render
 let selectedCs=null;                     // ACL row selection (must be before any renderBoard)
-const wxReports=[];                      // [{icao, text, fltCat, note, error, loading}]
+// Saved stations have keep:true (typed in); DEST ones come with the selected aircraft and aren't saved.
+const wxReports=(LS.get('vedst_wx',[])||[]).map(icao=>({icao,text:'',fltCat:'',note:'',error:null,loading:true,keep:true})); // [{icao, text, fltCat, note, error, loading, old, keep}]
 let wxSelectedIcao=null;                 // ICAO of METAR row showing DELETE prompt
 const WX_MAX=10;
-const altimReports=[];                   // [{icao, altimeter, obs, note, error, loading}]
+const altimReports=(LS.get('vedst_altim',[])||[]).map(icao=>({icao,altimeter:'',obs:'',note:'',error:null,loading:true,keep:true})); // [{icao, altimeter, obs, note, error, loading, old, keep}]
+const pinnedCs=new Set();                // ADD/FIND: live aircraft kept on the list whatever the filter
+// Windows that stay up until closed (menus close on a click elsewhere). Clicking one brings it forward, below the
+// menus (z 90+); where it was dragged to is remembered.
+const WIN_IDS=['plansmenu','depmenu','gpdmenu','sigmenu','notmenu','gimenu','wxmenu','altimmenu','windmenu','cpdlchist'];
+const winOrder=WIN_IDS.slice();          // back to front
+const winPos=LS.get('vedst_winpos',{})||{};      // id -> [left, top]
 let altimSelectedIcao=null;
 const ALTIM_MAX=10;
 let windMod=null,windReady=null,windLoading=false,windStationId='';
@@ -2959,7 +2974,7 @@ const planTrialNo={};                    // cs -> last trial plan number
 const prevRoutes={};                     // cs -> {route, at, fix}: the route before the last change
 const planRouteSeen=new Map();           // cs -> route in the last VATSIM refresh
 const stopProbeAt={};                    // cs -> fix where the probe stops (Stop Probe at a fix)
-const planAckProb=new Set();             // "cs|partner": acknowledged problem (white)
+const planAckProb=new Map();             // "cs|partner" -> {muted, seen}: acknowledged problem (white), see setProbAck
 const planProbSeen=new Map();            // "planId|partner" -> first seen (NEW box)
 // GPD (see its section; declared here because renderBoard and selectAircraftRow refresh it during start-up)
 let gpdMapApi=null,gpdReady=null,gpdMod=null,gpdView=null,gpdFuture=0,gpdMode='',gpdGraphic=null,gpdAlertSel=null;
@@ -3184,8 +3199,15 @@ function isManualStrip(cs){
   cs=(cs||'').toUpperCase();
   return manual.some(a=>(a.cs||'').toUpperCase()===cs);
 }
+function canRemoveRow(cs){return isManualStrip(cs)||pinnedCs.has((cs||'').toUpperCase());}
 function removeManualAircraft(cs){
   cs=(cs||'').toUpperCase();
+  if(pinnedCs.delete(cs)&&!isManualStrip(cs)){
+    if(selectedCs===cs&&!displayList().some(a=>a.cs===cs))selectedCs=null;
+    renderBoard();
+    flashStatus(cs+' no longer kept on the list');
+    return true;
+  }
   const before=manual.length;
   manual=manual.filter(a=>(a.cs||'').toUpperCase()!==cs);
   if(manual.length===before)return false;
@@ -3209,6 +3231,11 @@ function cleanupGhostManuals(){
   renderBoard();
   flashStatus('Clean Up — deleted '+ghosts.length+' manual strip'+(ghosts.length===1?'':'s'));
   return ghosts.length;
+}
+// A live aircraft's row, whether or not it's on the list.
+function liveRow(cs){
+  for(const L of [liveFlights,hubGroundRows,groundRows]){const a=(L||[]).find(x=>x&&x.cs===cs);if(a)return a;}
+  return null;
 }
 let sortState={key:null,dir:1};
 function gsOf(a){const m=(a.hs||'').match(/(\d+)/);return m?+m[1]:0;}
@@ -3636,6 +3663,11 @@ function displayList(){
     if(freqOn)list=list.filter(a=>a.source==='manual'||tunedToOurFreq(a.cs));
     else list=list.filter(a=>a.source==='manual');
   }
+  // Added with ADD/FIND: shown whatever the filter, while the aircraft is live.
+  if(pinnedCs.size&&!testMode()){
+    const have=new Set(list.map(a=>a.cs));
+    pinnedCs.forEach(cs=>{const a=have.has(cs)?null:liveRow(cs);if(a)list.push(a);});
+  }
   list=list.filter(a=>!handoffAwaitFreq.has(a.cs)||tunedToOurFreq(a.cs)||cpdlcActiveWith(a.cs));
   const k=sortState.key;if(!k)return list;
   const acc={lmh:a=>statusScore(a),cs:a=>a.cs||'',type:a=>a.type||'',alt:a=>a.alt||0,gs:a=>gsOf(a),squawk:a=>a.squawk||'',route:a=>a.route||''}[k];
@@ -3975,10 +4007,10 @@ function saveRouteAmends(){LS.set('vedst_rtamend',routeAmends);}
 function noteRouteAmend(cs,eff){
   if(!cs||!eff||eff.type!=='route'||(!eff.direct&&!eff.newRoute))return;
   cs=String(cs).toUpperCase();
-  const a=planAc(cs);
+  const a=planAc(cs)||planDep(cs);               // or a proposed flight on the Departure List
   if(!a)return;
   const dep=(a.dep||'').toUpperCase(),arr=(a.arr||'').toUpperCase();
-  const feed=a._feedRoute!=null?a._feedRoute:routeKey(a._routeRaw);
+  const feed=a._feedRoute!=null?a._feedRoute:routeKey(a._routeRaw!=null?a._routeRaw:routeBodyOf(a.route,dep,arr));
   const cur=routeBodyOf(a._routeRaw||a.route,dep,arr);
   let body,fixes=null,newArr=arr;
   const oldFixes=a._origRouteFixes!==undefined?a._origRouteFixes:a.routeFixes;
@@ -4708,12 +4740,14 @@ function alertBoxHtml(cs){
     const mark=`<span class="abox probe-mark" title="Not probed (${e.status})">${e.status}</span>`;
     return {r:mark,y:mark,a:mark,brownFid:true};
   }
+  const ack=gpdAcked(cs);
   function one(type, count, muted, tip){
     const n=count?Math.min(9,count):'';
     const bright=count?(muted?'muted':'bright'):'';
     const isSel=sel===type?' alert-sel':'';
-    const cls=count?`abox alert alert-${type} ${bright}${isSel}`:`abox${isSel}`;
-    return `<span class="${cls.trim()}" data-alert="${type}" data-cs="${cs}" title="${tip}">${n}</span>`;
+    const acked=count&&ack[type];
+    const cls=count?`abox alert alert-${type} ${bright}${acked?' acked':''}${isSel}`:`abox${isSel}`;
+    return `<span class="${cls.trim()}" data-alert="${type}" data-cs="${cs}" title="${tip}${acked?' (acknowledged)':''}">${n}</span>`;
   }
   const r=e?e.r:0, y=e?e.y:0, a=e?e.a:0;
   return {
@@ -4739,6 +4773,11 @@ function aclRemarks(a){
   const f=aclFp(a);
   const r=aclRtMod.remarksOf(f?f.rmk:(a.rmk||''));
   return (r.sts||r.rmk)?r:null;
+}
+// T (text only) or R (receives voice, sends text) beside the Flight ID, from /T/ or /R/ in the remarks.
+function voiceMarkHtml(cs,rmk){
+  const f=plansFps.get(cs),v=aclRtMod&&aclRtMod.voiceOf?aclRtMod.voiceOf(f?f.rmk:(rmk||'')):'';
+  return v?`<span class="evoice" title="${v==='T'?'Text only (/T/)':'Receives voice, sends text (/R/)'}">${v}</span>`:'';
 }
 function aclRouteCoding(a){
   const type=esc(a.type||'');
@@ -4806,7 +4845,7 @@ function renderRowEdst(a,idx){
   const cidHtml=`<span class="ecid"${cidE?' title="CRC CID"':''}>${cidE?esc(cidE.cid):''}</span>`;
   const owner=cidE?otherOwnerSector(a.cs,cidE.sector):'';
   const ownHtml=owner?`<span class="eown" title="Track owned by sector ${esc(owner)} (from CRC QF)">(${esc(owner)})</span>`:'';
-  const fid=`<span class="efid${connCue}" data-cs="${a.cs}" data-ho="${idx}" title="${fidTitle}"><span class="smbox fidbox${conn?' on':''}" title="${fidTitle}"></span>${cidHtml}<span class="acid${brownFid}">${a.cs}</span>${ownHtml}</span>`;
+  const fid=`<span class="efid${connCue}" data-cs="${a.cs}" data-ho="${idx}" title="${fidTitle}"><span class="smbox fidbox${conn?' on':''}" title="${fidTitle}"></span>${cidHtml}<span class="acid${brownFid}">${a.cs}</span>${voiceMarkHtml(a.cs,a.rmk)}${ownHtml}</span>`;
   const crcHo=crcHandoffHtml(a.cs);
   const triRaw=msgTriHtml(a.cs);
   // The invisible ▲ placeholder only reserves width; drop it so ▶| sits right after the callsign.
@@ -4899,6 +4938,7 @@ function renderBoard(){
   }
   publishListSnap();
   scheduleConflictProbe();
+  syncAclTitle();
   const list=displayList();
   const aclTab=document.getElementById('tabAcl');
   if(aclTab)aclTab.innerHTML='ACL&nbsp;'+String(Math.min(list.length,99)).padStart(2,'0');
@@ -4928,9 +4968,41 @@ function renderBoard(){
 }
 
 //============================================================ popups (deferred)
+function paintWinOrder(){winOrder.forEach((id,i)=>{const w=document.getElementById(id);if(w)w.style.zIndex=String(60+i);});}
+function raiseWin(id){
+  const i=winOrder.indexOf(id);
+  if(i<0||i===winOrder.length-1)return;
+  winOrder.push(winOrder.splice(i,1)[0]);
+  paintWinOrder();
+}
+function winCovered(id){
+  const el=document.getElementById(id),r=el.getBoundingClientRect();
+  return winOrder.slice(winOrder.indexOf(id)+1).some(o=>{
+    const w=document.getElementById(o);if(!w||w.classList.contains('hidden'))return false;
+    const q=w.getBoundingClientRect();
+    return q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top;
+  });
+}
+paintWinOrder();
+['altmenu','sqkmenu','hdgmenu','spdmenu','holdmenu','routemenu','handoffpop','msgpop','cpdlcadv','volpop'].forEach(id=>{const m=document.getElementById(id);if(m)m.style.zIndex='90';});
+['xresmenu','ackmenu'].forEach(id=>{const m=document.getElementById(id);if(m)m.style.zIndex='92';});
+document.addEventListener('pointerdown',e=>{const w=e.target.closest&&e.target.closest('.edst-pop');if(w)raiseWin(w.id);},true);
+// Toolbar button of an open window (2.1): brings it forward when another window covers it, else closes it.
+const WIN_BTN={tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',btnAltimSet:'altimmenu',btnWind:'windmenu'};
+document.addEventListener('click',e=>{
+  let n=e.target;while(n&&!WIN_BTN[n.id])n=n.parentElement;
+  const id=n&&WIN_BTN[n.id],w=id&&document.getElementById(id);
+  if(!w||w.classList.contains('hidden')||!winCovered(id))return;
+  e.preventDefault();e.stopPropagation();raiseWin(id);
+},true);
 function placePop(el,x,y){
   if(!el)return;
   el.classList.remove('hidden');
+  if(WIN_IDS.includes(el.id)){
+    raiseWin(el.id);
+    const p=winPos[el.id];
+    if(Array.isArray(p)){x=+p[0]||0;y=+p[1]||0;}
+  }
   const left=Math.max(0,Math.min(x,window.innerWidth-el.offsetWidth-10));
   const top=Math.max(0,Math.min(y,window.innerHeight-el.offsetHeight-10));
   el.style.left=left+'px';
@@ -4999,7 +5071,8 @@ document.addEventListener('pointerdown',ev=>{
       if(b)b.setAttribute('aria-expanded','false');
     }
   }
-  ['altmenu','sqkmenu','xresmenu','hdgmenu','spdmenu','holdmenu','gimenu','cpdlchist','sigmenu','routemenu','handoffpop','cpdlcadv','depmenu','wxmenu','altimmenu','windmenu','notmenu','msgpop','ackmenu','volpop','plansub'].forEach(id=>{
+  // Menus only: windows (WIN_IDS) stay up until closed.
+  ['altmenu','sqkmenu','xresmenu','hdgmenu','spdmenu','holdmenu','routemenu','handoffpop','cpdlcadv','msgpop','ackmenu','volpop','plansub'].forEach(id=>{
     const menu=document.getElementById(id);
     if(!menu||menu.classList.contains('hidden'))return;
     if(menu.contains(ev.target))return;
@@ -5013,26 +5086,9 @@ document.addEventListener('pointerdown',ev=>{
     if(id==='ackmenu'&&ev.target.closest('[data-alert]'))return;
     if(id==='xresmenu'&&(ev.target.closest('#altmenu')||ev.target.closest('#spdmenu')||ev.target.closest('#routemenu')))return;
     if(id==='holdmenu'&&ev.target.closest('#btnHold'))return;
-    if(id==='depmenu'&&ev.target.closest('#tabDep'))return;
-    if(id==='wxmenu'&&ev.target.closest('#btnWx'))return;
-    if(id==='altimmenu'&&ev.target.closest('#btnAltimSet'))return;
-    if(id==='windmenu'&&ev.target.closest('#btnWind'))return;
-    if(id==='notmenu'&&ev.target.closest('#btnNot'))return;
-    if(id==='gimenu'&&ev.target.closest('#btnGi'))return;
     if(id==='plansub'&&gpdGraphic&&ev.target.closest('#gpdMap'))return;   // picking graphic trial points
     if(id==='volpop'&&ev.target.closest('#btnSound'))return;
-    if(id==='gimenu')giSelectedId=null;
-    if(id==='cpdlchist'&&(ev.target.closest('#btnCpdlcHist')||ev.target.closest('#btnCpdlcMsgout')||ev.target.closest('#btnCpdlcAll')))return;
-    if(id==='sigmenu'&&ev.target.closest('#btnSig, #crcBtnSig'))return;
     close(id);
-    if(id==='depmenu'){
-      const btn=document.getElementById('tabDep');
-      if(btn)btn.classList.remove('active-dep');
-    }
-    if(id==='wxmenu'){
-      const btn=document.getElementById('btnWx');
-      if(btn)btn.classList.remove('active-wx');
-    }
   });
 });
 
@@ -5227,7 +5283,7 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='Delete'&&e.key!=='Backspace')return;
   const tag=(e.target&&e.target.tagName)||'';
   if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(e.target&&e.target.isContentEditable))return;
-  if(!selectedCs||!isManualStrip(selectedCs))return;
+  if(!selectedCs||!canRemoveRow(selectedCs))return;
   e.preventDefault();
   removeManualAircraft(selectedCs);
 });
@@ -5285,19 +5341,55 @@ const _btnRefresh=document.getElementById('btnRefresh');if(_btnRefresh)_btnRefre
   });
   syncAclSortUi();
 })();
-const _find=document.getElementById('find');if(_find)_find.addEventListener('keydown',e=>{
-  if(e.key!=='Enter')return;const q=e.target.value.trim().toUpperCase();if(!q)return;
-  const row=[...rows.children].find(tr=>(tr.querySelector('.acid')?.textContent||'').includes(q));
-  if(row){row.scrollIntoView({block:'center'});row.classList.add('find-hit');setTimeout(()=>row.classList.remove('find-hit'),1200);}
-  else if(/^[A-Z0-9]{2,10}$/.test(q)){
-    // ADD: not on the list -> open the add form with the callsign filled in (type, altitude, route next).
-    const f=document.getElementById('addform'),cs=document.getElementById('afCs'),ty=document.getElementById('afType');
-    if(f&&cs){f.classList.remove('hidden');cs.value=q;if(ty)ty.focus();}
+// ADD/FIND (3.3.3): a callsign, CRC CID or beacon code, else part of a callsign. On the list: selected and scrolled
+// to. Live but not listed: added. A proposed flight: the Departure List. Otherwise the form for a manual strip.
+// Scrolls the row's own list only: scrollIntoView would also move the page under the toolbar.
+function scrollRowTo(tr){
+  let p=tr.parentElement;
+  while(p&&p!==document.body&&!(p.scrollHeight>p.clientHeight+1&&/auto|scroll/.test(getComputedStyle(p).overflowY)))p=p.parentElement;
+  if(!p||p===document.body){if(getComputedStyle(document.body).overflowY!=='hidden')tr.scrollIntoView({block:'nearest'});return;}
+  const r=tr.getBoundingClientRect(),q=p.getBoundingClientRect();
+  p.scrollTop+=r.top-q.top-(p.clientHeight-r.height)/2;
+}
+function findFlight(q){
+  q=String(q||'').trim().toUpperCase();if(!q)return;
+  const list=displayList(),has=cs=>list.some(a=>a.cs===cs);
+  const part=L=>((L||[]).find(a=>a&&(a.cs||'').includes(q))||{}).cs;
+  const depCs=()=>{const r=(depItems||[]).find(x=>x.cs===q||(x.squawk&&x.squawk===q));return r&&r.cs;};
+  let cs=has(q)||liveRow(q)?q:mcaResolveFlid(q);
+  if(!cs&&!depCs())cs=part(list);
+  if(cs&&!has(cs)&&!testMode()&&liveRow(cs)){
+    pinnedCs.add(cs);renderBoard();
+    flashStatus(cs+' added to the list');
   }
-  e.target.value='';
+  if(cs&&displayList().some(a=>a.cs===cs)){
+    if(selectedCs!==cs)selectAircraftRow(cs);
+    const row=[...rows.children].find(tr=>tr.dataset.cs===cs);
+    if(row){scrollRowTo(row);row.classList.add('find-hit');setTimeout(()=>row.classList.remove('find-hit'),3000);}
+    return;
+  }
+  const dcs=(cs&&planDep(cs)&&cs)||depCs();
+  if(dcs){
+    if(depmenu.classList.contains('hidden'))openDepMenu();else raiseWin('depmenu');
+    selectDepRow(dcs,true);
+    return;
+  }
+  if(/^[A-Z]{2}[A-Z0-9]{1,8}$/.test(q)||/^N\d[A-Z0-9]{0,4}$/.test(q)){
+    const form=document.getElementById('addform'),acs=document.getElementById('afCs'),ty=document.getElementById('afType');
+    if(form&&acs){form.classList.remove('hidden');acs.value=q;if(ty)ty.focus();}
+  }else flashStatus(q+' not found');
+}
+const _find=document.getElementById('find');if(_find)_find.addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;
+  const q=e.target.value;e.target.value='';findFlight(q);
 });
 
 //============================================================ column sorting
+function syncAclTitle(){
+  const s=document.getElementById('aclTitleSort'),m=document.getElementById('aclTitleMode');
+  if(s)s.textContent={cs:'ACID',type:'Type',alt:'Altitude',squawk:'Code',gs:'Speed',route:'Route',lmh:'Status'}[sortState.key]||'Unsorted';
+  if(m)m.textContent={all:'All A/C',cpdlc:'CPDLC Only',freq:'Freq A/C',ground:'Ground A/C'}[aclFilterMode()]||'';
+}
 function updateSortIndicators(){
   document.querySelectorAll('#board th[data-key]').forEach(th=>{
     th.textContent=th.dataset.label+(sortState.key===th.dataset.key?(sortState.dir>0?' \u25b2':' \u25bc'):'');
@@ -6129,10 +6221,11 @@ function makeEdstDraggable(el,onDragEnd){
     if(e.button!=null&&e.button!==0)return;
     e.preventDefault();
     const r=el.getBoundingClientRect();const ox=e.clientX-r.left,oy=e.clientY-r.top;
-    const pid=e.pointerId;
+    const pid=e.pointerId;let moved=false;
     try{handle.setPointerCapture(pid);}catch(_){}
     function mv(ev){
       if(ev.pointerId!==pid)return;
+      moved=true;
       el.style.left=Math.max(0,Math.min(ev.clientX-ox,window.innerWidth-60))+'px';
       el.style.top=Math.max(0,Math.min(ev.clientY-oy,window.innerHeight-30))+'px';
     }
@@ -6142,6 +6235,7 @@ function makeEdstDraggable(el,onDragEnd){
       handle.removeEventListener('pointerup',up);
       handle.removeEventListener('pointercancel',up);
       try{handle.releasePointerCapture(pid);}catch(_){}
+      if(moved&&WIN_IDS.includes(el.id)){winPos[el.id]=[el.offsetLeft,el.offsetTop];LS.set('vedst_winpos',winPos);}
       if(typeof onDragEnd==='function')onDragEnd();
     }
     handle.addEventListener('pointermove',mv);
@@ -7416,6 +7510,39 @@ function syncWxHint(){
   const get=document.getElementById('wxGet');
   if(get)get.disabled=wxReports.length>=WX_MAX;
 }
+const WX_REFRESH_MS=5*60*1000;
+// DEST rows of other aircraft go when the window is opened; saved stations stay.
+function dropOldDest(L,cs){for(let i=L.length-1;i>=0;i--)if(!L[i].keep&&L[i].note!=='DEST '+cs)L.splice(i,1);}
+function saveWx(){LS.set('vedst_wx',wxReports.filter(r=>r.keep).map(r=>r.icao));}
+function saveAltim(){LS.set('vedst_altim',altimReports.filter(r=>r.keep).map(r=>r.icao));}
+// Fetch each station again. If that fails, what was there stays, marked OLD.
+async function refreshStations(L,get,put,had){
+  for(const r of L.slice()){
+    let got=null,why='';
+    try{got=await get(r.icao);}catch(e){why=(e&&e.message)||'Fetch failed';}
+    const cur=L.find(x=>x.icao===r.icao);
+    if(!cur)continue;                                       // deleted meanwhile
+    if(got)put({...cur,...got,icao:r.icao,loading:false,error:null,old:false});
+    else if(had(cur))put({...cur,loading:false,old:true});
+    else put({...cur,loading:false,error:why});
+  }
+}
+let wxBusy=false,altimBusy=false;
+async function refreshWx(){
+  if(wxBusy)return;wxBusy=true;
+  try{await refreshStations(wxReports,async i=>{const m=await fetchMetarText(i);return {text:m.text,fltCat:m.fltCat};},upsertWxReport,r=>!!r.text);}
+  finally{wxBusy=false;}
+}
+async function refreshAltim(){
+  if(altimBusy)return;altimBusy=true;
+  try{await refreshStations(altimReports,async i=>{const m=await fetchAltimRow(i);return {altimeter:m.altimeter,obs:m.obs||''};},upsertAltimReport,r=>!!r.altimeter);}
+  finally{altimBusy=false;}
+}
+setInterval(()=>{
+  const open=id=>!document.getElementById(id).classList.contains('hidden');
+  if(open('wxmenu'))refreshWx();
+  if(open('altimmenu'))refreshAltim();
+},WX_REFRESH_MS);
 function renderWxList(){
   const list=document.getElementById('wxList');
   if(!list)return;
@@ -7428,7 +7555,7 @@ function renderWxList(){
     const sel=wxSelectedIcao===r.icao?' sel':'';
     const cat=(r.fltCat||'').toLowerCase();
     const catHtml=r.fltCat?`<span class="cat ${esc(cat)}">${esc(r.fltCat)}</span>`:'';
-    const note=r.note?`<span class="tag">${esc(r.note)}</span>`:'';
+    const note=(r.note?`<span class="tag">${esc(r.note)}</span>`:'')+(r.old?'<span class="tag" style="color:#ebe64a" title="The last update failed">OLD</span>':'');
     let body;
     if(r.loading)body='<div class="wx-text" style="color:#888">Loading…</div>';
     else if(r.error)body=`<div class="wx-text"><span class="err">${esc(r.error)}</span></div>`;
@@ -7460,10 +7587,12 @@ function removeWxReport(icao){
   const idx=wxReports.findIndex(r=>r.icao===icao);
   if(idx<0)return;
   wxReports.splice(idx,1);
+  saveWx();
   if(wxSelectedIcao===icao)wxSelectedIcao=null;
   renderWxList();
 }
-async function addWxMetar(icao,note){
+// keep: typed in by the controller, so saved.
+async function addWxMetar(icao,note,keep){
   icao=normalizeIcao(icao);
   if(!icao){comingSoon('Enter a 3–4 letter airport code');return;}
   if(!/^[A-Z]{4}$/.test(icao)){comingSoon('Invalid airport ICAO');return;}
@@ -7472,7 +7601,8 @@ async function addWxMetar(icao,note){
     comingSoon('WX REPORT holds up to '+WX_MAX+' airports');
     return;
   }
-  upsertWxReport({icao,note:note||(existing&&existing.note)||'',loading:true,error:null,text:''});
+  upsertWxReport({icao,note:note||(existing&&existing.note)||'',loading:true,error:null,text:'',old:false,keep:!!(keep||(existing&&existing.keep))});
+  saveWx();
   try{
     const met=await fetchMetarText(icao);
     upsertWxReport({
@@ -7502,9 +7632,10 @@ function openWxMenu(){
   const input=document.getElementById('wxIcao');
   if(input)input.value='';
   wxSelectedIcao=null;
-  // Fresh list each open; selected strip auto-loads destination METAR.
-  wxReports.length=0;
+  // Saved stations, refreshed; the selected aircraft's destination is added.
+  dropOldDest(wxReports,a?a.cs:'');
   renderWxList();
+  refreshWx();
   const x=Math.max(8,(window.innerWidth-Math.min(520,window.innerWidth*0.94))/2);
   const y=Math.max(48,window.innerHeight*0.14);
   placePop(wxmenu,x,y);
@@ -7527,7 +7658,7 @@ function toggleWxMenu(){
   const input=document.getElementById('wxIcao');
   async function submitWx(){
     const icao=input?input.value:'';
-    await addWxMetar(icao,'');
+    await addWxMetar(icao,'',true);
     if(input){input.value='';input.focus();}
   }
   if(get)get.addEventListener('click',e=>{e.preventDefault();submitWx();});
@@ -7610,7 +7741,7 @@ function renderAltimList(){
   }
   list.innerHTML=altimReports.map(r=>{
     const sel=altimSelectedIcao===r.icao?' sel':'';
-    const note=r.note?`<span class="tag">${esc(r.note)}</span>`:'';
+    const note=(r.note?`<span class="tag">${esc(r.note)}</span>`:'')+(r.old?'<span class="tag" style="color:#ebe64a" title="The last update failed">OLD</span>':'');
     let mid;
     if(r.loading)mid='<span class="err" style="color:#888">Loading…</span>';
     else if(r.error)mid=`<span class="err">${esc(r.error)}</span>`;
@@ -7641,10 +7772,11 @@ function removeAltimReport(icao){
   const idx=altimReports.findIndex(r=>r.icao===icao);
   if(idx<0)return;
   altimReports.splice(idx,1);
+  saveAltim();
   if(altimSelectedIcao===icao)altimSelectedIcao=null;
   renderAltimList();
 }
-async function addAltimSetting(icao,note){
+async function addAltimSetting(icao,note,keep){
   icao=normalizeIcao(icao);
   if(!icao){comingSoon('Enter a 3–4 letter airport code');return;}
   if(!/^[A-Z]{4}$/.test(icao)){comingSoon('Invalid airport ICAO');return;}
@@ -7653,7 +7785,8 @@ async function addAltimSetting(icao,note){
     comingSoon('ALTIM SET holds up to '+ALTIM_MAX+' stations');
     return;
   }
-  upsertAltimReport({icao,note:note||(existing&&existing.note)||'',loading:true,error:null,altimeter:'',obs:''});
+  upsertAltimReport({icao,note:note||(existing&&existing.note)||'',loading:true,error:null,altimeter:'',obs:'',old:false,keep:!!(keep||(existing&&existing.keep))});
+  saveAltim();
   try{
     const row=await fetchAltimRow(icao);
     upsertAltimReport({
@@ -7676,8 +7809,9 @@ function openAltimMenu(){
   const input=document.getElementById('altimIcao');
   if(input)input.value='';
   altimSelectedIcao=null;
-  altimReports.length=0;
+  dropOldDest(altimReports,a?a.cs:'');
   renderAltimList();
+  refreshAltim();
   const x=Math.max(8,(window.innerWidth-Math.min(420,window.innerWidth*0.94))/2);
   const y=Math.max(48,window.innerHeight*0.16);
   placePop(altimmenu,x,y);
@@ -7699,7 +7833,7 @@ function toggleAltimMenu(){
   const get=document.getElementById('altimGet');
   const input=document.getElementById('altimIcao');
   async function submitAltim(){
-    await addAltimSetting(input?input.value:'','');
+    await addAltimSetting(input?input.value:'','',true);
     if(input){input.value='';input.focus();}
   }
   if(get)get.addEventListener('click',e=>{e.preventDefault();submitAltim();});
@@ -9000,6 +9134,7 @@ async function runConflictProbe(){
       frozen:frozenCs,
       activeSaa:saaActive,
     });
+    pruneProbAcks(map);
     // Keep only display-list entries for board paint (plus status marks).
     const next=new Map();
     list.forEach(a=>{
@@ -9038,32 +9173,55 @@ function scheduleConflictProbe(){
     if(plansIsOpen())renderPlans();
   },50);
 }
+// Acknowledge a problem (white in the Aircraft List, Plans Display and GPD). An aircraft pair is one problem: both
+// aircraft. Dropped when the conflict has been gone for a minute, or when it was only past an interim altitude
+// (dim) and is now on the cleared altitude, so a new conflict shows in color again.
+const ACK_GONE_MS=60000;
+function setProbAck(cs,pr,on){
+  const keys=[cs+'|'+pr.cs].concat(pr.saa?[]:[pr.cs+'|'+cs]);
+  keys.forEach(k=>{if(on)planAckProb.set(k,{muted:!!pr.muted,seen:Date.now()});else planAckProb.delete(k);});
+}
+function pruneProbAcks(map){
+  const now=Date.now();
+  planAckProb.forEach((v,k)=>{
+    const i=k.indexOf('|'),cs=k.slice(0,i),other=k.slice(i+1);
+    const e=map.get(cs),pr=e&&(e.problems||[]).find(p=>p.cs===other);
+    const mine=(p,c,o)=>p.kind==='trial'&&p.cs===c&&(p.problems||[]).some(x=>x.cs===o);
+    if(pr){v.seen=now;if(v.muted&&!pr.muted)planAckProb.delete(k);}
+    else if(plans.some(p=>mine(p,cs,other)||mine(p,other,cs)))v.seen=now;
+    else if(now-v.seen>ACK_GONE_MS)planAckProb.delete(k);
+  });
+}
+// Conflict Acknowledge Menu (3.1.3.2, 3.3.1): All Conflicts, then one line per problem; each click toggles.
 function openConflictAckMenu(cs,type,x,y){
   cs=(cs||'').toUpperCase();
   const menu=document.getElementById('ackmenu');
   const list=document.getElementById('ackList');
   if(!menu||!list)return;
   document.getElementById('ackTitle').textContent='CONFLICT ACK · '+cs;
-  const e=conflictAlerts.get(cs);
-  const partners=(e&&e.partners&&e.partners[type])||[];
-  list.innerHTML='';
-  const add=(label,fn)=>{
-    const d=document.createElement('div');
-    d.className='ack-item';
-    d.textContent=label;
-    d.onclick=()=>{fn();close('ackmenu');renderBoard();};
-    list.appendChild(d);
+  const draw=()=>{
+    const e=conflictAlerts.get(cs);
+    const probs=((e&&e.problems)||[]).filter(p=>p.sev===type);
+    const on=p=>planAckProb.has(cs+'|'+p.cs);
+    list.innerHTML='';
+    const add=(label,fn,cls,stay)=>{
+      const d=document.createElement('div');
+      d.className='ack-item'+(cls?' '+cls:'');
+      d.textContent=label;
+      d.onclick=()=>{fn();renderBoard();if(stay)draw();else close('ackmenu');};
+      list.appendChild(d);
+    };
+    const all=probs.length>0&&probs.every(on);
+    if(probs.length)add((all?'\u2713 ':'')+'All Conflicts',()=>probs.forEach(p=>setProbAck(cs,p,!all)),type+(all?' on':''),true);
+    probs.forEach(p=>add((on(p)?'\u2713 ':'')+p.cs+(p.tMin>=1?'  in '+Math.round(p.tMin)+' min':'  now'),
+      ()=>setProbAck(cs,p,!on(p)),type+(on(p)?' on':''),true));
+    if(alertSelection)add('Clear Show selection',()=>{alertSelection=null;syncShowAlertButtons();clearAlertShow();});
+    if(stopProbeCs.has(cs))add('Resume probe',()=>{stopProbeCs.delete(cs);});
+    else add('Stop probe (S)',()=>{stopProbeCs.add(cs);});
+    if(holdActiveCs.has(cs))add('Clear hold mark (H)',()=>{holdActiveCs.delete(cs);});
+    add('Exit',()=>{});
   };
-  add('Acknowledge / clear selection',()=>{alertSelection=null;syncShowAlertButtons();clearAlertShow();});
-  add('Stop probe (S)',()=>{stopProbeCs.add(cs);});
-  add('Resume probe',()=>{stopProbeCs.delete(cs);});
-  if(holdActiveCs.has(cs))add('Clear hold mark (H)',()=>{holdActiveCs.delete(cs);});
-  if(partners.length){
-    const meta=document.createElement('div');
-    meta.className='ack-item';
-    meta.innerHTML='<span class="ack-meta">Partners: '+esc(partners.join(', '))+'</span>';
-    list.appendChild(meta);
-  }
+  draw();
   placePop(menu,x,y);
 }
 
@@ -9093,8 +9251,8 @@ function gpdFlights(){
   plans.forEach(p=>{if(p.kind==='trial')keep.add(p.cs);});
   return list.filter(a=>keep.has(a.cs)||(gpdMod?gpdMod.inAltFilter(a.alt,gpdCfg.ac.altLo,gpdCfg.ac.altHi):true));
 }
-// A problem type is acknowledged (white) when every problem of that type has been acknowledged in the Plans
-// Display (right-click a problem) or the GPD.
+// A problem type is acknowledged (white) when every problem of that type has been: right-click an alert box on the
+// Aircraft List or GPD, or a problem in the Plans Display.
 function gpdAcked(cs){
   const e=conflictAlerts.get(cs);
   const out={r:false,y:false,a:false};
@@ -9448,46 +9606,62 @@ function openGpdAcDisplay(){
     psExit(B);
   });
 }
-function openGpdTools(){
+// Tools Menu of the Aircraft List and the GPD (gpd: with the saved map).
+function openToolsMenu(gpd){
   const art=gpdArtccId();
   openPlanSub('Tools Menu',null,B=>{
     psItem(B,'Airspace Status...',()=>openGpdAirspaceStatus());
     psItem(B,'Airport Stream Filter Status...',null,false,'Not available on VATSIM');
     psItem(B,'Options...',null,false,'Drop Track Delete, IAFDOF Manual, Non-RVSM Indicator: not available on VATSIM');
     psItem(B,'Restrictions...',null,false,'No adapted restrictions on VATSIM');
-    psItem(B,'Save GPD Map',()=>{
+    if(gpd)psItem(B,'Save GPD Map',()=>{
       if(!gpdView||!art)return;
       gpdCfg.saved[art]={center:gpdView.center,range:Math.round(gpdView.rangeNm)};
       gpdSave();close('plansub');syncGpdBar();flashStatus('GPD map saved for '+art);
     },!!art);
-    if(gpdCfg.saved[art])psItem(B,'Saved Map',()=>{close('plansub');gpdGoSaved();});
+    if(gpd&&gpdCfg.saved[art])psItem(B,'Saved Map',()=>{close('plansub');gpdGoSaved();});
     psExit(B);
   },document.getElementById('gpdTools'));
 }
-function openGpdAirspaceStatus(){
-  const list=gpdMapApi?gpdMapApi.saaNear():[];
-  const hot=gpdSaaAlerts();
+// SAAs in and near the ARTCC: [{name, type, floorFt, ceilFt, lat, lon}]. Doesn't need the GPD to have been opened.
+async function saaForArtcc(){
+  const mod=await ensureConflictProbe(),sc=await import('../../shared/artcc-scope.js');
+  if(!mod.isSuaReady())await mod.loadSuaData('../../');
+  await sc.fetchArtccBoundaries('../../');
+  const b=sc.getArtccBounds(sc.normArtccId(gpdArtccId()));
+  if(!b)return [];
+  const padLat=(b[1][0]-b[0][0])*.05,padLon=(b[1][1]-b[0][1])*.05;
+  return mod.getSuaPolys().map(p=>{
+    const r=p.rings[0]||[];
+    return {...p,lat:r.reduce((s,c)=>s+c[1],0)/(r.length||1),lon:r.reduce((s,c)=>s+c[0],0)/(r.length||1)};
+  }).filter(p=>p.lat>=b[0][0]-padLat&&p.lat<=b[1][0]+padLat&&p.lon>=b[0][1]-padLon&&p.lon<=b[1][1]+padLon);
+}
+async function openGpdAirspaceStatus(){
+  if(!gpdArtccId()){close('plansub');flashStatus('Set or verify an ARTCC first');return;}
+  let list=[];
+  try{list=await saaForArtcc();}catch(e){console.warn('SAA list',e);}
+  const hot=gpdSaaAlerts(),flt=ft=>pad3((ft||0)/100),gpd=gpdIsOpen();
   openPlanSub('Airspace Status',null,B=>{
-    psMsg(B,'Special Activity Airspace in '+(gpdArtccId()||'the ARTCC')+'. SAAs are closed (not probed) unless activated. Click: activate / close. Right-click: center the GPD.','ps-hint');
+    psMsg(B,'Special Activity Airspace in '+(gpdArtccId()||'the ARTCC')+'. SAAs are closed (not probed) unless activated. Click: activate / close.'+(gpd?' Right-click: center the GPD.':''),'ps-hint');
     const L=document.createElement('div');L.className='ps-list ps-saa';B.appendChild(L);
     const rank=p=>(hot.has(p.name)?2:0)+(saaActive.has(p.name)?1:0);
     list.sort((x,y)=>rank(y)-rank(x)||String(x.name).localeCompare(String(y.name))).slice(0,300).forEach(p=>{
       const d=document.createElement('div');
-      const lim=gpdMod.pad3((p.floorFt||0)/100)+'-'+gpdMod.pad3((p.ceilFt||0)/100);
+      const lim=flt(p.floorFt)+'-'+flt(p.ceilFt);
       const draw=()=>{
         const act=saaActive.has(p.name);
         d.textContent=(hot.has(p.name)?'▲ ':'  ')+(act?'ACT ':'    ')+String(p.name||'').replace(/,.*$/,'')+'  '+(p.type||'')+'  '+lim;
         d.className=hot.has(p.name)?'hot':(act?'act':'');
       };
       draw();
-      d.title='Click: activate / close this SAA. Right-click: center the GPD here';
+      d.title='Click: activate / close this SAA'+(gpd?'. Right-click: center the GPD here':'');
       d.onclick=()=>{
         if(saaActive.has(p.name))saaActive.delete(p.name);else saaActive.add(p.name);
         LS.set('vedst_saa_active',[...saaActive]);
         draw();
-        runConflictProbe();
+        scheduleConflictProbe();
       };
-      d.oncontextmenu=(e)=>{e.preventDefault();if(gpdMapApi)gpdMapApi.setView([p.lat,p.lon],gpdView?gpdView.rangeNm:150);};
+      d.oncontextmenu=(e)=>{e.preventDefault();if(gpdMapApi&&gpdIsOpen())gpdMapApi.setView([p.lat,p.lon],gpdView?gpdView.rangeNm:150);};
       L.appendChild(d);
     });
     if(!list.length)psMsg(L,'No SAA data loaded');
@@ -9582,7 +9756,7 @@ makeEdstDraggable(gpdmenu,()=>{if(gpdMapApi)gpdMapApi.invalidateSize();});
   on('gpdRange',()=>openGpdRangeMenu());
   on('gpdSuppress',()=>{gpdCfg.suppress=!gpdCfg.suppress;gpdSave();refreshGpdMap(false);});
   on('gpdMapOpts',()=>openGpdMapOptions());
-  on('gpdTools',()=>openGpdTools());
+  on('gpdTools',()=>openToolsMenu(true));
   on('gpdSavedMap',()=>gpdGoSaved());
   const rb=document.getElementById('gpdRange');
   if(rb)rb.addEventListener('wheel',e=>{e.preventDefault();if(gpdMod&&gpdView)gpdSetRange(gpdMod.stepRange(gpdView.rangeNm,e.deltaY>0?1:-1));},{passive:false});
@@ -9601,6 +9775,19 @@ makeEdstDraggable(gpdmenu,()=>{if(gpdMapApi)gpdMapApi.invalidateSize();});
 
 //============================================================ DEPARTURE LIST
 const depmenu=document.getElementById('depmenu');
+let depSelCs=null;                       // selected Departure List row
+function selectDepRow(cs,scroll){
+  depSelCs=cs||null;
+  const trs=[...document.querySelectorAll('#depRows tr[data-cs]')];
+  trs.forEach(tr=>tr.classList.toggle('selected',tr.dataset.cs===depSelCs));
+  if(scroll){const tr=trs.find(x=>x.dataset.cs===depSelCs);if(tr)scrollRowTo(tr);}
+}
+// A proposed flight's route with the amendment made here, if any (the VATSIM feed keeps the filed one).
+function depRowRoute(r){
+  const m=routeAmends[r.cs];
+  if(!m||m.base!==routeBodyOf(r.route,r.dep,r.arr))return r.route||'';
+  return [r.dep,m.body,m.arr||r.arr].filter(Boolean).join(' ');
+}
 let depMod=null,depReady=null,depItems=[],depFetchTimer=null,depBusy=false,depLastErr=null;
 function depArtccId(){
   return normArtccId(airspaceId()||monitorArtcc()||hubArtcc||'');
@@ -9622,6 +9809,8 @@ function syncDepSortUi(){
     const labels={time:'P-TIME',dest:'DEST',dep:'DEP',cs:'FLIGHT ID'};
     b.textContent='Sort… '+(labels[depSortMode]||'P-TIME');
   }
+  const t=document.getElementById('depDestLabel');
+  if(t)t.textContent={time:'P-Time',dest:'Destination',dep:'Origin',cs:'ACID'}[depSortMode]||'P-Time';
 }
 function setDepSortMode(mode){
   depSortMode=['time','dest','dep','cs'].includes(mode)?mode:'time';
@@ -9703,10 +9892,11 @@ function renderDepRows(items,filter){
       return String(a.cs||'').localeCompare(String(b.cs||''));
     });
   }
-  if(q)list=list.filter(r=>(r.cs||'').includes(q)||(r.dep||'').includes(q)||(r.arr||'').includes(q));
+  if(q)list=list.filter(r=>(r.cs||'').includes(q)||(r.dep||'').includes(q)||(r.arr||'').includes(q)
+    ||(r.squawk||'')===q||((crcCidByCs.get(r.cs)||{}).cid||'')===q);
   if(!list.length){
     const msg=depLastErr?('DEP list error: '+depLastErr)
-      :(q?'No matching proposed departures':'No proposed departures in window for this ARTCC');
+      :(q?'No matching proposed departures':'No proposed departures for this ARTCC');
     body.innerHTML=`<tr><td colspan="9" class="dep-empty">${esc(msg)}</td></tr>`;
     return;
   }
@@ -9716,27 +9906,25 @@ function renderDepRows(items,filter){
       :`<span class="dep-n" title="Proposed (not connected)">N</span>`;
     const time=fmtDepTime(r);
     const edct=r.edct||'';
-    const route=esc(r.route||'');
-    return `<tr data-cs="${esc(r.cs)}">`
+    const route=esc(depRowRoute(r));
+    return `<tr data-cs="${esc(r.cs)}"${r.cs===depSelCs?' class="selected"':''}>`
       +`<td class="dep-chk"><span class="smbox"></span></td>`
       +`<td class="dep-p">${p}</td>`
-      +`<td class="dep-time">${time}</td>`
-      +`<td class="dep-fid"><span class="cid" title="CRC CID">${esc((crcCidByCs.get(r.cs)||{}).cid||'---')}</span><span class="cs">${esc(r.cs)}</span></td>`
+      +`<td class="dep-time${r.late?' late':''}"${r.late?' title="Filed time is more than 30 minutes ago, or over 2 hours ahead"':''}>${time}</td>`
+      +`<td class="dep-fid"><span class="cid" title="CRC CID">${esc((crcCidByCs.get(r.cs)||{}).cid||'---')}</span><span class="cs">${esc(r.cs)}</span>${voiceMarkHtml(r.cs,'')}</td>`
       +`<td>${esc(edct)}</td>`
       +`<td>${esc(r.type||'')}</td>`
-      +`<td>${esc(r.alt||'')}</td>`
+      +`<td class="dep-alt" title="Click: Altitude Menu">${assigned[r.cs]!=null?pad3(assigned[r.cs]):esc(r.alt||'')}</td>`
       +`<td>${esc(r.squawk||'')}</td>`
-      +`<td class="dep-route" title="Middle-click: proposed plan in the Plans Display">${route}</td>`
+      +`<td class="dep-route" title="Click: Route Menu. Middle-click: proposed plan in the Plans Display">${route}</td>`
       +`</tr>`;
   }).join('');
 }
 function syncDepMenuChrome(art,count){
   const a=document.getElementById('depArtcc');
   const c=document.getElementById('depCount');
-  const dest=document.getElementById('depDestLabel');
   if(a)a.textContent=art||'——';
   if(c)c.textContent=String(count||0);
-  if(dest)dest.textContent=art?('ARTCC '+art):'Destination';
   updateDepTabCount(count);
 }
 async function refreshDepList(forceRender){
@@ -9824,7 +10012,7 @@ document.querySelectorAll('[data-close="depmenu"]').forEach(el=>{
 function pdEl(){return document.getElementById('plansmenu');}
 function psEl(){return document.getElementById('plansub');}
 function plansIsOpen(){const el=pdEl();return !!(el&&!el.classList.contains('hidden'));}
-import('../../shared/edst-acl-route.js').then(m=>{aclRtMod=m;try{renderBoard();}catch(_){}})
+import('../../shared/edst-acl-route.js?v=5').then(m=>{aclRtMod=m;try{renderBoard();}catch(_){}})
   .catch(e=>console.warn('ACL route module',e));
 import('../../shared/edst-plans.js?v=4').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
   .catch(e=>console.warn('Plans Display module failed',e));
@@ -9904,13 +10092,15 @@ function notePlanRoutes(){
   });
 }
 
-function openPlans(){
+// auto: opened by a plan being posted, not by the PLANS button: stays behind the GPD it was posted from.
+function openPlans(auto){
   const el=pdEl();if(!el)return;
   if(!plansIsOpen()){
     // Lower part of the screen, under the Aircraft List.
     el.classList.remove('hidden');
     const x=Math.max(8,(window.innerWidth-el.offsetWidth)/2);
     placePop(el,x,Math.max(60,window.innerHeight-el.offsetHeight-24));
+    if(auto===true&&gpdIsOpen())raiseWin('gpdmenu');
     const b=document.getElementById('btnPlans');if(b)b.classList.add('active-plans');
   }
   if(!plansTick)plansTick=setInterval(plansTickFn,1000);
@@ -9932,7 +10122,7 @@ function postPlan(kind,cs,extra){
   if(kind==='trial'){p.tn=(planTrialNo[cs]||0)+1;planTrialNo[cs]=p.tn;p.expires=now+plansMod.TRIAL_LIFE_MS;p.problems=[];}
   plans.push(p);
   planSel={id:p.id};
-  openPlans();
+  openPlans(true);
   refreshPlanFps(false);
   if(kind==='trial')probeTrialPlan(p);
   return p;
@@ -10200,6 +10390,7 @@ function psModeRow(B,state,extra){
   bA.title='Amend the flight plan: the EDST, and CRC through vUSALink App';
   if(extra)extra(r);
   function sync(){bT.classList.toggle('on',state.mode==='trial');bA.classList.toggle('on',state.mode==='amend');if(state.onSync)state.onSync();}
+  bT.classList.toggle('on',state.mode==='trial');bA.classList.toggle('on',state.mode==='amend');
   return r;
 }
 // Two-button confirmation (Eligibility Menu, AM Change Destination Menu).
@@ -10262,7 +10453,7 @@ function planAltBase(p){
   return parseInt(plansMod.fpAltText(planFp(cs).alt),10)||0;
 }
 function openPlanAltMenu(p){
-  const st={mode:'trial',int:false};
+  const st={mode:p.amend?'amend':'trial',int:false};
   const base=planAltBase(p);
   openPlanSub('Altitude Menu',p,B=>{
     let bI;
@@ -10361,7 +10552,7 @@ function planRouteGo(p,mode,route,extra){
 function openPlanRouteMenu(p){
   const cs=p.cs,a=planAc(cs),fp=planFp(cs);
   const base=planRouteBase(p);
-  const st={mode:'trial'};
+  const st={mode:p.amend?'amend':'trial'};
   openPlanSub('Route Menu',p,B=>{
     psModeRow(B,st);
     const ta=document.createElement('textarea');ta.rows=3;ta.className='ps-route';ta.value=base;ta.spellcheck=false;
@@ -10478,6 +10669,7 @@ function planSendAmend(cs,changes,fromPlan,override){
   if(fromPlan&&fromPlan.kind==='trial')plans=plans.filter(x=>x.id!==fromPlan.id);
   am=postPlan('am',cs,{trial:ch,result:st.result,accepted:st.accepted,echoes,extra});
   renderBoard();
+  if(planDep(cs)&&!depmenu.classList.contains('hidden'))renderDepRows(depItems,document.getElementById('depFind').value);
 }
 // vUSALink App answered for one line of an amendment: update its .AM entry. It clears itself 30 s after everything
 // went in; anything that didn't stays up, in red.
@@ -10488,7 +10680,7 @@ function amEchoUpdate(p){
   if(st.done){
     p.sentAt=Date.now();
     mcaSetFeedback(['AM '+p.cs,st.result[0].text],st.accepted?'ok':'err');
-    if(!st.accepted&&plans.includes(p)&&!plansIsOpen())openPlans();
+    if(!st.accepted&&plans.includes(p)){openPlans();raiseWin('plansmenu');}
   }
   if(plansIsOpen())renderPlans();
 }
@@ -10595,8 +10787,9 @@ function planShowAll(p){
       e.preventDefault();
       const p=planById(+prob.dataset.prob);if(!p)return;
       const key=p.cs+'|'+prob.dataset.pcs;
-      if(planAckProb.has(key))planAckProb.delete(key);else planAckProb.add(key);
-      renderPlans();return;
+      const pr=planProblems(p).find(x=>x.cs===prob.dataset.pcs)||{cs:prob.dataset.pcs,saa:prob.dataset.sev==='a'};
+      setProbAck(p.cs,pr,!planAckProb.has(key));
+      renderBoard();return;                      // redraws the Plans Display and the GPD too
     }
     const pid=e.target.closest('[data-pid]');
     if(pid){e.preventDefault();deletePlan(+pid.dataset.pid);}
@@ -10635,6 +10828,12 @@ function planShowAll(p){
     const p=postPlan('current',a.cs);
     if(p)openPlanOptions(p);
   });
+  const aclBtn=(id,fn)=>{const b=document.getElementById(id);if(b)b.addEventListener('click',e=>{e.preventDefault();psNextAnchor=b;fn();psNextAnchor=null;});};
+  aclBtn('btnAclTemplate',()=>{
+    if(!plansMod){flashStatus('Still loading, try again');return;}
+    const a=selectedAircraft();openPlanTemplate(a?{id:0,kind:'current',cs:a.cs}:null);
+  });
+  aclBtn('btnAclTools',()=>openToolsMenu(false));
   // ACL: middle-click a route posts the current plan (6.1.3).
   rows.addEventListener('mousedown',e=>{if(e.button===1&&e.target.closest('.route-cell'))e.preventDefault();});
   rows.addEventListener('auxclick',e=>{
@@ -10647,6 +10846,18 @@ function planShowAll(p){
   // DEP list: middle-click a route posts the proposed plan.
   const dep=document.getElementById('depRows');
   if(dep){
+    // Click (4.2.1.1): Altitude or Route Menu in Amend (a proposed flight isn't probed); elsewhere: select.
+    dep.addEventListener('click',e=>{
+      const tr=e.target.closest('tr[data-cs]');if(!tr)return;
+      const cs=tr.dataset.cs,td=e.target.closest('.dep-alt,.dep-route');
+      if(!td){selectDepRow(depSelCs===cs?null:cs);return;}
+      selectDepRow(cs);
+      if(!plansMod){flashStatus('Still loading, try again');return;}
+      const p={id:0,kind:'proposed',cs,amend:true};
+      psNextAnchor=td;
+      if(td.classList.contains('dep-alt'))openPlanAltMenu(p);else openPlanRouteMenu(p);
+      psNextAnchor=null;
+    });
     dep.addEventListener('mousedown',e=>{if(e.button===1&&e.target.closest('.dep-route'))e.preventDefault();});
     dep.addEventListener('auxclick',e=>{
       if(e.button!==1)return;
@@ -10798,7 +11009,7 @@ rows.addEventListener('contextmenu',e=>{
   const tr=e.target.closest('tr');
   if(!tr||!rows.contains(tr))return;
   const cs=(tr.dataset.cs||'').toUpperCase();
-  if(!isManualStrip(cs))return;
+  if(!canRemoveRow(cs))return;
   e.preventDefault();
   if(selectedCs!==cs)selectAircraftRow(cs);
   const menu=document.getElementById('ackmenu');
@@ -10808,7 +11019,7 @@ rows.addEventListener('contextmenu',e=>{
   list.innerHTML='';
   const d=document.createElement('div');
   d.className='ack-item';
-  d.textContent='Delete manual strip';
+  d.textContent=isManualStrip(cs)?'Delete manual strip':'Remove from the list (added with ADD/FIND)';
   d.onclick=()=>{removeManualAircraft(cs);close('ackmenu');};
   list.appendChild(d);
   placePop(menu,e.clientX,e.clientY);

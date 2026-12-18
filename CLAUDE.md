@@ -51,6 +51,10 @@ free to change.
     renderBoard during start-up). The GPD is a window: it is not in `menusOpen()` and doesn't close on outside clicks.
   - `menusOpen()` stops the list from being redrawn. Only list menus tied to an aircraft row there, never a window
     that can stay up (SIG, NOT, GI, WX REPORT, ...): traffic and alerts would freeze behind it.
+  - Windows that stay up are in `WIN_IDS` (z-index 60-69 by `raiseWin`, dragged position in `vedst_winpos`); menus
+    close on an outside click and are z 90+. A new window goes in `WIN_IDS` and `WIN_BTN`, not in the outside-click list.
+  - Acknowledged conflicts: change them only through `setProbAck` (both aircraft of a pair); `pruneProbAcks` drops
+    them when the conflict is gone.
   - Altitudes: `assigned[cs]` is the assigned altitude and `interimAlt[cs]` a separate interim (QQ / TEMP / INT).
     Set them through `applyAltEffect`; `clearedAlt(cs)` is what the aircraft is cleared to now.
   - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on

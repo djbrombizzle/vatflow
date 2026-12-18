@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tests for shared/edst-acl-route.js (ACL Route field). Run: node scripts/test-edst-acl-route.mjs
-import { shortApt, aclRouteText, equipSuffix, fifrCheck, remarksOf, remarksKey, mergeTypedRoute, intendedRouteParts } from "../shared/edst-acl-route.js";
+import { shortApt, aclRouteText, equipSuffix, fifrCheck, remarksOf, remarksKey, mergeTypedRoute, intendedRouteParts, voiceOf } from "../shared/edst-acl-route.js";
 
 let failed = 0;
 function eq(got, want, msg) {
@@ -9,6 +9,7 @@ function eq(got, want, msg) {
   else console.log("ok:", msg);
 }
 
+eq(["/T/", "PBN/A1 RMK/TCAS /t/ SIMBRIEF", "/R/ NEW PILOT", "/V/", "RTE/R", ""].map(voiceOf), ["T", "T", "R", "", "", ""], "text-only and receive-only pilots");
 eq(shortApt("KRDU"), "RDU", "K airport drops the K");
 eq(shortApt("TNCC"), "TNCC", "non-US airport kept");
 eq(aclRouteText({ dep: "KRDU", body: "ROA EKN IHD NEST03", arr: "KPIT" }), "KRDU..ROA..EKN..IHD.NEST03.KPIT", "dotted route with ICAO airports");

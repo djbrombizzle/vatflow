@@ -67,10 +67,16 @@ function clean(s) {
     .split(/\s+/).filter((x) => x && !NOISE.has(x)).join(" ").trim();
 }
 
+/** Voice capability from the remarks: "T" text only (/T/), "R" receives voice, sends text (/R/), else "". */
+export function voiceOf(text) {
+  const m = String(text || "").toUpperCase().match(/\/([VRT])\//);
+  return m && m[1] !== "V" ? m[1] : "";
+}
+
 /**
  * Remarks for the ACL: {sts, rmk}. An ICAO item 18 string ("PBN/A1B1 DOF/251125 STS/MEDEVAC RMK/HEART PATIENT")
- * gives STS/ (ICAO Reason for Special Handling) and RMK/; a plain string is all remarks. Voice tags (/V/) and
- * TCAS / SIMBRIEF are dropped: they're on most VATSIM plans and aren't remarks for the controller.
+ * gives STS/ (ICAO Reason for Special Handling) and RMK/; a plain string is all remarks. Voice tags (/V/, and
+ * /T/ /R/, which voiceOf reports) and TCAS / SIMBRIEF are dropped: they're on most VATSIM plans.
  */
 export function remarksOf(text) {
   const s = String(text || "").toUpperCase().replace(/\s+/g, " ").trim();

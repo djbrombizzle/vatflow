@@ -25,7 +25,7 @@ export function destShort(icao) {
 /**
  * Line 2: altitude with transition information (5.1, c).
  *  interim assigned:          "290T242" (interim, T, present)
- *  block, climbing:           "350219"  (upper, present)  · descending: "230370" (lower, present) · inside: "230B350"
+ *  block, climbing:           "350↑219" (upper, present)  · descending: "230↓370" (lower, present) · inside: "230B350"
  *  in conformance (±200 ft):  "350C"
  *  climbing / descending:     "350↑219" / "240↓310"
  *  nothing assigned:          "219"
@@ -34,8 +34,8 @@ export function altLine({ present, assigned, interim, block }) {
   const cur = Math.round(+present || 0);
   if (block && block.length === 2) {
     const lo = Math.min(block[0], block[1]), hi = Math.max(block[0], block[1]);
-    if (cur < lo - 2) return pad3(hi) + pad3(cur);
-    if (cur > hi + 2) return pad3(lo) + pad3(cur);
+    if (cur < lo - 2) return pad3(hi) + "↑" + pad3(cur);
+    if (cur > hi + 2) return pad3(lo) + "↓" + pad3(cur);
     return pad3(lo) + "B" + pad3(hi);
   }
   if (interim != null) return pad3(interim) + "T" + pad3(cur);

@@ -3,8 +3,9 @@
  *
  * Sources VATSIM prefiles + connected ground traffic. Filters by:
  *   - departure airport inside the staffed ARTCC boundary (airport overrides)
- *   - proposal time in [now − 30 min, now + 2 h]
- *   - not airborne (gs ≤ 60 or alt ≤ 300)
+ *   - prefiles only: proposal time in [now − 30 min, now + 2 h]
+ *   - connected aircraft: at the departure airport and not airborne (gs ≤ 60 or alt ≤ 300), whatever the filed
+ *     time. Outside the window the row has late:true (the page dims the time).
  *
  * "A" (active) = callsign currently connected on VATSIM.
  * rawCid is the pilot's VATSIM CID. The CID the list shows is CRC's, which the page knows.
@@ -16,6 +17,7 @@ import {
   ptimeToMs,
   parseAlt,
   fpFields,
+  isAtDepartureAirport,
 } from "./fca-metering.js";
 
 export const DEP_PAST_MS = 30 * 60 * 1000;
@@ -39,6 +41,12 @@ function isAirborne(gs, alt) {
 function inTimeWindow(etdMs, nowMs) {
   if (etdMs == null || !Number.isFinite(etdMs)) return false;
   return etdMs >= nowMs - DEP_PAST_MS && etdMs <= nowMs + DEP_FUTURE_MS;
+}
+
+/** Connected and still to depart: on the ground at the departure airport (not parked at the destination). */
+function atGate(p, fields) {
+  return !isAirborne(p.groundspeed, p.altitude)
+    && isAtDepartureAirport({ lat: p.latitude, lon: p.longitude, dep: fields.dep, arr: fields.arr });
 }
 
 function depBelongsToArtcc(depIcao, artcc) {
@@ -121,11 +129,10 @@ export function buildDepList(artcc, vatsim, nowMs = Date.now()) {
     const fields = fpFields(fp);
     if (!depBelongsToArtcc(fields.dep, art)) continue;
     const etdMs = ptimeToMs(fields.deptime);
-    if (!inTimeWindow(etdMs, nowMs)) continue;
     const cs = (pf.callsign || "").toUpperCase();
     if (!cs) continue;
     const live = online.get(cs);
-    if (live && isAirborne(live.groundspeed, live.altitude)) continue;
+    if (live ? !atGate(live, fields) : !inTimeWindow(etdMs, nowMs)) continue;
     upsert({
       cs,
       rawCid: pf.cid || (live && live.cid) || "",
@@ -137,6 +144,7 @@ export function buildDepList(artcc, vatsim, nowMs = Date.now()) {
       arr: fields.arr,
       deptime: fields.deptime || "",
       etdMs,
+      late: !inTimeWindow(etdMs, nowMs),
       edct: "",
       active: !!live,
       source: live ? "active" : "proposed",
@@ -147,12 +155,11 @@ export function buildDepList(artcc, vatsim, nowMs = Date.now()) {
   for (const p of pilots) {
     const fp = p.flight_plan;
     if (!fp) continue;
-    if (isAirborne(p.groundspeed, p.altitude)) continue;
     const fields = fpFields(fp);
     if (!depBelongsToArtcc(fields.dep, art)) continue;
     let etdMs = ptimeToMs(fields.deptime);
     if (etdMs == null) etdMs = nowMs; // ready-now ground: treat as current proposal
-    if (!inTimeWindow(etdMs, nowMs)) continue;
+    if (!atGate(p, fields)) continue;
     const cs = (p.callsign || "").toUpperCase();
     if (!cs) continue;
     upsert({
@@ -166,6 +173,7 @@ export function buildDepList(artcc, vatsim, nowMs = Date.now()) {
       arr: fields.arr,
       deptime: fields.deptime || "",
       etdMs,
+      late: !inTimeWindow(etdMs, nowMs),
       edct: "",
       active: true,
       source: "active",
