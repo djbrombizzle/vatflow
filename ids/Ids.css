@@ -1,0 +1,62 @@
+/* IDS (Ids.js), 1024 x 768 screen (the bottom 38 px are the MENU bar): a tower IDS page,
+   yellow text and rules on dark navy, blue box headers (as Matt's ATL tower IDS photo) */
+.is-root { position: relative; box-sizing: border-box; width: 100%; height: 100%; background: #0b0b1d; color: #f0f000; overflow: hidden;
+  font-family: "Roboto-Bold", Arial, Helvetica, sans-serif; font-weight: bold; }
+.is-root div { box-sizing: border-box; }
+.is-dim { color: #8a8a40; }
+.is-l { font-size: 15px; line-height: 19px; white-space: nowrap; overflow: hidden; }
+.is-cs { font-size: 11px; color: #b8b860; }
+
+/* top */
+.is-tl { position: absolute; left: 0; top: 0; width: 230px; height: 70px; padding: 6px 10px; border-right: 2px solid #d8d800; border-bottom: 2px solid #d8d800; }
+.is-an { font-size: 19px; line-height: 26px; white-space: nowrap; }
+.is-icao { font-size: 12px; color: #b8b860; margin-left: 10px; }
+.is-app { font-size: 19px; line-height: 26px; white-space: nowrap; overflow: hidden; }
+.is-aw { position: absolute; left: 0; top: 70px; width: 230px; height: 58px; padding: 4px 8px; font-size: 44px; line-height: 50px; white-space: nowrap;
+  border-right: 2px solid #d8d800; }
+.is-metar { position: absolute; left: 230px; top: 0; right: 0; height: 128px; padding: 8px 12px; border-left: 4px solid #2fd0d8; border-bottom: 2px solid #d8d800; }
+.is-mtxt { font-size: 20px; line-height: 27px; overflow: hidden; max-height: 108px; }
+.is-clock { float: right; margin: 0 0 4px 12px; padding: 1px 10px; background: #3a3a3e; color: #ff3030; font-size: 24px; letter-spacing: 1px;
+  font-family: monospace; font-weight: bold; }
+.is-mtxt { margin-top: 0; }
+
+/* boxes */
+.is-box { position: absolute; border: 2px solid #d8d800; overflow: hidden; }
+.is-h { height: 22px; line-height: 22px; margin: 2px; background: #3f7fe6; color: #e8f0ff; font-size: 16px; text-align: center; letter-spacing: 1px;
+  white-space: nowrap; overflow: hidden; }
+.is-c { padding: 3px 6px; overflow: hidden; }
+.is-apreq { left: 0; top: 128px; width: 200px; height: 270px; }
+.is-holds { left: 198px; top: 128px; width: 244px; height: 270px; }
+.is-holdc { height: 112px; }
+.is-sub { height: 2px; background: #d8d800; margin: 6px 0 10px; text-align: center; }
+.is-sub span { position: relative; top: -6px; padding: 0 6px; background: #0b0b1d; color: #e8e8e8; font-size: 10px; }
+.is-restc { height: 110px; }
+.is-edct { left: 440px; top: 150px; width: 202px; height: 292px; }
+.is-notam { left: 0; top: 396px; width: 382px; height: 334px; }
+.is-sum { padding: 3px 6px 4px; font-size: 15px; border-bottom: 2px solid #d8d800; margin: 0 40px 4px 0; white-space: nowrap; overflow: hidden; }
+.is-datis { left: 380px; top: 440px; width: 262px; height: 182px; }
+.is-letter { text-align: center; font-size: 120px; line-height: 150px; color: #c8ff1e; }
+.is-splits { left: 380px; top: 620px; width: 127px; height: 110px; }
+.is-dsplit { left: 505px; top: 620px; width: 137px; height: 110px; }
+.is-triple { left: 640px; top: 620px; width: 150px; height: 110px; }
+.is-asdex { left: 788px; top: 620px; width: 142px; height: 110px; }
+.is-asdex .is-l, .is-triple .is-l { font-size: 16px; line-height: 22px; }
+.is-rw { color: #e8e8e8; font-size: 12px; }
+.is-rnav { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 26px; line-height: 24px; background: #f070d8; border: 1px solid #ffffff;
+  color: #3a0a6a; font-size: 13px; text-align: center; }
+
+/* departure intervals */
+.is-dep { position: absolute; left: 640px; top: 128px; width: 384px; height: 494px; border-left: 2px solid #d8d800; border-bottom: 2px solid #d8d800; }
+.is-dh { height: 30px; line-height: 26px; margin: 4px 6px 0 0; border: 2px solid #d8d800; color: #f4f4f4; font-size: 19px; text-align: center; letter-spacing: 1px; }
+.is-grid { padding: 4px 6px 0 0; }
+.is-grp { display: flex; border-bottom: 2px solid #d8d800; }
+.is-tab { width: 44px; background: #3f7fe6; color: #e8f0ff; display: flex; align-items: center; justify-content: center; border: 1px solid #0b0b1d; }
+.is-rows { flex: 1; }
+.is-row { display: flex; align-items: center; border-bottom: 1px solid #50507a; white-space: nowrap; overflow: hidden; }
+.is-row:last-child { border-bottom: none; }
+.is-fix { width: 104px; height: 100%; display: flex; align-items: center; padding-left: 3px; background: #101060; border: 1px solid #3f7fe6; color: #f0f000; }
+.is-n { color: #ffffff; font-size: 0.8em; width: 18px; text-align: center; margin-right: 4px; }
+.is-iv { width: 84px; padding-left: 8px; border-right: 1px solid #50507a; height: 100%; display: flex; align-items: center; }
+.is-lastd { flex: 1; padding-left: 8px; font-size: 0.85em; overflow: hidden; }
+.is-ago { color: #c8c8c8; }
+.is-gmsg { padding: 20px 12px; font-size: 16px; color: #8a8a40; }
