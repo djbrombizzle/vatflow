@@ -313,9 +313,11 @@ function flowCard(code) {
 /* ---------- small HTML helpers ---------- */
 
 const hue = code => [...code].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+/** An airline in words, for a tooltip: name, ICAO code and radio callsign. */
+const alTitle = code => { const a = AL[code]; return a ? esc(`${a.name} · ICAO ${code}${a.callsign ? ` · Callsign "${a.callsign}"` : ""}`) : esc(code); };
 const alBadge = (code, withName = false) =>
-  `<span class="al" style="--h:${hue(code)}"><i>${esc(code)}</i>${withName ? `<span>${esc(AL[code]?.name || code)}</span>` : ""}</span>`;
-const flightCell = f => `<span class="al" style="--h:${hue(f.airline)}"><i>${esc(f.airline)}</i><span class="code">${esc(f.flight)}</span></span>`;
+  `<span class="al" style="--h:${hue(code)}" title="${alTitle(code)}"><i>${esc(code)}</i>${withName ? `<span>${esc(AL[code]?.name || code)}</span>` : ""}</span>`;
+const flightCell = f => `<span class="al" style="--h:${hue(f.airline)}" title="${alTitle(f.airline)}"><i>${esc(f.airline)}</i><span class="code">${esc(f.flight)}</span></span>`;
 const acName = t => esc(AIRCRAFT[t]?.name || t);
 const aptTitle = icao => esc(AIRPORTS[icao] ? `${AIRPORTS[icao].name}${AIRPORTS[icao].city ? `, ${AIRPORTS[icao].city}` : ""}` : icao);
 const aptCity = icao => esc(AIRPORTS[icao]?.city || AIRPORTS[icao]?.name || "");
@@ -806,13 +808,19 @@ view.start = () => {
 };
 
 const CATS = ["Major", "Regional", "Minor", "Cargo"];
+const UP_SORT = {
+  name: a => a.name.toLowerCase(), category: a => a.category, region: a => a.region, hubs: a => a.hubs.length, types: a => a.types.length,
+  routes: a => a.pairs, flights: a => a.legs, value: a => a.value,
+};
 view.upgrades = () => {
   const f = ui.up, q = (f.name || "").trim().toLowerCase(), code = (f.code || "").trim().toUpperCase(), hub = (f.hub || "").trim().toUpperCase();
   const rows = AIRLINES.filter(a =>
     (!q || a.name.toLowerCase().includes(q)) && (!code || a.code.includes(code)) && (!f.region || a.region === f.region) &&
     (!f.type || a.types.includes(f.type)) && (!hub || a.hubs.some(h => h === hub || h.endsWith(hub))) &&
-    (!f.cats.length || f.cats.includes(a.category)) && (!f.hide || !owns(a.code))).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
-  const p = paginate(rows, f.page, 10);
+    (!f.cats.length || f.cats.includes(a.category)) && (!f.hide || !owns(a.code)));
+  // Sorted by the chosen column, names in order within it; unsorted, the most valuable first.
+  const sort = f.sort || { col: "value", dir: -1 };
+  const p = paginate(sortRows(sortRows(rows, a => a.name), UP_SORT[sort.col] || UP_SORT.value, sort.dir), f.page, 10);
   f.page = p.page;
   return page("Career Upgrades", `Browse ${AIRLINES.length} airlines worldwide to buy new airlines for your career. An airline you own trains you on its aircraft for free.`, `
     <div class="split">
@@ -826,12 +834,12 @@ view.upgrades = () => {
           <label style="margin-top:12px"><input type="checkbox" data-f="up.hide" ${f.hide ? "checked" : ""}> Hide owned airlines</label></div>
       </div></div>
       <div class="card">${table([
-        { h: "Name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>${owns(a.code) ? ' <span class="tag teal">Owned</span>' : ""}` },
-        { h: "Category", cell: a => `<span class="tag ${a.category === "Cargo" ? "warn" : ""}">${a.category}</span>` },
-        { h: "Region", cell: a => a.region }, { h: "Hubs", cls: "r", cell: a => a.hubs.length }, { h: "Types", cls: "r", cell: a => a.types.length },
-        { h: "Routes", cls: "r", cell: a => a.pairs.toLocaleString("en-US") }, { h: "Flights", cls: "r opt", cell: a => a.legs.toLocaleString("en-US") }, { h: "Value", cls: "r", cell: a => `<span class="price">${fmtMoney(a.value)}</span>` },
+        { h: "Name", sort: "name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>${owns(a.code) ? ' <span class="tag teal">Owned</span>' : ""}` },
+        { h: "Category", sort: "category", cell: a => `<span class="tag ${a.category === "Cargo" ? "warn" : ""}">${a.category}</span>` },
+        { h: "Region", sort: "region", cell: a => a.region }, { h: "Hubs", sort: "hubs", cls: "r", cell: a => a.hubs.length }, { h: "Types", sort: "types", cls: "r", cell: a => a.types.length },
+        { h: "Routes", sort: "routes", cls: "r", cell: a => a.pairs.toLocaleString("en-US") }, { h: "Flights", sort: "flights", cls: "r opt", cell: a => a.legs.toLocaleString("en-US") }, { h: "Value", sort: "value", cls: "r", cell: a => `<span class="price">${fmtMoney(a.value)}</span>` },
         { h: "", cls: "r", cell: a => `<a class="btn sm" href="#/airline/${a.code}">View</a>` },
-      ], p.rows, { empty: "No airlines match these filters." })}${pager(p, "up")}</div>
+      ], p.rows, { sort: { key: "up", ...sort }, empty: "No airlines match these filters." })}${pager(p, "up")}</div>
     </div>`);
 };
 
@@ -840,7 +848,7 @@ view.airline = code => {
   if (!a) return page("Airline not found", "", '<a class="btn" href="#/upgrades">Back to Career Upgrades</a>');
   const mine = owns(code);
   const buyBtn = (act, id, price, label = "Buy") => `<button class="btn sm pri" data-act="${act}" data-code="${code}" data-id="${id}" ${st.balance < price ? `disabled title="Not enough balance"` : ""}>${label} ${fmtMoney(price)}</button>`;
-  return page(`${alBadge(code)} ${esc(a.name)}`, `${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/stock/${code}" style="color:var(--dawn)">Share price</a> &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
+  return page(`${alBadge(code)} ${esc(a.name)}`, `ICAO ${esc(code)}${a.callsign ? ` &middot; Callsign <b title="What controllers call this airline on the radio">${esc(a.callsign)}</b>` : ""} &middot; ${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/stock/${code}" style="color:var(--dawn)">Share price</a> &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     ${mine && st.bond?.airline === code ? bondCard() : ""}<div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
       <div class="muted" style="font-size:12px">${mine ? "Pick your crew base below; you can move it whenever you like. Type ratings are yours at every airline." : `You pick one crew base, and can move it whenever you like. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
       <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Crew base</label>

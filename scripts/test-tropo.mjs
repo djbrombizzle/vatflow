@@ -225,4 +225,12 @@ assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g =
   assert(ap.airports.join() === "KDFW,KJFK,EGLL" && ap.unknown.join() === "XXX", "airport codes: ticket and ICAO codes, unknown ones reported");
 }
 
+// Radio callsigns: the hand-kept list is what the airline data carries.
+{
+  const callsigns = JSON.parse(fs.readFileSync(new URL("../tropo/data-src/callsigns.json", import.meta.url), "utf8"));
+  const list = JSON.parse(fs.readFileSync(new URL("../tropo/data/airlines.json", import.meta.url), "utf8")).airlines;
+  assert(list.every(a => (a.callsign || undefined) === callsigns[a.code]), "airlines.json carries the callsigns of data-src/callsigns.json (rebuild the data if this fails)");
+  assert(Object.values(callsigns).every(c => /^[A-Z0-9][A-Z0-9 '.-]{1,30}$/.test(c)) && callsigns.BAW === "SPEEDBIRD" && callsigns.DAL === "DELTA", "callsigns are plain upper-case words");
+}
+
 console.log(`tropo: ${passed} assertions passed`);
