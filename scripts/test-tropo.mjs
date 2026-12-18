@@ -269,6 +269,25 @@ assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g =
   assert(Object.values(by(buildChallenges(old, o))).filter(x => x.group === "week").reduce((s, x) => s + x.hours, 0) <= 3, "weekly rewards add up to at most 3 hours of pay");
 }
 
+// Career Upgrades filters
+{
+  const { filterAirlines } = await import("../tropo/tropo-core.js");
+  const list = [
+    { code: "SKW", name: "SkyWest Airlines", callsign: "SKYWEST", region: "North America", category: "Regional", types: ["CRJ7", "E75L"], hubs: ["KSLC", "KDEN"], pairs: 1500, value: 2000 },
+    { code: "BAW", name: "British Airways", callsign: "SPEEDBIRD", region: "Europe", category: "Widebody", types: ["A320", "B77W"], hubs: ["EGLL"], pairs: 400, value: 20000 },
+    { code: "FDX", name: "FedEx Express", region: "North America", category: "Cargo", types: ["B763"], hubs: ["KMEM"], pairs: 900, value: 9000 },
+  ];
+  const group = { CRJ7: "reg", E75L: "reg", A320: "a320", B77W: "wide", B763: "b757" };
+  const ctx = { owns: c => c === "FDX", cost: a => (a.code === "BAW" ? a.value / 2 : a.value), balance: 2500, rated: t => t === "A320", groupOf: t => group[t] };
+  const got = f => filterAirlines(list, { cats: [], ...f }, ctx).map(a => a.code).join();
+  assert(got({}) === "SKW,BAW,FDX" && got({ maxPrice: "", minRoutes: "" }) === "SKW,BAW,FDX", "no filters: every airline");
+  assert(got({ maxPrice: "9000" }) === "SKW,FDX" && got({ maxPrice: "10000" }) === "SKW,BAW,FDX" && got({ maxPrice: "0" }) === "", "max price uses the pilot's price (a discount counts)");
+  assert(got({ minRoutes: "900" }) === "SKW,FDX" && got({ afford: true }) === "SKW,FDX" && got({ afford: true, hide: true }) === "SKW", "min routes; affordable (owned ones stay unless hidden)");
+  assert(got({ rated: true }) === "BAW" && got({ group: "reg" }) === "SKW" && got({ group: "wide" }) === "BAW" && got({ type: "B763" }) === "FDX", "rated aircraft, aircraft group, type");
+  assert(got({ name: "speedb" }) === "BAW" && got({ name: "  WEST " }) === "SKW" && got({ name: "express" }) === "FDX", "name search also finds the radio callsign");
+  assert(got({ hub: "den" }) === "SKW" && got({ hub: "EGLL" }) === "BAW" && got({ code: "a" }) === "BAW" && got({ region: "Europe" }) === "BAW" && got({ cats: ["Cargo", "Regional"] }) === "SKW,FDX", "hub, code, region, categories");
+}
+
 // SimBrief link on a bid
 {
   const { simbriefLink } = await import("../tropo/tropo-core.js");
