@@ -7,7 +7,7 @@
  * filed by TropoCARS only.
  */
 import {
-  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink, buildChallenges, weekStart,
+  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink, buildChallenges, weekStart, filterAirlines,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, parseMetar, flightBonuses, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
@@ -831,11 +831,8 @@ const UP_SORT = {
   routes: a => a.pairs, flights: a => a.legs, value: a => a.value,
 };
 view.upgrades = () => {
-  const f = ui.up, q = (f.name || "").trim().toLowerCase(), code = (f.code || "").trim().toUpperCase(), hub = (f.hub || "").trim().toUpperCase();
-  const rows = AIRLINES.filter(a =>
-    (!q || a.name.toLowerCase().includes(q)) && (!code || a.code.includes(code)) && (!f.region || a.region === f.region) &&
-    (!f.type || a.types.includes(f.type)) && (!hub || a.hubs.some(h => h === hub || h.endsWith(hub))) &&
-    (!f.cats.length || f.cats.includes(a.category)) && (!f.hide || !owns(a.code)));
+  const f = ui.up;
+  const rows = filterAirlines(AIRLINES, f, { owns, cost: airlineCost, balance: st.balance, rated, groupOf: t => GROUP_OF[t]?.id });
   // Sorted by the chosen column, names in order within it; unsorted, the most valuable first.
   const sort = f.sort || { col: "value", dir: -1 };
   const p = paginate(sortRows(sortRows(rows, a => a.name), UP_SORT[sort.col] || UP_SORT.value, sort.dir), f.page, 10);
@@ -843,19 +840,26 @@ view.upgrades = () => {
   return page("Career Upgrades", `Browse ${AIRLINES.length} airlines worldwide to buy new airlines for your career. An airline you own trains you on its aircraft for free.`, `
     <div class="split">
       <div class="card"><header>Filters<span class="sp"></span><button class="btn sm ghost" data-act="reset" data-key="up">Reset</button></header><div class="body">
-        <label class="f">Airline name</label><input type="text" data-f="up.name" value="${esc(f.name || "")}">
+        <label class="f">Airline name or callsign</label><input type="text" data-f="up.name" value="${esc(f.name || "")}" placeholder="Delta, Speedbird">
         <label class="f">ICAO code</label><input type="text" data-f="up.code" value="${esc(f.code || "")}">
         <label class="f">Region</label><select data-f="up.region">${options([...new Set(AIRLINES.map(a => a.region))].sort().map(r => [r, r]), f.region)}</select>
         <label class="f">Type rating</label><select data-f="up.type">${options(Object.values(AIRCRAFT).sort((a, b) => a.name.localeCompare(b.name)).map(a => [a.type, a.name]), f.type)}</select>
+        <label class="f">Aircraft group</label><select data-f="up.group">${options(PAY_GROUPS.map(g => [g.id, g.name]), f.group)}</select>
         <label class="f">Hub airport</label><input type="text" data-f="up.hub" value="${esc(f.hub || "")}" placeholder="DFW">
         <label class="f">Categories</label><div class="checks">${CATS.map(c => `<label><input type="checkbox" data-cat="${c}" ${f.cats.includes(c) ? "checked" : ""}> ${c}</label>`).join("")}
-          <label style="margin-top:12px"><input type="checkbox" data-f="up.hide" ${f.hide ? "checked" : ""}> Hide owned airlines</label></div>
+</div>
+        <label class="f">Max price ($)</label><input type="number" min="0" step="100" inputmode="numeric" data-f="up.maxPrice" value="${esc(f.maxPrice || "")}" placeholder="${Math.max(0, Math.floor(st.balance))}">
+        <label class="f">Min routes</label><input type="number" min="0" step="10" inputmode="numeric" data-f="up.minRoutes" value="${esc(f.minRoutes || "")}" placeholder="Any">
+        <div class="checks" style="margin-top:12px">
+          <label title="Its price is within your balance of ${fmtMoney(st.balance)}"><input type="checkbox" data-f="up.afford" ${f.afford ? "checked" : ""}> I can afford it now</label>
+          <label title="It flies at least one aircraft you hold a type rating for"><input type="checkbox" data-f="up.rated" ${f.rated ? "checked" : ""}> Flies an aircraft I am rated on</label>
+          <label><input type="checkbox" data-f="up.hide" ${f.hide ? "checked" : ""}> Hide owned airlines</label></div>
       </div></div>
-      <div class="card">${table([
+      <div class="card"><header>${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "airline" : "airlines"}${rows.length < AIRLINES.length ? ` <span class="muted" style="font-weight:400">of ${AIRLINES.length.toLocaleString("en-US")}</span>` : ""}</header>${table([
         { h: "Name", sort: "name", cell: a => `<a href="#/airline/${a.code}">${alBadge(a.code, true)}</a>${owns(a.code) ? ' <span class="tag teal">Owned</span>' : ""}` },
         { h: "Category", sort: "category", cell: a => `<span class="tag ${a.category === "Cargo" ? "warn" : ""}">${a.category}</span>` },
         { h: "Region", sort: "region", cell: a => a.region }, { h: "Hubs", sort: "hubs", cls: "r", cell: a => a.hubs.length }, { h: "Types", sort: "types", cls: "r", cell: a => a.types.length },
-        { h: "Routes", sort: "routes", cls: "r", cell: a => a.pairs.toLocaleString("en-US") }, { h: "Flights", sort: "flights", cls: "r opt", cell: a => a.legs.toLocaleString("en-US") }, { h: "Value", sort: "value", cls: "r", cell: a => `<span class="price">${fmtMoney(a.value)}</span>` },
+        { h: "Routes", sort: "routes", cls: "r", cell: a => a.pairs.toLocaleString("en-US") }, { h: "Flights", sort: "flights", cls: "r opt", cell: a => a.legs.toLocaleString("en-US") }, { h: "Value", sort: "value", cls: "r", cell: a => (airlineCost(a) < a.value ? `<span class="price" title="Flow-up discount; list price ${fmtMoney(a.value)}">${fmtMoney(airlineCost(a))}</span>` : `<span class="price">${fmtMoney(a.value)}</span>`) },
         { h: "", cls: "r", cell: a => `<a class="btn sm" href="#/airline/${a.code}">View</a>` },
       ], p.rows, { sort: { key: "up", ...sort }, empty: "No airlines match these filters." })}${pager(p, "up")}</div>
     </div>`);

@@ -493,6 +493,33 @@ export function parseAirports(text, airports, iata = {}) {
   return out;
 }
 
+/* ---------- Career Upgrades filters ---------- */
+
+/**
+ * The airlines that pass the Career Upgrades filters.
+ *   f    { name, code, region, type, group, hub, cats: [], hide, maxPrice, minRoutes, afford, rated, hasCallsign }
+ *        name also matches the radio callsign; hub is a ticket or ICAO code ("DFW" or "KDFW")
+ *   ctx  { owns(code), cost(airline), balance, rated(type), groupOf(type) -> pay group id }
+ */
+export function filterAirlines(airlines, f, ctx) {
+  const q = String(f.name || "").trim().toLowerCase(), code = up(f.code), hub = up(f.hub);
+  const num = v => (String(v ?? "").trim() === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  const maxPrice = num(f.maxPrice), minRoutes = num(f.minRoutes), cats = f.cats || [];
+  return airlines.filter(a =>
+    (!q || a.name.toLowerCase().includes(q) || (a.callsign || "").toLowerCase().includes(q)) &&
+    (!code || a.code.includes(code)) &&
+    (!f.region || a.region === f.region) &&
+    (!f.type || a.types.includes(f.type)) &&
+    (!f.group || a.types.some(t => ctx.groupOf(t) === f.group)) &&
+    (!hub || a.hubs.some(h => h === hub || h.endsWith(hub))) &&
+    (!cats.length || cats.includes(a.category)) &&
+    (!f.hide || !ctx.owns(a.code)) &&
+    (maxPrice == null || ctx.cost(a) <= maxPrice) &&
+    (minRoutes == null || a.pairs >= minRoutes) &&
+    (!f.afford || ctx.owns(a.code) || ctx.cost(a) <= ctx.balance) &&
+    (!f.rated || a.types.some(ctx.rated)));
+}
+
 /* ---------- challenges ---------- */
 
 const WEEK_MS = 7 * 86400000;
