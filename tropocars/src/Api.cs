@@ -11,7 +11,7 @@ namespace TropoCars
 {
     public static class AppInfo
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         public const string DefaultHub = "https://vatflow-hub-production.up.railway.app";
         public const string Site = "https://vatflow.io/tropo/";
     }
@@ -114,7 +114,7 @@ namespace TropoCars
             Dictionary<string, object> body = new Dictionary<string, object>();
             body["uid"] = uid; body["lat"] = Math.Round(s.Lat, 5); body["lon"] = Math.Round(s.Lon, 5);
             body["alt"] = Math.Round(s.AltFt); body["hdg"] = Math.Round(s.HeadingDeg); body["gs"] = Math.Round(s.GroundSpeedKt);
-            body["phase"] = phase.ToString();
+            body["phase"] = (phase == Phase.Gate ? Phase.Preflight : phase).ToString();   // the hub knows Preflight, Airborne, Landed
             return Call("POST", "cars/position", body);
         }
 

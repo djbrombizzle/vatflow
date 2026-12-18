@@ -13,8 +13,11 @@ aircraft you fly.
    Windows may show a "Windows protected your PC" notice the first time, because the app is not signed:
    choose **More info**, then **Run anyway**.
 3. Start your simulator. The top line turns green (`MSFS CONNECTED` or `X-PLANE CONNECTED`).
-4. Press **Start Flight**, fly, and after you land press **End Flight**. The flight goes to your logbook,
-   you are paid for the time flown, and your pilot moves to the arrival airport.
+4. Press **Start Flight** at the gate. The clock starts when you release the parking brake for pushback.
+5. Fly. After landing, shut down all engines (the clock stops) and press **End Flight**. The flight goes to
+   your logbook, you are paid for the time flown, and your pilot moves to the arrival airport.
+
+TropoCARS updates itself: when it starts it looks for a newer version, downloads it and restarts.
 
 ### Arriving, or diverting
 
@@ -35,9 +38,18 @@ when you end or cancel the flight, or two minutes after TropoCARS stops reportin
 
 ### What counts as flight time
 
+- From **releasing the parking brake** after Start Flight until take-off. If the brake was never set, from
+  the moment the aircraft rolls.
 - All the time in the air.
-- Time on the ground from **Start Flight** to take-off, and from landing to **End Flight**, up to 30 minutes each.
+- From landing until **all engines are shut down**, up to 30 minutes. (Engines 1 to 4 are watched. If the
+  simulator never reports an engine running, the clock runs until End Flight.)
 - Nothing while the simulator is paused or disconnected.
+
+### Are you still there?
+
+If the aircraft stays under 10 knots for 45 minutes between pushback and take-off, TropoCARS flashes its
+taskbar button, shows a Windows notification and asks **Are you still there?** The clock is stopped until
+you press **I'm here** or the aircraft moves again. Then the 45 minutes start over.
 
 The landing rate is the vertical speed at touchdown. A bounce keeps the hardest touchdown; after a
 go-around, the last landing counts.
@@ -67,14 +79,22 @@ Windows only, with the C# compiler that ships with Windows (.NET Framework 4.8):
 powershell -File build.ps1
 ```
 
-This writes `bin\TropoCARS.exe` and runs the checks in `test\Tests.cs` (the flight clock, the X-Plane
+This writes `bin\TropoCARS.exe` and runs the checks in `test\Tests.cs` (the flight clock, the updater, the X-Plane
 packets, and the SimConnect client against a stand-in server). The code is plain C# 5 so that compiler
 accepts it. `.github/workflows/tropocars.yml` builds on every change and publishes a release when
-`AppInfo.Version` (in `src\Api.cs`) is new.
+`AppInfo.Version` (in `src\Api.cs`) is new. **Raise `AppInfo.Version` with every change that pilots should
+get**: the release is what running copies update to.
+
+The updater (`src\Update.cs`) reads the repository's GitHub releases, takes the highest `tropocars-vX.Y.Z`
+with a `TropoCARS.zip`, and if it is newer than `AppInfo.Version` downloads it, renames the running program
+to `TropoCARS.exe.old`, writes the new one and restarts with `--updated`. It never updates during a flight,
+and only downloads from this repository's releases. Version 1.1.0 and older have no updater: those pilots
+download once more from the website.
 
 | File | What it is |
 |---|---|
-| `src\Sim.cs` | `FlightTracker`: the flight clock and landing rate |
+| `src\Sim.cs` | `FlightTracker`: the flight clock (parking brake, engines, the 45 minute check) and landing rate |
+| `src\Update.cs` | the version check and self-update |
 | `src\SimConnectLink.cs` | MSFS: SimConnect's wire protocol in plain C#, so no `SimConnect.dll` is shipped |
 | `src\XPlaneLink.cs` | X-Plane: `RREF` dataref requests over UDP |
 | `src\Api.cs` | vatflow-hub routes `/tropo/auth/login`, `/tropo/cars/bids`, `/tropo/cars/flight`; settings file |
