@@ -600,6 +600,8 @@ function withModel(rows, apt) {
 }
 /** A modeled row for the GDT Bar Graph / Time Line: placed at its modeled CTA, with its modeled status. */
 function modeledRow(r, m) {
+  // Airborne Holding delays nobody on the ground: the flight shows at its pseudo slot (ASLOT) with its own status.
+  if (m.control === "HOLD") return { ...r, eta: m.cta, _model: m, _orig: r };
   const status = r.status === "ARR" || r.status === "CNX" || r.active || m.exempt ? r.status : m.control === "GS" ? "GS" : "CTD";
   return { ...r, eta: m.cta, cta: m.exempt ? r.cta : m.cta, ctd: m.exempt ? r.ctd : m.edct, status, _model: m, _orig: r };
 }
