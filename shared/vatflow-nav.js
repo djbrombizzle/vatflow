@@ -31,6 +31,7 @@ const NAV_ITEMS = [
       { id: "idst", href: "idst.html", label: "IDST" },
       { id: "artcc", href: "artcc-dashboard.html", label: "FCA Overview" },
       { id: "command-center", href: "command-center.html", label: "Command Center" },
+      { id: "ntml", href: "ntml.html", label: "NTML" },
     ],
   },
   {

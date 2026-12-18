@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VATFLOW NTML: National Traffic Management Log</title>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<style>
+  /* NTML 5.x (Java Swing on Windows): colours from the NTML Reference Guide R11 exhibits. */
+  :root {
+    --vatflow-nav-h: 28px;
+    --panel: #d4d0c8; --hi: #ffffff; --lo: #808080; --dk: #404040;
+    --req: #ccffff;            /* required fields: light cyan, label bold italic */
+    --dis: #d4d0c8;            /* disabled fields */
+    --sel: #b8cfe5;            /* selected Log card */
+    --title: #0a246a; --title2: #3a6ea5;
+    --brick: #a52a2a;          /* operator name */
+    --fb: #0000cc;             /* status bar feedback */
+    --ui: Tahoma, "Segoe UI", Arial, Helvetica, sans-serif;
+    --mono: "Courier New", Courier, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #3a6ea5; font: 11px var(--ui); color: #000; }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; }
+  #desk { position: fixed; top: var(--vatflow-nav-h); left: 0; right: 0; bottom: 0; }
+
+  /* ---------- windows (application frame and dialogs) ---------- */
+  .win { position: absolute; background: var(--panel); border: 2px solid; border-color: var(--panel) var(--dk) var(--dk) var(--panel);
+    box-shadow: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo); display: flex; flex-direction: column; }
+  .win.main { left: 0; top: 0; right: 0; bottom: 0; }
+  .tb { height: 22px; display: flex; align-items: center; padding: 0 3px 0 6px; color: #fff; font: bold 12px var(--ui);
+    background: linear-gradient(90deg, var(--title), var(--title2)); user-select: none; flex: none; white-space: pre; }
+  .tb .t { flex: 1; overflow: hidden; }
+  .tb .ico { width: 14px; height: 14px; margin-right: 5px; background: #fff; border-radius: 2px; color: var(--title); font-size: 9px;
+    display: flex; align-items: center; justify-content: center; }
+  .tb .x { width: 16px; height: 14px; background: var(--panel); color: #000; border: 1px solid; border-color: var(--hi) var(--dk) var(--dk) var(--hi);
+    font: bold 10px var(--ui); display: flex; align-items: center; justify-content: center; margin-left: 2px; cursor: default; }
+  .tb .x.red { background: #c75050; color: #fff; }
+
+  /* ---------- menus ---------- */
+  .menubar { display: flex; height: 20px; align-items: stretch; flex: none; user-select: none; border-bottom: 1px solid var(--lo);
+    box-shadow: 0 1px 0 var(--hi); }
+  .mb { padding: 0 7px; display: flex; align-items: center; position: relative; cursor: default; }
+  .mb.right { margin-left: auto; }
+  .mb:hover, .mb.open { background: var(--title); color: #fff; }
+  .menu { display: none; position: absolute; top: 20px; left: 0; min-width: 190px; background: var(--panel); color: #000; z-index: 3000;
+    border: 2px solid; border-color: var(--hi) var(--dk) var(--dk) var(--hi); padding: 2px 0; }
+  .mb.right .menu { left: auto; right: 0; }
+  .mb.open > .menu { display: block; }
+  .mi { padding: 3px 20px 3px 22px; white-space: nowrap; position: relative; }
+  .mi:hover { background: var(--title); color: #fff; }
+  .mi.dis { color: var(--lo); text-shadow: 1px 1px 0 var(--hi); }
+  .mi.dis:hover { background: transparent; color: var(--lo); }
+  .mi.sub::after { content: "\25B6"; position: absolute; right: 6px; font-size: 8px; top: 5px; }
+  .mi.chk::before { content: "\2713"; position: absolute; left: 7px; }
+  .mi > .menu { top: -3px; left: 100%; }
+  .mi:hover > .menu { display: block; }
+  .msep { height: 0; border-top: 1px solid var(--lo); border-bottom: 1px solid var(--hi); margin: 3px 2px; }
+  .ctx { position: fixed; display: block; }
+
+  /* ---------- body: vertical tabs + panel ---------- */
+  .body { flex: 1; display: flex; min-height: 0; padding: 4px; gap: 0; }
+  .vtabs { width: 66px; flex: none; display: flex; flex-direction: column; padding-top: 2px; overflow-y: auto; }
+  .vtab { padding: 3px 4px; margin-right: -2px; border: 1px solid; border-color: var(--hi) var(--panel) var(--dk) var(--hi);
+    border-right: 0; background: var(--panel); cursor: default; position: relative; font-size: 11px; white-space: nowrap; }
+  .vtab.on { background: var(--panel); border-color: var(--hi) var(--panel) var(--hi) var(--hi); z-index: 2; font-weight: bold;
+    margin-right: -3px; padding-left: 2px; box-shadow: -1px 0 0 var(--dk); }
+  .vtab.logtab { color: #0000ff; }
+  .vtab.flag::after { content: ""; position: absolute; right: 4px; top: 6px; width: 6px; height: 6px; background: #ffcc00; border: 1px solid #806000; transform: rotate(45deg); }
+  .pane { flex: 1; min-width: 0; border: 2px solid; border-color: var(--hi) var(--dk) var(--dk) var(--hi); padding: 6px 8px; overflow: auto;
+    display: flex; flex-direction: column; gap: 4px; }
+
+  /* ---------- status bar ---------- */
+  .status { height: 22px; display: flex; gap: 2px; padding: 2px; flex: none; }
+  .cell { border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); padding: 1px 5px; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+  .cell.db { width: 150px; }
+  .cell.pend { width: 120px; }
+  .cell.fb { flex: 1; color: var(--fb); }
+  .dbico { width: 12px; height: 13px; border-radius: 6px / 3px; background: linear-gradient(#e0e0e0, #7a8aa0); border: 1px solid #334; position: relative; }
+  .dbico.off::after { content: "\2716"; position: absolute; left: -2px; top: -3px; color: #e00000; font-size: 12px; font-weight: bold; }
+
+  /* ---------- form controls (Swing Metal / Windows) ---------- */
+  label.l { white-space: nowrap; }
+  label.l.r { font-weight: bold; font-style: italic; }
+  input[type=text], select, textarea { font: 11px var(--ui); border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo);
+    box-shadow: inset 1px 1px 0 var(--dk); background: #fff; padding: 1px 3px; height: 20px; border-radius: 0; color: #000; }
+  textarea { height: auto; resize: none; font-family: var(--ui); }
+  input.req, textarea.req, select.req { background: var(--req); }
+  input:disabled, select:disabled, textarea:disabled, input[readonly].ro { background: var(--dis); color: #444; }
+  input.stale { background: #ffff00 !important; }
+  button { font: 11px var(--ui); background: linear-gradient(#ffffff, #d8dce4 60%, #c4cad6); border: 1px solid #7a8a99; border-radius: 2px;
+    padding: 2px 10px; min-height: 21px; color: #000; cursor: default; }
+  button:hover:not(:disabled) { border-color: #3a6ea5; }
+  button:active:not(:disabled) { background: linear-gradient(#c4cad6, #e6e8ee); }
+  button:disabled { color: #8a8a8a; background: #e4e4e4; border-color: #b0b0b0; }
+  button.yellow { background: linear-gradient(#ffff99, #ffee44); }
+  fieldset { border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); box-shadow: 1px 1px 0 var(--hi) inset; margin: 0; padding: 4px 6px 6px; }
+  legend { padding: 0 3px; color: #000; }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .grid { display: grid; gap: 4px 6px; align-items: center; }
+  .sp { flex: 1; }
+  .name { color: var(--brick); font-weight: bold; }
+  .hdr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 4px; border-bottom: 1px solid var(--lo); box-shadow: 0 1px 0 var(--hi); }
+  .ftr { border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--hi); padding-top: 5px; display: flex; flex-direction: column; gap: 4px; }
+  .btns { display: flex; gap: 6px; justify-content: center; padding-top: 2px; }
+  .muted { color: #555; }
+  .typeicon { display: inline-block; width: 16px; text-align: center; }
+
+  /* ---------- tables (Pending, MRSTN, RWY, Delay, Count) ---------- */
+  .tbl { border-collapse: collapse; background: #fff; }
+  .tbl th { background: var(--panel); border: 1px solid; border-color: var(--hi) var(--dk) var(--dk) var(--hi); font-weight: normal; padding: 1px 4px; white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+  .tbl td { border: 1px solid #c0c0c0; padding: 1px 3px; vertical-align: top; }
+  .tbl.cells td { padding: 0; }
+  .tbl.cells input, .tbl.cells select { border: 0; box-shadow: none; height: 19px; width: 100%; }
+  .tblwrap { overflow: auto; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); background: #fff; }
+  .pend td { background: #e8e8e8; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; }
+  .pend tr.sel td { background: var(--sel); }
+  .pend td.ic { text-align: center; font-family: var(--ui); font-weight: bold; width: 42px; }
+  .ic-warn { display: inline-block; width: 15px; height: 15px; background: #ffcc00; border: 1px solid #806000; transform: rotate(45deg); }
+  .ic-warn > b { display: block; transform: rotate(-45deg); font-size: 10px; line-height: 13px; text-align: center; color: #000; }
+  .ic-q { color: #b8860b; font-size: 15px; }
+  .ic-ok { color: #009a00; font-size: 15px; }
+  .ic-x { color: #e00000; font-size: 15px; }
+  .ic-wd { color: #e00000; font-weight: bold; }
+  .ic-conf { color: #ff7a00; font-size: 15px; }
+
+  /* ---------- Log panel cards ---------- */
+  .log { flex: 1; overflow-y: auto; background: #fff; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); padding: 2px; }
+  .card { display: grid; grid-template-columns: 46px 1fr 34px; gap: 6px; background: var(--panel); border: 2px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi);
+    margin: 0 0 2px; padding: 2px 4px; font: 12px var(--mono); cursor: default; white-space: pre-wrap; }
+  .card.sel { background: var(--sel); }
+  .card.hit { outline: 2px solid #ff00ff; }
+  .card .oi { text-align: right; }
+
+  /* ---------- dialogs ---------- */
+  .modal { position: fixed; inset: 0; z-index: 5000; }
+  .modal.dim { background: rgba(0,0,0,0.0); }
+  .dlg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); min-width: 260px; max-width: 92vw; max-height: 90vh; }
+  .dlg .in { padding: 10px 12px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .msg { display: flex; gap: 12px; align-items: flex-start; }
+  .msg pre { margin: 0; font: 11px var(--ui); white-space: pre-wrap; }
+  .bigico { width: 32px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center; font: bold 20px var(--ui); }
+  .bigico.err { background: #e00000; color: #fff; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+  .bigico.warn { background: #ffcc00; color: #000; clip-path: polygon(50% 0, 100% 100%, 0 100%); padding-top: 10px; font-size: 16px; }
+  .bigico.q, .bigico.info { background: #3a6ea5; color: #fff; border-radius: 50%; }
+  .tree { background: #fff; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); flex: 1; overflow: auto; padding: 4px; font-size: 12px; }
+  .tree .node { padding: 1px 4px; cursor: default; white-space: nowrap; }
+  .tree .node.sel { background: var(--title); color: #fff; }
+  .tree .ok { color: #008000; }
+  .tree .bad { color: #000; }
+  .tree .ok::before { content: "\2714 "; color: #009a00; }
+  .tree .bad::before { content: "\2718 "; color: #e00000; }
+  .tree .fold::before { content: "\1F4C1 "; }
+  .chkgrid { display: grid; grid-template-columns: repeat(var(--cols, 5), auto); gap: 1px 10px; }
+  .chkgrid label { white-space: nowrap; }
+  .preview { background: #fff; font: 12px var(--mono); white-space: pre; padding: 6px; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); overflow: auto; }
+
+  /* ---------- sign-in ---------- */
+  .faa { background: #fff; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); padding: 10px; text-align: center; }
+  .faa .seal { width: 54px; height: 54px; border-radius: 50%; margin: 0 auto 6px; border: 3px solid #0a246a; color: #0a246a; display: flex; align-items: center; justify-content: center; font: bold 13px var(--ui); }
+  .faa h1 { font: bold 16px var(--ui); margin: 2px 0; color: #0a246a; }
+  .faa h2 { font: 12px var(--ui); margin: 0; }
+  .simnote { font-size: 10px; color: #555; }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+<div id="desk"></div>
+<script src="shared/ntml-engine.js"></script>
+<script src="shared/ntml-core.js"></script>
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+import { startNtml } from "./shared/ntml-app.js";
+mountVatflowNav(document.getElementById("vatflowAppNav"), "ntml");
+startNtml(document.getElementById("desk"));
+</script>
+</body>
+</html>
