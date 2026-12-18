@@ -883,7 +883,35 @@ view.airline = code => {
         { h: "", cls: "r", cell: g => st.ratings.includes(g.id) ? (st.bond?.rating === g.id ? '<span class="tag warn">Bond open</span>' : '<span class="tag teal">Rated</span>')
           : `<button class="btn sm pri" data-act="buy-rating" data-code="${code}" data-id="${g.id}" ${mine && !st.bond ? "" : `disabled title="${mine ? "Clear your open training bond first" : "Buy this airline first: it pays for your training"}"`}>Train free</button>` },
       ], ratingsOf(a))}<div class="body" style="padding-top:0"><p class="hint">A rating costs you nothing: the airline pays, and you fly its price back there on that type before any airline trains you again. One open bond at a time.</p></div></div>
-    </div>${flowCard(code)}`);
+    </div>${networkCard(code)}${flowCard(code)}`);
+};
+/** The crew base the airline page is about: the pilot's own, or the one picked in the buy box. */
+const baseOf = code => (owns(code) ? st.owned[code].hubs[0] : freeHub(AL[code]));
+/** The airports an airline flies to from one airport, nearest first: [{arr, distNm, flights}]. Null while its flights load. */
+function destsFrom(code, base) {
+  const legs = legsOf(code);
+  if (!legs) return null;
+  const by = {};
+  for (const l of legs) if (l.dep === base) (by[l.arr] ||= { arr: l.arr, distNm: l.distNm, flights: 0 }).flights++;
+  return Object.values(by).sort((x, y) => x.distNm - y.distNm);
+}
+function networkCard(code) {
+  const base = baseOf(code), dests = destsFrom(code, base);
+  const count = !dests ? "Loading the flights..." : dests.length ? `${dests.length} ${dests.length === 1 ? "destination" : "destinations"}, ${dests.reduce((n, d) => n + d.flights, 0).toLocaleString("en-US")} flights, longest ${Math.round(dests[dests.length - 1].distNm).toLocaleString("en-US")} nm` : "No flights leave this airport";
+  return `<div class="card" style="margin-top:16px"><header>Route network from ${base} <span class="muted city" style="font-weight:400" title="${aptTitle(base)}">${aptCity(base)}</span>
+      <span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">${count}</span></header>
+    <div class="map" id="map" role="img" aria-label="Map of the routes ${esc(AL[code].name)} flies from ${base}"></div>
+    ${dests?.length ? `<div class="body" style="padding-top:10px"><p class="hint" style="margin:0">${dests.slice(0, 40).map(d => `<a href="#/brief/${code}-${base}-${d.arr}" title="${aptTitle(d.arr)}, ${Math.round(d.distNm)} nm" style="color:inherit">${d.arr}</a>`).join(" &middot; ")}${dests.length > 40 ? ` and ${dests.length - 40} more` : ""}</p></div>` : ""}</div>`;
+}
+view.airline.after = code => {
+  if (!AL[code]) return;
+  const base = baseOf(code), B = AIRPORTS[base], dests = destsFrom(code, base);
+  if (!B) return;
+  const m = makeMap("map", [B.lat, B.lon], 5);
+  if (!m) return;
+  if (dests?.length) drawRoutes(m, dests.map(d => ({ dep: base, arr: d.arr })));
+  // The crew base stands out from its destinations.
+  L.circleMarker([B.lat, B.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#ffa24a", fillOpacity: 1 }).bindTooltip(`${base} ${B.name} (crew base)`).addTo(m);
 };
 
 /* The custom leg: any two airports, for an airline and aircraft the pilot holds. */
