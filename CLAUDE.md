@@ -114,16 +114,3 @@ nothing on and leaves CRC's line alone.
 The other user of `mcaExecute` is the EDST MCA itself. The CRC `.openurl` aliases and the `?cmd=` / `?acid=` URL
 intent they used were removed in Nov 2026 (vUSALink App and Lite replace them); don't bring back a URL that sends
 CPDLC.
-
-## NTML simulation (ntml.html)
-
-`shared/ntml-engine.js` (coordination rules) and `shared/ntml-core.js` (log text, Pending/Log views, validation,
-the `/hub/ntml/active` items) are UMD files with a second copy in vatflow-hub (`ntml-engine.js`, `ntml-core.js`).
-Change both copies together and run `node scripts/test-ntml.mjs` here and `node test-ntml-sim.js` in the hub.
-Log text formats are copied from the NTML Reference Guide exhibits (e.g. `ORD Arivl via WOODS 30 Mit JETS` /
-`1700-1900, WX:Thunderstorms,` / `ZDC:ZAU, RSTN: APVD 1912/DCC:99/PH`); keep them verbatim.
-
-The EDST gets NTML restrictions only as GI: the KUSA hub (vUSAlink-hub `ntml_gi.py`) polls `/hub/ntml/active` and
-posts addressed GI (`to: [ARTCCs]`, `from: "NTML"`). The EDST page needed no change for that, and the host API is
-untouched. Keep the `/hub/ntml/active` item shape (`id, state, text, rstn, artccs, req, prov, type, startAt, endAt,
-changedAt, endedAt`) stable: the KUSA hub and the Command Center OIS read it.

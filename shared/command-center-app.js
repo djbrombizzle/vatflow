@@ -94,7 +94,6 @@ function save() {
 const R = {
   flights: [], byCs: new Map(), feedAt: 0, feedState: "wait",
   hub: { rates: {}, edcts: {}, groundStops: {}, restrictions: {} }, hubState: "wait",
-  ntml: [],   // VATFLOW NTML (ntml.html) approved restrictions, from the hub's GET /hub/ntml/active
   // Shared advisories (hub cc-sync). ok: the hub keeps them; until then this browser's list is used.
   cc: { ok: false, advisories: [] }, hubWs: null, hubAuth: false, ccAcks: [],
   programs: {}, fcas: [], neighbors: {},
@@ -907,24 +906,6 @@ function computeAlerts(now) {
   R.sectorNow = sn;
 }
 
-/* ---------------------------------------------------------------- VATFLOW NTML restrictions */
-
-/** Approved restrictions from the VATFLOW NTML (ntml.html), in the OIS restriction shape. */
-function ntmlRestrictions() {
-  const z = (ms) => (ms ? new Date(ms).toISOString().slice(11, 16).replace(":", "") : "UFA");
-  return (R.ntml || []).filter((x) => x.state !== "cancelled").map((x) => ({
-    requesting: x.req, providing: (x.prov || []).join("/"), restriction: (x.rstn || x.text || "") + (x.state === "future" ? " (FUTURE)" : ""),
-    start: z(x.startAt), stop: z(x.endAt), ntml: true,
-  }));
-}
-async function pollNtml() {
-  try {
-    const r = await fetch(getAccessApiBase() + "/hub/ntml/active", { cache: "no-store" });
-    const j = await r.json();
-    if (j && j.ok && Array.isArray(j.items)) { R.ntml = j.items; if (isOpen("ois")) renderOpenWins(); }
-  } catch (_) { /* hub offline: keep the last list */ }
-}
-
 /* ---------------------------------------------------------------- hub / programs */
 
 let hubRetry = 0;
@@ -1146,7 +1127,6 @@ function menuDefs() {
       { label: "New free-text advisory\u2026", act: () => composeAdv("free") },
       { sep: 1 },
       { label: "VATSMART \u2197", act: () => window.open(`vatsmart.html?apt=${S.fsmApt}`, "_blank") },
-      { label: "NTML (National Traffic Management Log) \u2197", act: () => window.open("ntml.html", "_blank") },
     ] },
     { label: "Help", right: true, items: [
       { label: "Command Center help", act: () => openHelpFn() },
@@ -2228,7 +2208,7 @@ function renderOis() {
   const gsRows = groundStops().map((g) => ({ apt: g.airport, time: g.until ? zTime(+g.until || Date.parse(g.until)) : "--", fac: g.scope || "ALL", reason: "VATFLOW" }));
   for (const a of localActive("gs")) gsRows.push({ apt: a.apt, time: zTime(a.until), fac: (a.facilities || []).join("/"), reason: a.reason || "" });
   const delays = airportStatuses().filter((s) => s.delay.maxMin > 15 || s.color === "orange");
-  const restr = Object.values(R.hub.restrictions || {}).filter(Boolean).concat(ntmlRestrictions());
+  const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
   // Only FCAs in force: the inactive ones are just a count in the header.
   const activeFcaList = R.fcas.filter((f) => f.enabled);
   const offFcas = R.fcas.length - activeFcaList.length;
@@ -2406,7 +2386,7 @@ function buildOpsPlan() {
   const sections = [];
   const rr = advisories().filter((a) => a.kind === "reroute" && advRunning(a, now));
   sections.push({ title: "ROUTES", items: rr.length ? rr.map((a) => ({ when: until(a.until), text: `${a.name} ${a.action || "RQD"}` })) : [{ when: "", text: "NONE" }] });
-  const restr = Object.values(R.hub.restrictions || {}).filter(Boolean).concat(ntmlRestrictions());
+  const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
   const byProv = {};
   for (const r of restr) (byProv[String(r.providing || "OTHER").toUpperCase()] ||= []).push({ when: r.stop ? `UNTIL ${String(r.stop).replace(/\D/g, "").slice(-4)}` : "", text: String(r.restriction || "").toUpperCase() });
   for (const g of gs) { const c = artccOf(g.apt) || "OTHER"; (byProv[c] ||= []).push({ when: until(g.until), text: `${g.apt.replace(/^K/, "")} GROUND STOP` }); }
@@ -2646,8 +2626,6 @@ export function startCommandCenter({ openHelp } = {}) {
   drawRadar();
   loadSigmets();
   connectHub();
-  pollNtml();
-  setInterval(pollNtml, 60000);
   // Signing in (or out) changes who may issue advisories: tell the hub and redraw.
   initVatflowAuth().then(() => { hubSignIn(); if (isOpen("adv") && !R.advMode) renderAdv(); renderOpenWins(); }).catch(() => {});
   window.addEventListener("vatflow-auth-changed", () => { hubSignIn(); if (isOpen("adv") && !R.advMode) renderAdv(); renderOpenWins(); });
