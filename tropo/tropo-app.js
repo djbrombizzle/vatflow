@@ -996,7 +996,7 @@ view.stocks = () => {
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Trade<span class="sp"></span>${d.mine?.div > 0 ? '<button class="btn sm pri" data-act="stock-collect">Collect dividends</button>' : ""}</header><div class="body">${trade}</div></div>
       <div class="card"><header>How it works</header><div class="body">
-        <p style="margin-top:0" class="hint">Only flights filed by TropoCARS count. Each day an airline moves up to ${R.dailyCap * 100}%, by how many more (or fewer) hours all pilots flew for it in the last 7 days than in the 7 before. No flying, no change. Buying and selling never move a price.</p>
+        <p style="margin-top:0" class="hint">${stockHow(R)} Buying and selling never move a price.</p>
         <p class="hint" style="margin-bottom:0">Up to ${R.sharesMax} shares of one airline. Every trade has a ${R.fee * 100}% fee, and ${R.gainsTax * 100}% of the profit on a sale goes in tax. A share earns ${R.dividend * 100}% of its price on each day its airline is flown. Prices as of ${esc(d.day)} (UTC).</p></div></div>
     </div>
     <div class="card" style="margin-top:16px"><header>Airlines<span class="sp"></span>
@@ -1111,6 +1111,15 @@ async function loadStock(code) {
 }
 const STOCK_RANGES = [["1W", 7], ["1M", 30], ["3M", 90], ["All", 0]];
 const dayLabel = (day, year = false) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
+/** How a share price moves, in words, from the hub's rules (the first rules, without `revert`, compared two weeks). */
+function stockHow(R) {
+  if (!R.revert) return `Only flights filed by TropoCARS count. Each day an airline moves up to ${R.dailyCap * 100}%, by how many more (or fewer) hours all pilots flew for it in the last 7 days than in the 7 before.`;
+  const lift = h => (R.dailyCap * (1 - Math.exp(-h / R.gainHours)) * 100).toFixed(1).replace(/\.0$/, "");
+  return `Every day an airline is flown its share goes up: about ${lift(1)}% for one hour, ${lift(2)}% for two, ${lift(4)}% for four, never more than ${R.dailyCap * 100}% a day, all pilots together. `
+    + `The further a price is above its starting price, the harder it is pulled back (${R.revert * 100}% of the distance each day), so it climbs while the airline is flown and slides back when the flying stops. `
+    + `An airline nobody flies stays at its starting price. Only flights filed by TropoCARS count.`;
+}
+
 /** The chart's points for the chosen range: [{ day, v }] in dollars. "All" starts a week before the first price move, 30 days at least. */
 function stockSeries(a, d) {
   const days = STOCK_RANGES.find(r => r[0] === ui.stock.range)?.[1]
@@ -1141,7 +1150,7 @@ view.stock = code => {
       <div class="row" style="margin-top:14px"><span class="muted" style="font-size:12px">${ui.stock.range === "All" ? "Since" : "From"} ${dayLabel(pts[0].day, true)}: <span class="mono ${tone(rangeMove)}">${arrow(rangeMove)} ${pct(rangeMove)}</span></span>
         <span class="sp acts" role="group" aria-label="Chart range">${STOCK_RANGES.map(r => tab(r[0])).join("")}</span></div>
       <div class="stock-chart" id="stockChart"></div>
-      ${d.history.length ? "" : '<p class="hint">This share has not moved yet. A price changes only when pilots fly more, or fewer, hours for the airline than the week before.</p>'}
+      ${d.history.length ? "" : '<p class="hint">This share has not moved yet. It moves when pilots fly for the airline.</p>'}
       <details class="stock-table"><summary>Price history as a table</summary>${table([
         { h: "Day (UTC)", cell: p => dayLabel(p.day, true) }, { h: "Closing price", cls: "r", cell: p => `<span class="mono">${fmtMoney(p.v)}</span>` },
       ], [...changed].reverse())}<p class="hint" style="padding:0 12px 12px">The first and last day of the range, and each day the price changed.</p></details>
@@ -1170,8 +1179,8 @@ view.stock = code => {
         <div class="stock-hours" role="img" aria-label="Hours flown for ${esc(a.name)} on each of the last 14 days">${d.hours.map(([day, h]) =>
           `<div class="col" title="${dayLabel(day)}: ${h.toFixed(1)} h"><i style="height:${h ? Math.max(4, (h / maxH) * 100) : 0}%"></i></div>`).join("")}</div>
         <div class="row muted" style="font-size:11px;margin-top:6px"><span>${dayLabel(d.hours[0][0])}</span><span class="sp">${dayLabel(d.hours[13][0])}</span></div>
-        ${kv([["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
-        <p class="hint">More hours this week than last pushes the price up, by up to ${R.dailyCap * 100}% a day; fewer pulls it down. Only flights filed by TropoCARS count.</p></div></div>
+        ${kv(R.revert ? [[`Flown ${dayLabel(d.day)}`, `${d.hours[13][1].toFixed(1)} h`], ["Last 7 days", `${d.h.toFixed(1)} h`]] : [["Last 7 days", `${d.h.toFixed(1)} h`], ["7 days before", `${d.hPrev.toFixed(1)} h`]])}
+        <p class="hint">${stockHow(R)}</p></div></div>
       <div class="card"><header>About ${esc(a.name)}<span class="sp"></span><a class="btn sm" href="#/airline/${code}">Airline page</a></header><div class="body">${kv([
         ["Pilots flying for it", d.pilots.toLocaleString("en-US")], ["Flights filed", d.flights.toLocaleString("en-US")], ["Hours flown", `${d.flownHours.toLocaleString("en-US")} h`],
         ["Kind", `${a.category}, ${a.region}`], ["Price to buy the airline", fmtMoney(a.value)],
