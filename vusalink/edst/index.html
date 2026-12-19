@@ -1668,7 +1668,13 @@ td.eh-bk{text-align:center;min-width:14px}
 #restmenu .rs-bar input#restQ{width:16ch}
 #restmenu .rs-info{padding:3px 8px;color:#b4b4ae}
 #restmenu .rs-list{max-height:52vh;overflow:auto;padding:0 8px 6px}
-#restmenu table{border-collapse:collapse;width:100%}
+/* fixed widths: some LOA rows list 20 airports and would push the restriction out of view */
+#restmenu table{border-collapse:collapse;width:100%;table-layout:fixed}
+#restmenu td{overflow-wrap:anywhere}
+#restmenu th:nth-child(1),#restmenu th:nth-child(2){width:9%}
+#restmenu th:nth-child(3){width:17%}
+#restmenu th:nth-child(4){width:27%}
+#restmenu th:nth-child(5){width:16%}
 #restmenu th{position:sticky;top:0;background:#000;color:#b4b4ae;font-weight:normal;text-align:left;padding:2px 8px 2px 0}
 #restmenu td{padding:2px 8px 2px 0;vertical-align:top;border-top:1px solid #1a1a1a;color:#f0f0ec}
 #restmenu tr.us td.rx{color:#ebe64a}
@@ -10981,7 +10987,7 @@ async function renderRest(){
   const go=!rest.all,L=$('restList');
   const html=!list.length?'':'<table><thead><tr><th>From</th><th>To</th><th>Airport</th><th>Restriction</th><th>Routing</th><th>Notes</th></tr></thead><tbody>'+list.map((r,i)=>
     `<tr class="${[r.imposed?'us':'',go?'go':''].join(' ').trim()}" data-i="${i}" title="${esc([r.imposed?'We meet it':'The other facility meets it for us',r.doc+(r.ref?' '+r.ref:''),r.partial?'the filed route only partly matches':''].filter(Boolean).join(' \u00b7 '))}">`
-    +`<td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.apt)}</td><td class="rx">${esc((r.acft?r.acft+' ':'')+r.text)}${r.partial?' ?':''}</td><td class="n">${esc(r.via)}</td><td class="n">${esc([r.note,r.cond].filter(Boolean).join(' \u00b7 '))}</td></tr>`).join('')+'</tbody></table>';
+    +`<td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.apt).replace(/\//g,'/<wbr>')}</td><td class="rx">${esc((r.acft?r.acft+' ':'')+r.text)}${r.partial?' ?':''}</td><td class="n">${esc(r.via)}</td><td class="n">${esc([r.note,r.cond].filter(Boolean).join(' \u00b7 '))}</td></tr>`).join('')+'</tbody></table>';
   if(L._html!==html){L._html=html;L.innerHTML=html;}
 }
 (function(){
