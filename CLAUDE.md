@@ -166,6 +166,38 @@ The other user of `mcaExecute` is the EDST MCA itself. The CRC `.openurl` aliase
 intent they used were removed in Nov 2026 (vUSALink App and Lite replace them); don't bring back a URL that sends
 CPDLC.
 
+## vUSAlink EDST: Virtual D-Side (beta)
+
+The `D-SIDE` window (`#dsidemenu`, section "Virtual D-Side" in the EDST page). Hidden, and none of its modules load, until the page
+is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it off). Remove that gate in `dsideOn` to release it.
+
+- Advisory only: it never uplinks, amends or types into CRC. A click on an LOA alert opens the normal altitude menu. Keep it that way.
+- `shared/dside-core.js` (pure): altitude rules from SOP / LOA text, sector ownership, LOA / DV / MIT / CFR alerts, acknowledge.
+  `shared/dside-ntml.js`: NTML text as data; a form it doesn't know is `raw` and is shown as "NOT CHECKED", never guessed.
+  `shared/dside-live.js`: feeds and tables. A center gets LOA checks by an entry in `PACKS` (ZJX and ZDC now); every center gets MIT and CFR.
+- MIT: a pair projected under 75% of the restriction (`MIT_REMIND`; under 15 for a 20 MIT) is listed, measured at the fix or the edge of the center,
+  whichever comes first. The NTML line always says the smallest gap found, so no alert can't be read as "spacing is fine".
+- NTML forms: `via ZJX78COMBINED` = the flow handed to whoever works ZJX sector 78 (`receiver`: first sector past our line with a known
+  controller; combined sectors from vNAS), spacing at our line; `via X STOP RRTE Y/Z` = `reroute` (RTE alerts; `/` = either, words in a row
+  = all); `CLT DEPS TO MCO ...` limits it to those departures. Only restrictions the watched center itself provides are checked.
+- Helpers (`shared/dside-helpers.js`, pure): how to fix a MIT gap, frequency check, not descending (CONF, in dside-core), load forecast, neighbor
+  changes, relief briefing, emergency codes / disconnects, off route, what to say, urgent first. Each has a switch in OPTIONS (`DS_OPTS` in the
+  page; `dsCfg.cats` or `dsCfg.tools`): a new helper goes there too, and must do nothing when off. Not saved yet = on, except `DS_OFF`.
+  The frequency check needs a position (hub `pilotFreqs`) and says nothing about an aircraft whose frequency isn't known.
+- LOAD: one hour, airborne plus departures (`DEPARTURES` button = `DS_OPTS` `deps`). A departure is an aircraft on the ground at its filed origin: taxiing = off in
+  `TAXI_MIN`, parked = its P-time or `PARKED_MIN` from now, whichever is later; without a P-time, or 30 min past it while parked, it's listed but not counted.
+  `PREFILES` button (`prefiles`, off by default): pilots not connected yet, off 10 min after the P-time or `PREFILE_MIN` from now; old ones are dropped.
+  `sectorPlan` = the sectors it goes through. EDCTs and ground stops aren't used. The "over the limit" notice looks 30 minutes ahead only (`soon`).
+- Steady alerts: climb / descent comes from real feed updates only (`last_updated`; the same feed is often served twice); an alert on screen
+  gets `KEEP_MIN` past the horizon, a MIT alert stays until the whole restriction is back, and `steady` in dside-live holds one for a minute.
+  Changing a setting calls `forget()`. Whole center with CENTER typed also shows rows between its own sectors (`inner`); working it alone doesn't.
+- CENTER (`dsCfg.center`, or `?dside=ZJX`): watches a whole center with no position or sign-in. ALL A/C lists every aircraft checked, alert or not.
+- Tests `node scripts/test-dside.mjs`. Tuning: `node scripts/replay-dside.mjs [--sectors 78,15] [--at 180] [--list]` replays the recorded
+  KMCO event of 9 Oct 2026. Run it after changing a threshold and compare the average number of alerts on screen.
+- It reads the raw VATSIM feed the page already has (`lastFeed()` in `edst-plans.js`), not the hub's list, which stops 20 NM outside the center.
+- Alerts say "verify" when the EDST doesn't know the assigned altitude (`clearedAlt`), "due" only when it does.
+- `dsideByCs` and `dsideAck` are declared with the board state (rows read them during start-up); `dsideAck` is in `pruneOldFlights`' `stores`.
+
 ## FSM tab (fsm.html) and the Command Center
 
 The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) open `fsm.html?apt=…[&gdt=1]` in a tab named
