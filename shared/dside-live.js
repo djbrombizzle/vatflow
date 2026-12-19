@@ -9,7 +9,7 @@ import { onlineFacilities, primaryAirports, satellitePrimaries, matchFlight } fr
 import { matchReference } from "./zdc-reference-match.js";
 import { sectorsAtAltitude, densify } from "./zjx-sop-match.js";
 import { buildDside, inRings, sectorSet } from "./dside-core.js";
-import { parseRestriction } from "./dside-ntml.js";
+import { parseRestriction, destCovers } from "./dside-ntml.js";
 
 export const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
 const NTML_MS = 60000;
@@ -42,6 +42,19 @@ export function sectorShapes(geo, fallback = {}) {
   return { rings, areas: banded.length ? banded : areas };
 }
 
+/** vNAS controllers -> Map(sector -> callsign) of one center. A controller's active positions are all the sectors combined on him. */
+export function sectorOwners(controllers, artcc) {
+  const m = new Map();
+  for (const c of controllers || []) {
+    if (String(c.artccId || "").toUpperCase().replace(/^K(?=Z)/, "") !== artcc) continue;
+    for (const p of c.positions || []) {
+      const s = p && p.isActive && p.eramData && p.eramData.sectorId;
+      if (s != null && s !== false && s !== "") m.set(String(s).padStart(2, "0"), (c.vatsimData && c.vatsimData.callsign) || "S" + s);
+    }
+  }
+  return m;
+}
+
 const num = (v) => {
   const n = parseInt(String(v ?? "").toUpperCase().replace(/^F(?:L)?/, ""), 10);
   return Number.isFinite(n) && n > 0 ? (n >= 1000 ? Math.round(n / 100) : n) : null;
@@ -53,6 +66,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
   const getJson = fetchJson || ((u) => fetch(u).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }));
   const pack = PACKS[artcc] || null;
   const st = { ready: false, err: "", data: null, shapes: null, low: [], ntml: { at: 0, items: [], err: "", lastPollAt: null } };
+  const next = new Map();           // another center -> its sector areas ("via ZJX78COMBINED"), for the centers in PACKS
   const routes = new Map();         // dep|arr|route -> anchors
   const lastAlt = new Map();        // callsign -> {alt, at, trend}
   let loading = null;
@@ -91,6 +105,11 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       st.ntml.err = j.enabled === false ? "NTML IS OFF ON THE HUB" : j.error ? "NTML: " + j.error : "";
       st.ntml.lastPollAt = j.lastPollAt || null;
       st.ntml.items = (j.items || []).map((x) => ({ ...x, p: parseRestriction(x.restriction) }));
+      const need = new Set(st.ntml.items.filter((x) => x.providing === artcc).flatMap((x) => (x.p.sectors || []).map((s) => s.artcc)));
+      for (const id of need) {
+        if (next.has(id) || !PACKS[id]) continue;
+        try { next.set(id, sectorShapes(await getJson(base + PACKS[id].shapes)).areas); } catch (_) { /* shown as not checked; tried again next time */ }
+      }
     } catch (e) { st.ntml.err = "NTML NOT REACHABLE"; }        // keeps the last list
   }
 
@@ -108,13 +127,15 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
 
   /**
    * One pass. feed: VATSIM v3 data. opts: {mine: [sector...] or null, horizonMin, cleared(cs) -> hundreds | null,
-   * routeOf(cs) -> amended route | "", acked(cs, key), now}
+   * routeOf(cs) -> amended route | "", acked(cs, key), now,
+   * vnas: the vNAS feed's controllers}
    */
   function run(feed, opts = {}) {
     if (!st.ready) return { alerts: [], streams: [], traffic: [], watched: 0 };
     const now = opts.now || Date.now(), box = getArtccBounds(artcc);
     const flat = box.flat(3).filter(Number.isFinite), [s, w, n, e] = flat;
     const nearBox = (la, lo) => la > s - NEAR_DEG && la < n + NEAR_DEG && lo > w - NEAR_DEG && lo < e + NEAR_DEG;
+    const stops = st.ntml.items.filter((x) => x.p.kind === "reroute" && x.providing === artcc);
     const flights = [], ground = [], seen = new Set();
     for (const p of feed.pilots || []) {
       const fp = p.flight_plan;
@@ -124,7 +145,10 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       const f = { callsign: cs, dep: String(fp.departure || "").toUpperCase(), arr: String(fp.arrival || "").toUpperCase(),
         type: fp.aircraft_faa || fp.aircraft_short || fp.aircraft || "", altitude: fp.altitude, rules: fp.flight_rules,
         route: (opts.routeOf && opts.routeOf(cs)) || fp.route || "", lat: p.latitude, lon: p.longitude, gs: p.groundspeed || 0, hdg: p.heading, alt };
-      if (f.gs < 50) { ground.push(f); continue; }
+      if (f.gs < 50) {
+        if (stops.some((x) => destCovers(x.p.dests, f.arr))) f.all = anchors(f.dep, f.arr, f.route).map(onPath);
+        ground.push(f); continue;
+      }
       seen.add(cs);
       const was = lastAlt.get(cs);
       let trend = was ? was.trend : null;
@@ -149,6 +173,14 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     const env = { artcc, now, inside, horizonMin: opts.horizonMin || 20, mine: sectorSet(opts.mine), cats: opts.cats, acked: opts.acked,
       open: (fac) => on.has(fac), artccAt: (la, lo) => artccForPoint(la, lo), shapes: st.shapes && st.shapes.rings,
       depArtcc: (icao) => { const p = ll(icao); return p ? artccForPoint(p[0], p[1]) : null; }, sopId: pack && pack.sopId };
+    // Who works which sector of the next center: vNAS, and the sectors the NTML names even when vNAS doesn't show them.
+    env.nextCenter = (id) => {
+      const areas = next.get(id);
+      if (!areas) return null;
+      const owners = sectorOwners(opts.vnas, id);
+      for (const x of st.ntml.items) for (const s of x.p.sectors || []) if (s.artcc === id && !owners.has(s.sector)) owners.set(s.sector, "S" + s.sector);
+      return { areas, owners };
+    };
     if (d) {
       env.sop = (f) => matchFlight(f, { rows: d.rows, ll, primaries: d.primaries, satPrimaries: d.satPrimaries,
         extraFixes: f.all.map((a) => a.name), facilityOpen: env.open });
