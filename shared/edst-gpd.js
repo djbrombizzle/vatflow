@@ -30,7 +30,7 @@ export function destShort(icao) {
  *  climbing / descending:     "350↑219" / "240↓310"
  *  nothing assigned:          "219"
  */
-export function altLine({ present, assigned, interim, block }) {
+export function altLine({ present, assigned, interim, block, proc }) {
   const cur = Math.round(+present || 0);
   if (block && block.length === 2) {
     const lo = Math.min(block[0], block[1]), hi = Math.max(block[0], block[1]);
@@ -38,7 +38,7 @@ export function altLine({ present, assigned, interim, block }) {
     if (cur > hi + 2) return pad3(lo) + "↓" + pad3(cur);
     return pad3(lo) + "B" + pad3(hi);
   }
-  if (interim != null) return pad3(interim) + "T" + pad3(cur);
+  if (interim != null) return pad3(interim) + (proc ? "P" : "T") + pad3(cur);
   if (assigned != null) {
     const a = +assigned;
     if (Math.abs(cur - a) <= 2) return pad3(a) + "C";

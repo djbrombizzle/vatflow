@@ -46,6 +46,25 @@ export function parseOpenMeteoWinds(json, points) {
   return out;
 }
 
+/** The hour an Open-Meteo answer is for, in ms (its times are GMT), or null. */
+export function forecastTime(json) {
+  const l = Array.isArray(json) ? json[0] : json, t = l && l.hourly && l.hourly.time && l.hourly.time[0];
+  const ms = t ? Date.parse(t + (/Z$/.test(t) ? "" : "Z")) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** A station's wind at an altitude, between the levels around it: {dir, spd}, or null. dir null: light. */
+export function windAtAltitude(levels, altFt) {
+  const L = Object.keys(levels || {}).map(Number).sort((a, b) => a - b);
+  if (!L.length) return null;
+  const hi = L.find((x) => x >= altFt), lo = L.filter((x) => x <= altFt).pop();
+  const A = levels[lo != null ? lo : hi], B = levels[hi != null ? hi : lo];
+  const k = lo != null && hi != null && hi > lo ? (altFt - lo) / (hi - lo) : 0;
+  const uv = (w) => (w.dir == null ? [0, 0] : [w.spd * Math.sin(rad(w.dir)), w.spd * Math.cos(rad(w.dir))]);
+  const a = uv(A), b = uv(B), u = a[0] + (b[0] - a[0]) * k, v = a[1] + (b[1] - a[1]) * k, spd = Math.round(Math.hypot(u, v));
+  return spd < 5 ? { dir: null, spd } : { dir: Math.round(Math.atan2(u, v) * 180 / Math.PI + 360) % 360 || 360, spd };
+}
+
 let windStations = {};
 let windInfo = { status: "off", count: 0, time: null };
 let windHwCache = {};
@@ -210,14 +229,19 @@ export function pointHeadwind(lat, lon, courseDeg, altFt) {
 export async function fetchWinds() {
   windInfo.status = "loading";
   const pts = windGrid();
-  let out = {};
+  let out = {}, valid = null;
   try {
     const r = await fetch(openMeteoWindsUrl(pts));
-    if (r.ok) out = parseOpenMeteoWinds(await r.json(), pts);
+    if (r.ok) {
+      const j = await r.json();
+      out = parseOpenMeteoWinds(j, pts);
+      valid = forecastTime(j);
+    }
   } catch (e) { /* still air */ }
   const count = Object.keys(out).length;
   if (count) { windStations = out; windHwCache = {}; }
-  windInfo = { status: count > 0 ? "ok" : "error", count, time: Date.now() };
+  // okAt: last good answer. valid: the hour the forecast is for.
+  windInfo = { status: count > 0 ? "ok" : "error", count, time: Date.now(), okAt: count ? Date.now() : windInfo.okAt || null, valid: count ? valid : windInfo.valid || null };
   return windInfo;
 }
 

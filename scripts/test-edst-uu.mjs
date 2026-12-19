@@ -24,6 +24,8 @@ assert.equal(p("AM").error, "NO FLID"); assert.equal(p("AM DAL1 QQQ 1").error, "
 assert.deepEqual(p("QP 11 DAL1"), { act: "pointout", flid: "DAL1", arg: "11" });
 assert.deepEqual(p("QP A DAL1"), { act: "pointout", flid: "DAL1", arg: "A" });
 assert.equal(p("QP A 11 DAL1").arg, "A 11"); assert.equal(p("QP DAL1").arg, ""); assert.equal(p("QP J DAL1").error, "NOT AVAILABLE");
+assert.deepEqual(p("WR KATL CLT"), { act: "wx", list: ["KATL", "CLT"] }); assert.deepEqual(p("AR"), { act: "altim", list: [] });
+assert.deepEqual(p("WR R KATL"), { act: "wxread", icao: "KATL" }); assert.equal(p("WR 12").error, "INVALID STATION");
 // CRC's own examples
 const R = (t) => mergeRoute("KBOS SSOXS SEY PARCH3 KJFK", t, "KBOS", "KJFK");
 assert.equal(R("LOGAN4.SSOXS"), "KBOS LOGAN4 SSOXS SEY PARCH3 KJFK");

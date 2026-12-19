@@ -29,6 +29,21 @@ export function departurePath(dep, arr, route) {
 }
 
 /**
+ * Route elements the navigation data can't place: an unknown fix or airway (an old AIRAC cycle), shown [XXX]. Empty
+ * unless both airports are known and in our coverage (an overseas route has elements we have no data for).
+ */
+export function unknownElements(dep, arr, route) {
+  const from = getAirport(String(dep || "").toUpperCase());
+  const dest = getAirport(String(arr || "").toUpperCase());
+  if (!from || !dest || !inNavCoverage(from[0], from[1]) || !inNavCoverage(dest[0], dest[1])) return [];
+  const t = routeTokens(route), to = String(arr || "").toUpperCase();
+  const body = t.filter((x) => x !== String(dep).toUpperCase() && x !== to);
+  if (!body.length) return [];
+  const b = buildRouteAnchors({ dep, arr: to, route: body.join(" ") }, { origin: from });
+  return [...new Set(b.unresolved)].filter((x) => /^[A-Z][A-Z0-9]{1,6}$/.test(x) && x !== "DCT");
+}
+
+/**
  * ac: {lat, lon, hdg, dep, arr}. route: route string ("XXX J60 YYY KIAD", dotted ERAM form works too).
  * direct: true when the aircraft goes from here straight to the first fix of the route; else the route is
  * joined at the fixes ahead of the aircraft.

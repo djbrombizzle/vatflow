@@ -3,7 +3,7 @@
 import {
   fpFromVatsim, indexFeed, isNonAdsb, fpAltText, latLonFix, eramRoute, routeTokens, remainingRoute,
   readoutRoute, readoutLines, amLine, directRoute, routeDest, etaAlong, icaoLines,
-  problemText, countdown, crcAmendLines, ptimeMs, planCid, planSuffix, sortPlans, hhmm, trialGs, amEchoStatus,
+  problemText, countdown, crcAmendLines, spokenCallsign, newParts, ptimeMs, planCid, planSuffix, sortPlans, hhmm, trialGs, amEchoStatus,
 } from "../shared/edst-plans.js";
 
 let failed = 0;
@@ -132,6 +132,11 @@ eq(planSuffix({ kind: "trial", tn: 2 }), ".T2", "trial suffix");
 eq(planSuffix({ kind: "prev" }), ".PR", "previous route suffix");
 eq(sortPlans([{ kind: "am", created: 1 }, { kind: "trial", created: 2 }, { kind: "current", created: 3 }, { kind: "prev", created: 0 }]).map((p) => p.kind),
   ["current", "prev", "trial", "am"], "display order");
+
+eq(crcAmendLines({ alt: 110, int: true, proc: true }), ["QQ P110 {FLID}"], "CRC: procedure altitude is QQ P");
+eq(["CS=SPEEDBIRD=BAVIRTUAL WEB=X", "RMK/CALLSIGN IS WALKER && VISIT", "CS=AIR CHINA=AIR CHINA VIRTUAL", "CS=SINGAPORE WEB=SIA", "PER/C CS RVR/550 RMK/TCAS", "REG/CS-TST"].map(spokenCallsign),
+  ["SPEEDBIRD", "WALKER", "AIR CHINA", "SINGAPORE", "", ""], "spoken callsign from the remarks");
+eq(newParts("KATL..VXV.J46.BNA", "KATL VXV BNA").filter((x) => x.on).map((x) => x.t), ["J46"], "new part of a route");
 
 if (failed) { console.error(failed + " failed"); process.exit(1); }
 console.log("all passed");

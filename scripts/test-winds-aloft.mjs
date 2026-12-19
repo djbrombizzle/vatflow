@@ -1,6 +1,6 @@
 // node scripts/test-winds-aloft.mjs — Open-Meteo winds parsing and lookups (no network).
 import assert from "node:assert/strict";
-import { windGrid, openMeteoWindsUrl, parseOpenMeteoWinds, seedWindStations, pointWind, pointHeadwind, WIND_LEVELS } from "../shared/winds-aloft.js";
+import { windGrid, openMeteoWindsUrl, parseOpenMeteoWinds, seedWindStations, pointWind, pointHeadwind, WIND_LEVELS, windAtAltitude, forecastTime } from "../shared/winds-aloft.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("ok -", name); };
@@ -46,6 +46,15 @@ t("seeded grid drives point winds and headwind", () => {
   assert.deepEqual(pointWind(31, -84, 35000), { dirDeg: 270, spdKt: 100 });
   assert.equal(Math.round(pointHeadwind(31, -84, 270, 35000)), 100);   // flying west into a west wind
   assert.equal(Math.round(pointHeadwind(31, -84, 90, 35000)), -100);
+});
+
+t("wind between two levels, and the forecast hour", () => {
+  const L = { 30000: { dir: 270, spd: 80 }, 34000: { dir: 270, spd: 100 }, 5000: { dir: null, spd: 2 } };
+  assert.deepEqual(windAtAltitude(L, 32000), { dir: 270, spd: 90 });
+  assert.deepEqual(windAtAltitude(L, 45000), { dir: 270, spd: 100 });
+  assert.equal(windAtAltitude(L, 3000).dir, null);
+  assert.equal(forecastTime([{ hourly: { time: ["2026-12-19T21:00"] } }]), Date.UTC(2026, 11, 19, 21));
+  assert.equal(forecastTime({}), null);
 });
 
 console.log(`${n} tests passed`);

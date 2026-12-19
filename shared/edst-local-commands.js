@@ -1,5 +1,5 @@
 // EDST commands typed in the MCA (ERAM TI 6110.101 ch. 16). UU ... and QF change only this screen; AM (amend one
-// field) and QP (point out) are passed to CRC by the page.
+// field) and QP (point out) are passed to CRC by the page. WR / AR: weather report and altimeter stations.
 // parseLocalCommand(raw) -> null (not one of these) | {act, ...} | {error}. Tests: node scripts/test-edst-uu.mjs
 
 const SORT = { B: "boundary", T: "ctime", C: "cstatus", A: "cs", D: "dest" };
@@ -9,6 +9,12 @@ export function parseLocalCommand(raw) {
   if (t[0] === "QF") return t.length === 2 ? { act: "readout", flid: t[1] } : { error: t.length < 2 ? "NO FLID" : "FORMAT" };
   if (t[0] === "AM") return parseAmend(String(raw).trim().toUpperCase());
   if (t[0] === "QP") return parsePointOut(t.slice(1));
+  // WR / AR <stations>: weather report / altimeter windows; a station already listed is taken off (ch. 11, 12).
+  if (t[0] === "WR" || t[0] === "AR") {
+    const list = t.slice(1), act = t[0] === "WR" ? "wx" : "altim";
+    if (list[0] === "R") return list.length === 2 && /^[A-Z][A-Z0-9]{2,3}$/.test(list[1]) ? { act: act + "read", icao: list[1] } : { error: "FORMAT" };
+    return list.every((x) => /^[A-Z][A-Z0-9]{2,3}$/.test(x)) ? { act, list } : { error: "INVALID STATION" };
+  }
   if (t[0] !== "UU") return null;
   const [, a, b] = t;
   if (t.length > 3) return { error: "FORMAT" };

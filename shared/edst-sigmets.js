@@ -24,6 +24,7 @@
   var NWS_SIGMETS = "https://api.weather.gov/aviation/sigmets";
   var AWC_AIRSIGMET = "https://aviationweather.gov/api/data/airsigmet?format=json";
   var AWC_ISIGMET = "https://aviationweather.gov/api/data/isigmet?format=json";
+  var AWC_CWA = "https://aviationweather.gov/api/data/cwa?format=json";
   var DEFAULT_HUB =
     "https://web-production-3d9fe.up.railway.app";
   var BOUNDARY_URLS = [
@@ -296,7 +297,7 @@
    * cache that predates them rather than serving SIGMETs with no text.
    */
   function fetchAwcViaHub(kind, want) {
-    var path = kind === "isig" ? "/hub/isigmet" : "/hub/airsigmet";
+    var path = { isig: "/hub/isigmet", cwa: "/hub/cwa" }[kind] || "/hub/airsigmet";
     return fetchJson(hubBase() + path, {
       method: "POST",
       timeoutMs: HUB_TIMEOUT_MS,
@@ -315,7 +316,7 @@
   function fetchJsonFlexible(url, opts) {
     opts = opts || {};
     var attempts = [];
-    if (opts.viaHub === "air" || opts.viaHub === "isig") {
+    if (opts.viaHub) {
       attempts.push(function () {
         return fetchAwcViaHub(opts.viaHub, opts.want);
       });
@@ -887,6 +888,36 @@
     };
   }
 
+  /** Only the newest issue of each CWA (a center updates one under the same number). */
+  function newestCwas(list) {
+    var by = Object.create(null);
+    (list || []).forEach(function (x) {
+      if (!x || !x.cwsu) return;
+      var k = x.cwsu + "|" + x.seriesId;
+      if (!by[k] || (x.validTimeFrom || 0) >= (by[k].validTimeFrom || 0)) by[k] = x;
+    });
+    return Object.keys(by).map(function (k) { return by[k]; });
+  }
+
+  function fromCwa(item) {
+    var raw = String(item.rawText || "").trim(), art = bareArtcc(item.cwsu);
+    var full = normalizeRaw(raw);
+    var body = full.replace(/^[\s\S]*?VALID (?:UNTIL|TO)[^\n]*\n/, "").trim() || full;
+    return {
+      id: "CWA-" + art + "-" + item.seriesId + "-" + (item.validTimeFrom || ""),
+      fir: art,
+      cwa: true,
+      sequence: art + " CWA " + String(item.seriesId || ""),
+      hazard: normalizeHazard([item.qualifier, item.hazard].filter(Boolean).join(" ")),
+      start: item.validTimeFrom != null ? item.validTimeFrom : null,
+      end: item.validTimeTo != null ? item.validTimeTo : null,
+      issueTime: item.receiptTime || null,
+      text: body || "(no text available)",
+      fullText: full,
+      source: "cwa",
+    };
+  }
+
   function fromIsigmet(item, artcc) {
     var fir = String(item.firId || "")
       .trim()
@@ -1104,6 +1135,11 @@
         7000,
         { ok: false, list: [] }
       ),
+      withTimeoutFallback(
+        wrapAwcList(fetchJsonFlexible(AWC_CWA, { viaHub: "cwa", tryDirect: false })),
+        7000,
+        { ok: false, list: [] }
+      ),
     ]).then(function (results) {
       var nws = results[1] || {};
       var airPack = results[2] && results[2].list ? results[2] : { ok: false, list: [] };
@@ -1170,9 +1206,16 @@
         pushEntry(fromNwsFeature(f, airIdx, isigIdx));
       });
 
+      // 4) Center Weather Advisories: our own center's, and others' within range
+      var cwaPack = results[4] && results[4].list ? results[4] : { ok: false, list: [] };
+      var cwas = newestCwas(cwaPack.list).map(function (item) {
+        if (bareArtcc(item.cwsu) !== bareArtcc(artcc) && !geometryTouchesArtcc(artcc, item.coords || [])) return null;
+        return fromCwa(item);
+      }).filter(function (e) { return e && isCurrentlyValid(e, now); });
+
       entries = sortSigmetEntries(
         dropSupersededConvective(dropSupersededIntl(entries))
-      );
+      ).concat(cwas);
 
       return {
         artcc: bareArtcc(artcc),
@@ -1187,6 +1230,7 @@
           nwsOk || (airOk && isigOk)
             ? null
             : "some SIGMET feeds down, list may be incomplete",
+        cwaOk: cwaPack.ok,
       };
     });
   }

@@ -26,12 +26,13 @@ const CENTER_STYLE = { color: "#f2f2f2", weight: 2.6, opacity: 1, fill: false, i
 const ADJ_STYLE = { color: "#bdbdbd", weight: 1.6, opacity: 0.8, fill: false, interactive: false };
 const SECTOR_STYLE = { color: "#d8d8d8", weight: 1, opacity: 0.75, fill: false, interactive: false };
 const APCH_STYLE = { color: "#8c8c8c", weight: 1.2, opacity: 0.9, dashArray: "8 6", fill: false, interactive: false };
+const MY_SECTOR_STYLE = { color: "#ffffff", weight: 3, opacity: 1, fill: false, interactive: false };
 const SAA_STYLE = { color: "#9a9a9a", weight: 0.9, opacity: 0.8, fill: false, interactive: false };
 const SAA_ALERT = { color: COL.a, weight: 1.8, opacity: 1, fill: false, interactive: false };
 const AIRWAY_STYLE = { color: "#9a9a9a", weight: 0.8, opacity: 0.7, interactive: false };
 
 /** @type {{ high: object|null, low: object|null }} */
-const sectorCache = { high: null, low: null };
+const sectorCache = { high: null, low: null, uta: null };
 let sectorsLoading = null;
 
 /** Normalize ARTCC id for sector property match (ZJX). */
@@ -66,7 +67,8 @@ export async function loadSectorData(baseUrl = "") {
         return null;
       }
     };
-    const [high, low] = await Promise.all([loadOne("high"), loadOne("low")]);
+    const [high, low, uta] = await Promise.all([loadOne("high"), loadOne("low"), loadOne("uta")]);
+    if (uta) sectorCache.uta = uta;
     if (high) sectorCache.high = high;
     if (low) sectorCache.low = low;
     return sectorCache;
@@ -325,6 +327,15 @@ export function createEdstGpdMap(containerEl, opts = {}) {
   }
   function drawSectors() {
     lines.sector.clearLayers();
+    // The sector(s) worked here, heavier, whatever the sector setting: one outline per sector and level.
+    const num = (x) => String(x || "").toUpperCase().replace(/^0+(?=\d)/, ""), mine = new Set([...(S.mySectors || [])].map(num));
+    if (mine.size && S.features.mySector !== false) {
+      for (const k of ["high", "low", "uta"]) {
+        for (const f of filterSectorsByArtcc(sectorCache[k], S.artccId)) {
+          if (mine.has(num(f.properties.sector))) L.geoJSON(f, { style: { ...MY_SECTOR_STYLE }, renderer: canvas, interactive: false }).addTo(lines.sector);
+        }
+      }
+    }
     const mode = S.features.sectors;
     if (mode !== "high" && mode !== "low") return;
     for (const f of filterSectorsByArtcc(sectorCache[mode], S.artccId)) {
@@ -376,7 +387,8 @@ export function createEdstGpdMap(containerEl, opts = {}) {
   }
   function drawBoundaries(force) {
     if (force || drawnArtcc !== S.artccId) { drawCenter(); drawnArtcc = S.artccId; drawnAdj = null; drawnApch = null; drawnSectors = ""; }
-    if (drawnSectors !== S.features.sectors) { drawSectors(); drawnSectors = S.features.sectors; }
+    const sk = [S.features.sectors, S.features.mySector, ...(S.mySectors || [])].join("|");
+    if (drawnSectors !== sk) { drawSectors(); drawnSectors = sk; }
     if (drawnAdj !== S.features.adjacent) { drawAdjacent(); drawnAdj = S.features.adjacent; }
     if (drawnApch !== S.features.apch) { drawApch(); drawnApch = S.features.apch; }
   }
@@ -544,7 +556,7 @@ export function createEdstGpdMap(containerEl, opts = {}) {
       const acked = S.ackedFor ? S.ackedFor(cs) : null;
       const sev = blockSeverity(e, acked);
       const ai = S.altInfo ? S.altInfo(cs, f) : {};
-      const info = { present: f.alt, assigned: ai.assigned, interim: ai.interim, block: ai.block };
+      const info = { present: f.alt, assigned: ai.assigned, interim: ai.interim, block: ai.block, proc: ai.proc };
       const alt = altLine(info);
       if (!full) { items.push({ f, cs, pt, pos, full, sev, alt }); continue; }
       const l4 = line4(info);

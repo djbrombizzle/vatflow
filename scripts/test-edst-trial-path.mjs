@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { bindAirports, seedNavData } from "../shared/route-engine.js";
 import { getAirport, hasAirport, seedAirports } from "../shared/fca-metering.js";
-import { trialPath } from "../shared/edst-trial-path.js";
+import { trialPath, unknownElements } from "../shared/edst-trial-path.js";
 import { probeConflicts } from "../shared/edst-conflict-probe.js";
 
 let failed = 0;
@@ -26,6 +26,9 @@ r = trialPath(ac, "VXV..ZZQQZ..KIAD", { direct: true });
 assert(r.missing.join() === "ZZQQZ" && names(r).join() === "VXV,KIAD", "unknown fix is reported, not silently dropped");
 r = trialPath(ac, "KATL KIAD");
 assert(names(r).join() === "KIAD", "direct to the destination isn't replaced by a preferred route: " + names(r));
+
+assert(unknownElements("KATL", "KIAD", "VXV ZZQQZ J46 BNA").join() === "ZZQQZ", "unknown element of a filed route ([XXX])");
+assert(!unknownElements("KATL", "KIAD", "VXV J46 BNA DCT SOT").length && !unknownElements("KATL", "EGLL", "VXV ZZQQZ").length, "known route: none; overseas: not checked");
 
 // The point of it: traffic on the new route is found, and traffic only on the old route isn't.
 const path = trialPath(ac, "VXV KIAD", { direct: true });

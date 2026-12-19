@@ -341,7 +341,7 @@ export function countdown(expires, now = Date.now()) {
 export function crcAmendLines(changes) {
   const c = changes || {};
   const out = [];
-  if (c.alt != null) out.push((c.int ? "QQ " : "QZ ") + pad3(c.alt) + " {FLID}");
+  if (c.alt != null) out.push((c.int ? (c.proc ? "QQ P" : "QQ ") : "QZ ") + pad3(c.alt) + " {FLID}");
   else if (c.delInt) out.push("QQ {FLID}");                       // no altitude: clears the interim
   if (c.type) out.push("AM {FLID} TYP " + c.type);
   if (c.bcn) out.push("AM {FLID} BCN " + c.bcn);
@@ -364,4 +364,23 @@ export function ptimeMs(hhmmStr, now = Date.now()) {
   let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, m);
   if (t < now - 30 * 60000) t += 86400000;
   return t;
+}
+
+const NOT_SPOKEN = new Set(["WEB", "OPR", "RMK", "SIMBRIEF", "TCAS", "ACAS", "ACARS", "VATSIMVA", "VIRTUAL", "VA", "TWITCH", "EQPD", "WWW", "AND", "OUTDATED", "REQUEST", "CHARTS"]);
+/** The callsign as spoken, from the remarks: "CS=BRICKYARD=...", "CS/SPEED BIRD", "CALLSIGN CACTUS". "" when there is none. */
+export function spokenCallsign(rmk) {
+  const s = String(rmk || "").toUpperCase();
+  const W = "\\s*\"?([A-Z][A-Z-]+)(?: ([A-Z][A-Z-]+))?";
+  const m = new RegExp("\\b(?:CS|C/S)\\s*[=/:]" + W).exec(s) || new RegExp("\\bCALL ?SIGN\\b(?:\\s+IS\\b)?\\s*[=/:]?" + W).exec(s);
+  if (!m || NOT_SPOKEN.has(m[1])) return "";
+  return m[2] && !NOT_SPOKEN.has(m[2]) ? m[1] + " " + m[2] : m[1];
+}
+
+/**
+ * The part of a route that is new (3.2.1.2: shown in cyan, what has to be said to the pilot). text: the route as
+ * shown ("KATL..VXV.J46.BNA"); old: the route before. Returns [{t, on}] covering text; separators go with neither.
+ */
+export function newParts(text, old) {
+  const had = new Set(routeTokens(old));
+  return String(text || "").split(/([.\s]+)/).filter(Boolean).map((t) => ({ t, on: /[A-Z0-9]/.test(t) && !had.has(t) }));
 }

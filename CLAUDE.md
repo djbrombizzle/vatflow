@@ -98,6 +98,15 @@ free to change.
     plans, window open or not: trial plans are on the GPD too.
   - `flashStatus` for messages; `comingSoon(label, true)` only for buttons that aren't built.
   - Suppressed SIGMETs and NOTAMs: `setSigSuppressed` / `setNotSuppressed`, kept 24 h. The list must always say how many are hidden (`supCount`).
+  - Row marks: `rowMark[cs]` `{spa, hl}` (Special Posting Area, highlight; both lists), `pointOuts[cs]` (after an accepted `QP`),
+    `freqForce` (hand-set on-frequency mark, display only). Extra rows (`spa-sep`, `note-row`) have no `data-cs`.
+  - `aclHidden[cs]`: live aircraft deleted from the list. Only `displayList` filters them, they are still probed, and they must come back for
+    a red alert or CPDLC (`hiddenNow`, `redAlert`). The title bar always says how many. Not applied in the CRC and LIST layouts.
+  - Procedure altitude: `interimProc[cs]` beside `interimAlt[cs]` (`110P350`; CRC `QQ P110`). The SID is the first route element, the STAR the
+    last (`viaMessage`); leave the name out when unsure. Relative headings / speeds have no CRC command: never echo them.
+  - `[XXX]` (`unknownElements` in `edst-trial-path.js`) only when both airports are in the navigation data's coverage, or every overseas flight gets it.
+  - Window sizes are in `winSize` (`vedst_winsize`), text settings in `winText`; `resetWindows` (`UU R`) clears both. New windows: `.maxb` / `.mbtn`.
+  - SIG also lists CWAs from the hub (`/hub/cwa`); `cwaOk` false must not hide the SIGMETs. GI `to` needs the hub that filters addressed messages.
   - Interim cleared: `QQ <FLID>` with no altitude (`delInt` in `crcAmendLines`, `delInterim` in `applyAltEffect`).
   - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on
     the cleared path (to the interim if there is one, else the assigned altitude); muted = only past an interim. The
@@ -117,7 +126,9 @@ free to change.
     and Amend go through `planRouteGo` (Plans Display), Amend + Uplink sends the CPDLC entry with `{noEcho:true}` and
     then `planSendAmend`, so CRC gets the change once. APRs: `shared/edst-apr.js` (tests `node scripts/test-edst-apr.mjs`)
     over `data/prd/to-<DEST>.json`, built by `node scripts/build-prd-data.mjs` from the FAA prefroutes_db.csv
-    (data/source; refresh every 56 days). `tfmReroutes` is the hook for VATFLOW TFM reroutes (empty for now).
+    (data/source; refresh every 56 days). `tfmReroutes` (cs -> reroute) is filled
+    by `matchReroutes` from VATFLOW reroute advisories (`VatflowHub.onAdvisories`, listen only; `shared/edst-tfm.js`, tests
+    `node scripts/test-edst-tfm.mjs`). Nothing is ever sent to the pilot or CRC without a click.
   - AMEND buttons (ALT, CODE, HDG, SPD, route menus): `amendEntry` applies the selection to the EDST's own state
     (assigned alt / heading / speed) with no CPDLC uplink, and posts `{t:'crcEcho', text, amend:true}`, which the
     app types even with CRC ECHO off. Works for aircraft not on CPDLC. Nothing selected: AMEND keeps its old job
