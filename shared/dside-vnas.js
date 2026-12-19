@@ -71,9 +71,9 @@ export function vnasCondition(text) {
     return out;
   }
   const eat = (re, fn) => { s = s.replace(re, (...m) => { fn && fn(m); return " "; }); };
-  // The sector it comes from and the airport it lands at are fields of their own.
+  // The sector it comes from is a field of its own. "Landing" isn't: a departure rule lists where the flight leaves from.
   eat(/\bFROM Z[A-Z]{2} ?(?:AREA )?\d{1,2}(?:\/\d{1,2})*\b/g);
-  eat(/\bLANDING (?:K?[A-Z0-9]{3,4}(?:, ?|\b))+/g);
+  eat(/\bLANDING ((?:K[A-Z0-9]{3}|[A-Z]\d{2}|\d[A-Z]\d)(?:(?:, ?| )(?:K[A-Z0-9]{3}|[A-Z]\d{2}|\d[A-Z]\d))*) /g, (m) => out.tests.push({ kind: "land", at: m[1].split(/[, ]+/) }));
   eat(/\b(AOA|AOB|AT OR ABOVE|AT OR BELOW|ALT ?≥|≥|ALT ?≤|≤) ?(FL ?\d{3}|\d{2,5})/g, (m) => {
     const h = level(m[2].replace(" ", "")); if (h) out.tests.push({ kind: "alt", up: /AOA|ABOVE|≥/.test(m[1]), fl: h });
   });
@@ -151,6 +151,7 @@ const closest = (pts, ll) => pts.reduce((b, p) => { const d = distNm(p.lat, p.lo
 
 /** Is the condition true for this flight? true, false, or null (can't tell). path: the whole route, sampled. */
 function holds(t, f, path, resolve) {
+  if (t.kind === "land") return t.at.includes(f.arr);
   if (t.kind === "alt") { const h = f.filed ?? f.alt; return t.up ? h >= t.fl : h <= t.fl; }
   const ll = resolve(t.fix);
   if (!ll || !path.length) return null;

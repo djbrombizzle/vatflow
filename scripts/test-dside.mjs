@@ -356,7 +356,8 @@ await t("vNAS restrictions: altitude, place, condition and class", () => {
   assert.deepEqual(fx("75 NE EEN"), { fix: "EEN", nm: 75, dir: "NE" }); assert.equal(fx("somewhere nice"), null);
   const c = vnasCondition;
   assert.deepEqual(c("GNDLF#, HOBBT#").any, [["GNDLF#"], ["HOBBT#"]]); assert.deepEqual(c("..IRQ.OSPRI#").any, [["IRQ", "OSPRI#"]]);
-  for (const x of ["", "ALL", "DCT", "From ZTL 24", "From ZTL 32/34", "Landing KDAB, KSFB", "Landing KFLO, KSAV, KHXD, KJZI, KCHS"]) assert.deepEqual([c(x).any, c(x).tests, c(x).rest], [[], [], ""], x);
+  for (const x of ["", "ALL", "DCT", "From ZTL 24", "From ZTL 32/34"]) assert.deepEqual([c(x).any, c(x).tests, c(x).rest], [[], [], ""], x);
+  assert.deepEqual([c("Landing KFLO, KSAV, KHXD").tests, c("Landing KLUK, KHAO, I69, K62").tests[0].at, c("Landing KRDU").rest], [[{ kind: "land", at: ["KFLO", "KSAV", "KHXD"] }], ["KLUK", "KHAO", "I69", "K62"], ""]);
   assert.deepEqual(c("South of GRD").tests, [{ kind: "side", dir: "S", fix: "GRD" }]); assert.deepEqual(c("Overflying CLT").tests, [{ kind: "over", fix: "CLT" }]);
   assert.deepEqual(c("11,000 and above").tests, [{ kind: "alt", up: true, fl: 110 }]); assert.deepEqual(c("V115").any, [["V115"]]);
   assert.deepEqual([c("Q77 AOB FL230").any, c("Q77 AOB FL230").tests], [[["Q77"]], [{ kind: "alt", up: false, fl: 230 }]]);
@@ -384,6 +385,9 @@ await t("vNAS restrictions: which ones a flight has to meet", async () => {
     R({ route: "OTHER#" }), R({ route: "East of GRD" }), R({ owningFacilityId: "ZJX" })])), [], "another center, sector, airport, class, route, side or owner");
   assert.deepEqual(txt(run([R({ route: "West of GRD" })])), [["BDRY", "aob", 230, false]]);
   assert.deepEqual(txt(run([R({ applicableAirports: ["KSAV Sats"] })], f({ arr: "KSVN" }))), [["BDRY", "aob", 230, false]]);
+  // "A80 departures landing KSAV" isn't for a departure to anywhere else.
+  const dep = (land) => R({ applicableAirports: ["KTYS"], flightType: "Departures", route: "Landing " + land });
+  assert.deepEqual(txt(run([dep("KRDU")])), []); assert.deepEqual(txt(run([dep("KRDU, KSAV")])), [["BDRY", "aob", 230, false]]);
   // A condition we can't read: shown as unsure, and gives way to a rule without one.
   assert.deepEqual(txt(run([R({ route: "Between J43 and J83" })])), [["BDRY", "aob", 230, true]]);
   assert.deepEqual(txt(run([R({ route: "Between J43 and J83", altitudeRestriction: { type: "AtOrBelow", altitudes: ["FL270"] } }), R()])), [["BDRY", "aob", 230, false]]);
