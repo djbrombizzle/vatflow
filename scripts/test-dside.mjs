@@ -243,6 +243,33 @@ await t("traffic: everyone in the center or entering in time, alert or not", () 
   assert.equal(traffic[0].type, "B738");
 });
 
+await t("steady: a MIT alert stays until the whole restriction is back; a horizon alert gets 3 minutes", () => {
+  const it = [ntml("RSW VIA AAAAA 20 MIT")], lead = trail("LEAD1", 31.2), go = (nm, shown) => mitAlerts([lead, trail("FOL1", 31.2 + nm / 60)], it, env({ shown: () => shown }));
+  assert.equal(go(17, false).alerts.length, 0); assert.match(go(17, true).alerts[0].text, /^AAAAA: 17 NM BEHIND/);
+  assert.equal(go(17, true).streams[0].under, 0); assert.equal(go(21, true).alerts.length, 0);
+  const sop = () => [{ row: ["10", "", "", "", "AAAAA AOB FL270", "ZMA"], fix: "AAAAA", quality: "full" }], f = ship({ lat: 32.9 });   // 144 NM: 14.4 min to act
+  const at = (horizonMin, shown) => alertsFor(f, env({ sop, horizonMin, shown: () => shown })).length;
+  assert.deepEqual([at(15, false), at(13, false), at(13, true), at(10, true)], [1, 0, 1, 0]);
+});
+await t("watching a whole center: rules between its own sectors (FDX1514, ZDC 12>19, 19 Dec 2026)", async () => {
+  const d = await offlineDside("ZDC"), t0 = Date.parse("2026-12-19T13:40:00Z");
+  const p = { callsign: "FDX1514", latitude: 37.75, longitude: -80.7, groundspeed: 517, heading: 85, altitude: 37100,
+    flight_plan: { departure: "KMEM", arrival: "KEWR", route: "GOETZ7 DIYAB HITMN Q34 GVE PHLBO4", aircraft_faa: "B77L", altitude: "37000", flight_rules: "I" } };
+  const run = (o) => d.run({ pilots: [p], controllers: [] }, { now: t0, horizonMin: 30, cats: {}, ...o });
+  assert.equal(run({ inner: true }).alerts[0].text, "FUBRR AOB 270");
+  d.forget();
+  const r = run({ inner: false });                                // working it alone: both sectors are ours
+  assert.equal(r.alerts.length, 0);
+  assert.equal(r.traffic[0].next.text, "DESCEND VIA"); assert.equal(r.traffic[0].next.state, "later");
+});
+await t("steady: the same feed served twice doesn't make a climb look level", async () => {
+  const d = await offlineDside("ZDC"), t0 = Date.parse("2026-12-19T13:40:00Z");
+  // Climbing through FL200 to FL370 with FUBRR AOB 270 ahead.
+  const at = (s) => ({ pilots: [{ callsign: "FDX9", latitude: 38.3, longitude: -78 + s * 0.002, groundspeed: 420, heading: 60, altitude: 20000 + s * 25, last_updated: new Date(t0 + s * 1000).toISOString(),
+    flight_plan: { departure: "KCHO", arrival: "KEWR", route: "GVE PHLBO4", aircraft_faa: "B77L", altitude: "37000", flight_rules: "I" } }], controllers: [] });
+  const seen = [0, 15, 15, 30, 30, 45, 60, 60].map((s, i) => d.run(at(s), { now: t0 + i * 15000, horizonMin: 30, inner: true, cats: {} }).alerts.map((a) => a.text).join());
+  assert.ok(seen.every((x) => x === "FUBRR AOB 270"), JSON.stringify(seen));
+});
 await t("helper: how to fix a short gap", () => {
   assert.equal(mitFix({ need: 20, sep: 16, left: 12 }), "SLOW 20 KT NOW TO MAKE IT");
   assert.equal(mitFix({ need: 20, sep: 7, left: 8 }), "NEEDS A VECTOR: 13 NM SHORT", "100 kt off isn't a speed assignment");

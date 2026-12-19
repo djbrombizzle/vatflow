@@ -70,7 +70,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
   const next = new Map();           // another center -> its sector areas ("via ZJX78COMBINED"), for the centers in PACKS
   const routes = new Map();         // dep|arr|route -> anchors
   const lastAlt = new Map();        // callsign -> {alt, at, trend}
-  let staff = null, seenIn = new Map(), inSince = new Map(), onRte = new Map(), notices = [], nbrs = new Set([artcc]);
+  let staff = null, seenIn = new Map(), inSince = new Map(), onRte = new Map(), shown = new Map(), notices = [], nbrs = new Set([artcc]);
   let loading = null;
 
   function load() {
@@ -131,6 +131,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
   /**
    * One pass. feed: VATSIM v3 data. opts: {mine: [sector...] or null, horizonMin, cleared(cs) -> hundreds | null,
    * routeOf(cs) -> amended route | "", acked(cs, key), now,
+   * inner: rows between the center's own sectors too (watching it, not working it),
    * vnas: the vNAS feed's controllers, me: our callsign, freqs: see freqAlerts (null: not on a position),
    * tools: {load, loadAt, staff, rank} (false: off)}. Returns also notices [{key, kind, text}], load rows and staff.
    */
@@ -156,8 +157,15 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       seen.add(cs);
       const was = lastAlt.get(cs);
       let trend = was ? was.trend : null;
-      if (was && now - was.at >= 10000) { trend = alt - was.alt > 2 ? 1 : alt - was.alt < -2 ? -1 : 0; lastAlt.set(cs, { alt, at: now, trend }); }
-      else if (!was) lastAlt.set(cs, { alt, at: now, trend: null });
+      // Climbing or descending, over the last minute of real updates. The feed is often served twice with the same data, which
+      // isn't "level", and neither is a slow climb between two updates.
+      const upd = Date.parse(p.last_updated) || now, log = was ? was.log : [];
+      if (!log.length || upd > log[log.length - 1].at) {
+        log.push({ alt, at: upd });
+        while (log.length > 2 && upd - log[1].at >= 45000) log.shift();
+        if (upd - log[0].at >= 10000) { const dif = alt - log[0].alt; trend = dif > 2 ? 1 : dif < -2 ? -1 : 0; }
+      }
+      lastAlt.set(cs, { log, trend });
       f.trend = trend;
       f.filed = num(fp.altitude);
       f.cleared = opts.cleared ? opts.cleared(cs) ?? null : null;
@@ -175,6 +183,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
 
     const on = onlineFacilities(feed.controllers), d = st.data, ll = (id) => getAirport(id);
     const env = { artcc, now, inside, horizonMin: opts.horizonMin || 20, mine: sectorSet(opts.mine), cats: opts.cats, acked: opts.acked,
+      inner: !!opts.inner, shown: (cs, key) => shown.has(cs + "|" + key),
       open: (fac) => on.has(fac), artccAt: (la, lo) => artccForPoint(la, lo), shapes: st.shapes && st.shapes.rings,
       depArtcc: (icao) => { const p = ll(icao); return p ? artccForPoint(p[0], p[1]) : null; }, sopId: pack && pack.sopId };
     // Who works which sector of the next center: vNAS, and the sectors the NTML names even when vNAS doesn't show them.
@@ -224,9 +233,30 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     notices = notices.filter((x) => x.until > now && !(x.kind === "STAFF" && tools.staff === false) && !(x.kind === "ODD" && cats.ODD === false));
     const load = tools.load === false ? [] : loadForecast(ships, { areas: st.shapes && st.shapes.areas, mine: env.mine, inside });
     const all = [...(load.length ? loadNotices(load, tools.loadAt || 15, now) : []), ...notices];
+    res.alerts = steady(res, want, now, flights);
     res.alerts = tools.rank === false ? res.alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs)) : rank(res.alerts);
     return { ...res, notices: all.filter((x) => !(opts.acked && opts.acked("*", x.key))), load, staff: cur, watched: flights.length };
   }
 
-  return { artcc, load, refreshNtml, run, state: st, sectors: () => (st.data ? st.data.sectors : null) };
+  /**
+   * Keeps an LOA or MIT alert for a minute after it stops being true, so a shaky projection doesn't make it blink. Not when the
+   * reason is real: acknowledged, switched off, an assigned altitude that meets it, past the fix, or the aircraft is gone.
+   */
+  function steady(res, want, now, flights) {
+    const out = [...res.alerts], has = new Set(out.map((a) => a.cs + "|" + (a.cat === "DV" ? "LOA" : a.cat)));
+    const fl = new Map(flights.map((f) => [f.callsign, f]));
+    for (const a of out) shown.set(a.cs + "|" + a.key, { a, at: now });
+    for (const [k, s] of shown) {
+      if (s.at === now) continue;
+      const gone = (now - s.at) / 60000, f = fl.get(s.a.cs), fam = s.a.cat === "DV" ? "LOA" : s.a.cat;
+      if (!["LOA", "MIT"].includes(fam) || gone > 1 || gone < 0 || !f || !want(s.a) || (s.a.at != null && s.a.at - gone < 1)
+        || (fam === "LOA" && f.cleared !== s.a.cleared)) { shown.delete(k); continue; }
+      if (has.has(s.a.cs + "|" + fam)) continue;
+      has.add(s.a.cs + "|" + fam);
+      out.push({ ...s.a, act: Math.max(0, s.a.act - gone), at: s.a.at == null ? null : s.a.at - gone });
+    }
+    return out;
+  }
+
+  return { artcc, load, refreshNtml, run, forget: () => shown.clear(), state: st, sectors: () => (st.data ? st.data.sectors : null) };
 }

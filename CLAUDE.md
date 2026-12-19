@@ -161,6 +161,9 @@ is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it of
   changes, relief briefing, emergency codes / disconnects, off route, what to say, urgent first. Each has a switch in OPTIONS (`DS_OPTS` in the
   page; `dsCfg.cats` or `dsCfg.tools`): a new helper goes there too, and must do nothing when off. Not saved yet = on, except `DS_OFF`.
   The frequency check needs a position (hub `pilotFreqs`) and says nothing about an aircraft whose frequency isn't known.
+- Steady alerts: climb / descent comes from real feed updates only (`last_updated`; the same feed is often served twice); an alert on screen
+  gets `KEEP_MIN` past the horizon, a MIT alert stays until the whole restriction is back, and `steady` in dside-live holds one for a minute.
+  Changing a setting calls `forget()`. Whole center with CENTER typed also shows rows between its own sectors (`inner`); working it alone doesn't.
 - CENTER (`dsCfg.center`, or `?dside=ZJX`): watches a whole center with no position or sign-in. ALL A/C lists every aircraft checked, alert or not.
 - Tests `node scripts/test-dside.mjs`. Tuning: `node scripts/replay-dside.mjs [--sectors 78,15] [--at 180] [--list]` replays the recorded
   KMCO event of 9 Oct 2026. Run it after changing a threshold and compare the average number of alerts on screen.
