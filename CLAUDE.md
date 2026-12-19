@@ -190,7 +190,7 @@ is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it of
   `sectorPlan` = the sectors it goes through. EDCTs and ground stops aren't used. The "over the limit" notice looks 30 minutes ahead only (`soon`).
 - LOAD counts by sector use the altitude bands of the REGION features when the file has them (`bandedAreas`; ZDC): outlines alone overlap. A band owned by
   another center (`ZNY`, `ZTL`) isn't counted. ZDC split (`SPLITS`, `splitPlan`, OPTIONS `split`): the standard 2-way / 3-way depictions, ZDC only. It picks the
-  fewest positions that keep each under `loadAt` over the hour; the 3-way only relieves ZDC12 (ZDC32 is the same in both).
+  fewest positions that keep each under `splitAt` (the controller's own number, typed on the LOAD view, default 30; not `loadAt`) over the hour; the 3-way only relieves ZDC12 (ZDC32 is the same in both).
 - Steady alerts: climb / descent comes from real feed updates only (`last_updated`; the same feed is often served twice); an alert on screen
   gets `KEEP_MIN` past the horizon, a MIT alert stays until the whole restriction is back, and `steady` in dside-live holds one for a minute.
   Changing a setting calls `forget()`. Whole center with CENTER typed also shows rows between its own sectors (`inner`); working it alone doesn't.

@@ -161,7 +161,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
    * routeOf(cs) -> amended route | "", acked(cs, key), now,
    * inner: rows between the center's own sectors too (watching it, not working it),
    * vnas: the vNAS feed's controllers, me: our callsign, freqs: see freqAlerts (null: not on a position),
-   * tools: {load, loadAt, deps, split, staff, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
+   * tools: {load, loadAt, deps, split, splitAt, staff, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
    */
   function run(feed, opts = {}) {
     if (!st.ready) return { alerts: [], streams: [], traffic: [], notices: [], load: [], departures: [], staff: new Map(), watched: 0 };
@@ -290,7 +290,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     }
     const load = tools.load === false ? [] : loadForecast(ships, { areas, mine: env.mine, inside, deps });
     const split = load.length && tools.split !== false && areas && SPLITS[artcc]
-      ? splitPlan(ships, { areas, inside, deps: allDeps, splits: SPLITS[artcc], limit: tools.loadAt || 15 }) : null;
+      ? splitPlan(ships, { areas, inside, deps: allDeps, splits: SPLITS[artcc], limit: tools.splitAt || 30 }) : null;
     const all = [...(load.length ? loadNotices(load, tools.loadAt || 15, now) : []), ...notices];
     res.alerts = steady(res, want, now, flights);
     res.alerts = tools.rank === false ? res.alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs)) : rank(res.alerts);
