@@ -878,6 +878,14 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-load .dep,#dsidemenu .ds-dep i{font-style:normal;color:#6fb7b2}
 #dsidemenu .ds-who{padding:3px 8px 5px 24px;background:#111;border-bottom:1px solid #1a1a1a;font-size:12px;color:#d2d2cd;display:flex;flex-wrap:wrap;gap:2px 16px}
 #dsidemenu .ds-lh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px;background:#1c1c1c;border-bottom:1px solid #444;color:#aeb6af;font-size:11px}
+#dsidemenu .ds-split{border-bottom:1px solid #444;padding-bottom:4px}
+#dsidemenu .ds-sh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:5px 8px;color:#fff}
+#dsidemenu .ds-sh b{font-weight:normal}
+#dsidemenu .ds-sh span{color:#aeb6af;font-size:11px}
+#dsidemenu .ds-so{display:grid;grid-template-columns:84px repeat(3,1fr);gap:0 8px;padding:2px 8px;color:#888}
+#dsidemenu .ds-so b{font-weight:normal}
+#dsidemenu .ds-so.on{background:#2a2a2a;color:#fff}
+#dsidemenu .ds-sh.hot b,#dsidemenu .ds-so .hot b{color:#d8d63f}
 #dsidemenu .ds-lh .ds-lb{white-space:nowrap}
 #dsidemenu .ds-lh button.on{background:#4a4a4a;color:#fff;border-color:#aaa}
 #dsidemenu .ds-dep{display:grid;grid-template-columns:100px 110px 170px 1fr;gap:0 8px;padding:3px 8px;border-bottom:1px solid #1a1a1a;color:#d2d2cd}
@@ -887,7 +895,7 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-load.hot{color:#d8d63f}
 #dsidemenu .ds-brief{padding:6px 10px;white-space:pre-wrap;font-size:12px;line-height:1.35;color:#d2d2cd;user-select:text}
 #dsidemenu .ds-copybar{display:flex;justify-content:flex-end;padding:4px 8px}
-@media(max-width:520px){#dsidemenu .ds-opts{grid-template-columns:1fr}#dsidemenu .ds-load{grid-template-columns:64px 30px 46px 46px 46px 46px 1fr;font-size:12px;gap:0 4px}#dsidemenu .ds-dep{grid-template-columns:1fr 1fr}#dsidemenu .ds-scope{flex-wrap:wrap}#dsidemenu .ds-view{white-space:normal}}
+@media(max-width:520px){#dsidemenu .ds-opts{grid-template-columns:1fr}#dsidemenu .ds-load{grid-template-columns:64px 30px 46px 46px 46px 46px 1fr;font-size:12px;gap:0 4px}#dsidemenu .ds-dep{grid-template-columns:1fr 1fr}#dsidemenu .ds-so{grid-template-columns:62px repeat(3,1fr);font-size:12px;gap:0 2px;white-space:nowrap}#dsidemenu .ds-scope{flex-wrap:wrap}#dsidemenu .ds-view{white-space:normal}}
 #dsidemenu .ds-scope{display:flex;justify-content:space-between;gap:8px;align-items:center}
 #dsidemenu .ds-view{white-space:nowrap}
 #dsidemenu #dsCtr{width:52px}
@@ -12826,6 +12834,7 @@ const DS_OPTS=[
   ['load','tool','LOAD FORECAST','Aircraft per sector over the next hour'],
   ['deps','tool','LOAD: DEPARTURES','Count aircraft still on the ground too, with the sectors they will fly through'],
   ['prefiles','tool','LOAD: PREFILES','Count flight plans filed by pilots who haven\u2019t connected yet. Many never do'],
+  ['split','tool','LOAD: ZDC SPLIT','ZDC only: whether one controller is enough, or the standard 2-way or 3-way split is needed'],
   ['staff','tool','NEIGHBOR CHANGES','Controllers around you opening, closing or changing sectors'],
   ['brief','tool','RELIEF BRIEFING','A briefing for the next controller, ready to copy'],
   ['ODD','cat','EMERGENCY / DISCONNECT','7500, 7600, 7700 and aircraft that vanish in your airspace'],
@@ -12900,7 +12909,7 @@ async function dsideTick(){
     if(cfg!==dsCfgRun){dsCfgRun=cfg;dsEng.forget();}          // a changed setting shows at once
     const res=dsEng.run(f.raw,{mine:dsSectors(art).list,inner:!!dsCenterId(dsCfg.center)&&dsOpt('inner'),horizonMin:+dsCfg.ahead||20,cats:dsCats(),vnas:vnasFeed.controllers,me:myPosition.callsign,
       freqs:!dsCenterId(dsCfg.center)&&myPosition.freqMhz!=null&&Number.isFinite(myPosition.freqMhz)?{mine:myPosition.freqMhz,of:cs=>pilotFreqs.get(cs)||null}:null,
-      tools:{load:dsOpt('load'),deps:dsOpt('deps'),prefiles:dsOpt('prefiles'),loadAt:+dsCfg.loadAt||15,staff:dsOpt('staff'),rank:dsOpt('rank')},
+      tools:{load:dsOpt('load'),deps:dsOpt('deps'),prefiles:dsOpt('prefiles'),split:dsOpt('split'),loadAt:+dsCfg.loadAt||15,staff:dsOpt('staff'),rank:dsOpt('rank')},
       cleared:cs=>blockAlt[cs]?blockAlt[cs][1]:clearedAlt(cs),
       routeOf:cs=>routeAmends[cs]?planFp(cs).route:'',
       acked:(cs,k)=>dsMods.core.isAcked(dsideAck,cs,k)});
@@ -12935,7 +12944,7 @@ function dsCopy(text,btn){
 function dsSay(a,art,sec){return dsMods&&dsOpt('script')?dsMods.help.coordScript(a,{artcc:art,sector:sec.list&&sec.list.length===1?sec.list[0]:''}):'';}
 function renderDsOpts(){
   document.getElementById('dsOpts').innerHTML=DS_OPTS.map(([k,,l,d])=>`<label><input type="checkbox" data-dsopt="${k}"${dsOpt(k)?' checked':''}><span><b>${l}</b><i>${d}</i></span></label>`).join('')
-    +`<div class="all"><button type="button" data-dsall="1">ALL ON</button><button type="button" data-dsall="0">ALL OFF</button><span>FLAG A SECTOR AT <input type="number" id="dsLoadAt" min="3" max="60" value="${+dsCfg.loadAt||15}" aria-label="Flag a sector at this many aircraft"> AIRCRAFT</span></div>`;
+    +`<div class="all"><button type="button" data-dsall="1">ALL ON</button><button type="button" data-dsall="0">ALL OFF</button><span>FLAG A SECTOR OR CONTROLLER AT <input type="number" id="dsLoadAt" min="3" max="60" value="${+dsCfg.loadAt||15}" aria-label="Flag a sector, or suggest a split, at this many aircraft"> AIRCRAFT</span></div>`;
 }
 // What was found for one MIT, so that "no alert" can't be read as "spacing is fine".
 function dsMitNote(s){
@@ -12945,6 +12954,16 @@ function dsMitNote(s){
   const m=s.min,g=Math.round(m.sep);
   return n+' \u00b7 SMALLEST GAP '+g+' OF '+s.nm+' ('+m.cs+' BEHIND '+m.lead+', '+m.where+') \u00b7 '
     +(m.sep>=s.nm?'ALL AT '+s.nm+' OR MORE':s.under?s.under+' UNDER '+rem:'NONE UNDER '+rem);
+}
+// ZDC only: one controller, or the standard 2-way / 3-way split. Peaks over the next hour, with the same aircraft as the table below.
+function dsSplitHtml(t,lim){
+  const s=dsRes.split;if(!s||!dsOpt('split'))return '';
+  const at=m=>m?'BY '+t(m):'NOW',one=s.options[0].rows[0];
+  const head=s.pick?s.steps.map(x=>x.name+' '+at(x.at)).join(', THEN '):'NO SPLIT NEEDED';
+  const why=s.still.length&&s.pick?s.still.join(' AND ')+(s.still.length>1?' STAY':' STAYS')+' AT '+lim+' OR MORE EVEN SO':(s.pick?'KEEPS EVERYONE UNDER ':'ONE CONTROLLER STAYS UNDER ')+lim;
+  return `<div class="ds-split"><div class="ds-sh${s.pick?' hot':''}"><b>${head}</b><span>${why}</span></div>`
+    +s.options.map((o,i)=>`<div class="ds-so${i===s.pick?' on':''}"><span>${o.name}</span>${o.rows.map(r=>`<span class="${r.over!=null?'hot':''}" title="${r.sectors.length?dsEsc(r.id+' '+r.freq+': sectors '+r.sectors.join('/')):'All sectors combined'}. Peak ${r.peak}${r.peakAt?' at '+t(r.peakAt):' now'}">${r.id==='ALL'?'ZDC':dsEsc(r.id)} <b>${r.peak}</b></span>`).join('')}</div>`).join('')
+    +'</div>';
 }
 function renderDside(){
   const n=dsRes.alerts.length,due=dsRes.alerts.filter(a=>a.status==='due').length;
@@ -12973,6 +12992,7 @@ function renderDside(){
     const num=(n,d,tail='')=>`<span class="${n?(d?'dep':''):'nil'}"${d?` title="${d} of ${n} still on the ground"`:''}>${n}${tail}</span>`,cell=(r,k)=>num(r[k],r.dep[k]);
     list.innerHTML='<div class="ds-lh"><span>'+(deps||pre?'<i style="font-style:normal;color:#6fb7b2">TEAL</i> = SOME NOT OFF YET':'AIRBORNE ONLY')+' \u00b7 11,000 FT AND UP \u00b7 CLICK A SECTOR FOR WHO</span>'
       +`<span class="ds-lb"><button type="button" data-dsload="deps" aria-pressed="${deps}" class="${deps?'on':''}" title="Count aircraft on the ground at their departure airport">DEPARTURES</button> <button type="button" data-dsload="prefiles" aria-pressed="${pre}" class="${pre?'on':''}" title="Count flight plans whose pilot hasn't connected yet. Many never do">PREFILES</button></span></div>`
+      +dsSplitHtml(t,lim)
       +'<div class="ds-load hd"><span>SECTOR</span><span>NOW</span>'+[15,30,45,60].map(m=>`<span>${t(m)}</span>`).join('')+'<span>PEAK</span></div>'
       +dsRes.load.map((r,i)=>`<div class="ds-load${r.peak>=lim&&(i||dsRes.load.length===1)?' hot':''}" data-dssec="${dsEsc(r.name)}"><span>${dsEsc(r.name)}</span>${num(r.now,0)}${cell(r,'in15')}${cell(r,'in30')}${cell(r,'in45')}${cell(r,'in60')}${num(r.peak,0,r.peakAt?' AT '+t(r.peakAt):' NOW')}</div>`
         +(dsSecOpen===r.name?`<div class="ds-who">${r.who.map(w=>`<span>${w.dep?'<i style="font-style:normal;color:#6fb7b2">'+dsEsc(w.cs)+'</i>':dsEsc(w.cs)} ${w.from?t(w.from):'NOW'}${w.to>w.from?'-'+t(w.to):''}</span>`).join('')||'NOBODY'}</div>`:'')).join('')

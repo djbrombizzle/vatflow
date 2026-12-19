@@ -1,12 +1,13 @@
 // Virtual D-Side: NTML text, altitude rules, sector ownership, LOA / MIT / CFR alerts, acknowledgements.
 //   node scripts/test-dside.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseRestriction, destCovers, classCovered } from "../shared/dside-ntml.js";
 import { parseAltRule, altStatus, actNm, project, rowIsOurs, sectorSet, loaAlerts, mitAlerts, cfrAlerts, rerouteAlerts, receiver, onRoute, buildDside, isAcked, setAck, distNm } from "../shared/dside-core.js";
 import { ROWS as ZJX } from "../shared/zjx-sop-data.js";
 import { ROWS as ZDC } from "../shared/zdc-sop-data.js";
-import { mitFix, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, coordScript, briefing, rank, wheelsUp, departureAt, sectorPlan } from "../shared/dside-helpers.js";
-import { sectorOwners } from "../shared/dside-live.js";
+import { mitFix, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, coordScript, briefing, rank, wheelsUp, departureAt, sectorPlan, splitPlan } from "../shared/dside-helpers.js";
+import { sectorOwners, bandedAreas, SPLITS } from "../shared/dside-live.js";
 import { offlineDside, eventData, feedAt } from "./replay-dside.mjs";
 
 let passed = 0;
@@ -323,6 +324,24 @@ await t("load: departures get a takeoff time, climb, and count in the sectors th
   assert.equal(look({}).length, 0, "prefiles are off unless asked for");
   const p = look({ prefiles: true, deps: false });
   assert.deepEqual(p.map((x) => [x.cs, x.offMin]), [["PRE", 20]], "not an old one, nor one already connected");
+});
+await t("ZDC split: altitude bands, the positions of the depictions, and when a split is worth it", () => {
+  const geo = JSON.parse(readFileSync(new URL("../data/vzdc-sectors.geojson", import.meta.url))), areas = bandedAreas(geo);
+  const real = [...new Set(areas.map((a) => a.num))].filter((n) => /^\d/.test(n)).sort();
+  for (const s of SPLITS.ZDC) assert.deepEqual(s.positions.flatMap((p) => p.sectors).sort(), real, s.name + " covers every sector once");
+  // The big area over southern Virginia: 12 at FL300 and up, 20 below; FL295 belongs to 20, not to nobody.
+  const parked = (cs, lat, lon, fl) => ({ f: { callsign: cs, lat, lon, alt: fl, trend: 0, gs: 1, type: "B738", cleared: fl }, pr: { total: 500, pts: [{ d: 0, lat, lon }] } });
+  const who = (fl) => loadForecast([parked("A", 37.0, -77.8, fl)], { areas, mine: null, inside: () => true }).slice(1).map((x) => x.name);
+  assert.deepEqual([who(330), who(295), who(200)], [["12"], ["20"], ["20"]]);
+  const plan = (a, b, c) => {                                                  // aircraft in 05 (ZDC32), 54 (ZDC12) and 59 (ZDC19 in the 3-way)
+    const ships = [...Array(a)].map((_, i) => parked("A" + i, 38.9, -79.0, 350)).concat([...Array(b)].map((_, i) => parked("B" + i, 37.8, -74.8, 350)), [...Array(c)].map((_, i) => parked("C" + i, 39.1, -73.9, 350)));
+    return splitPlan(ships, { areas, inside: () => true, splits: SPLITS.ZDC, limit: 10 });
+  };
+  const short = (p) => [p.options[p.pick].name, p.options.map((o) => o.rows.map((r) => r.peak)), p.still];
+  assert.deepEqual(short(plan(3, 3, 3)), ["1 CTR", [[9], [3, 6], [3, 3, 3]], []]);
+  assert.deepEqual(short(plan(5, 4, 4)), ["2-WAY", [[13], [5, 8], [5, 4, 4]], []]);
+  assert.deepEqual(short(plan(2, 6, 6)), ["3-WAY", [[14], [2, 12], [2, 6, 6]], []]);
+  assert.deepEqual(short(plan(12, 2, 2)), ["2-WAY", [[16], [12, 4], [12, 2, 2]], ["ZDC32"]], "a 3-way doesn't relieve ZDC32");
 });
 await t("helper: neighbors opening and closing, without false alarms on one missed update", () => {
   const c = (cs, id, ...sec) => ({ artccId: id, vatsimData: { callsign: cs }, positions: sec.map((x) => ({ isActive: true, eramData: { sectorId: x } })) });
