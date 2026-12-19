@@ -180,7 +180,7 @@ await t("recorded event: the real tables and routes, and a bearable number of al
     sum += r.alerts.length; n++; r.alerts.forEach((a) => texts.add(a.text));
   }
   assert.ok(texts.has("ELITE AT 260") && texts.has("ISSZZ AT 290"));
-  assert.ok([...texts].some((x) => /^ZJAYX \d+\/20 MIT BEHIND /.test(x)));
+  assert.ok([...texts].some((x) => /^ZJAYX: \d+ NM BEHIND \S+, NEED 20$/.test(x)));
   assert.ok(sum / n < 10, "average " + sum / n);
   const one = { callsign: "JBU1", latitude: 30.6, longitude: -82, groundspeed: 450, heading: 200, altitude: 35000,
     flight_plan: { departure: "KJFK", arrival: "KRSW", route: "CAPOH PIE PUMPP2", aircraft_faa: "A320", altitude: "35000", flight_rules: "I" } };

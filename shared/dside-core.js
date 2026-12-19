@@ -329,7 +329,7 @@ export function mitAlerts(ships, items, env) {
         alerts.push({ key: `mit|${it.id}`, cat: "MIT", cs: x.f.callsign, lead: lead.f.callsign,
           act: Math.max(0, x.pr.entry / x.kt * 60), at: x.t, sep: Math.max(0, Math.round(sep)), need: it.p.nm,
           status: lead.d <= 0 || lead.t < 10 ? "due" : "verify",
-          text: `${x.pt} ${Math.max(0, Math.round(sep))}/${it.p.nm} MIT BEHIND ${lead.f.callsign}`,
+          text: `${x.pt}: ${Math.max(0, Math.round(sep))} NM BEHIND ${lead.f.callsign}, NEED ${it.p.nm}`,
           src: [`NTML ${it.requesting}:${it.providing}`], unsure: x.unsure || lead.unsure || !!it.p.note, full: it.p.text });
       }
     }

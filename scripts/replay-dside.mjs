@@ -82,7 +82,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (+arg("--at", -1) === m) for (const x of r.alerts) console.log(`${String(Math.round(x.act)).padStart(4)}  ${x.cs.padEnd(8)} ${x.status.padEnd(6)} ${x.text}  [${x.src.join(", ")}]${x.unsure ? " ?" : ""}`);
   }
   const cat = {}, by = {};
-  for (const x of uniq.values()) { cat[x.cat] = (cat[x.cat] || 0) + 1; const k = x.cat + " " + x.text.replace(/ \d+\/(\d+) MIT BEHIND.*/, " $1 MIT") + " [" + x.src.join(", ") + "]"; by[k] = (by[k] || 0) + 1; }
+  for (const x of uniq.values()) { cat[x.cat] = (cat[x.cat] || 0) + 1; const k = x.cat + " " + x.text.replace(/: \d+ NM BEHIND \S+, NEED (\d+)/, " $1 MIT") + " [" + x.src.join(", ") + "]"; by[k] = (by[k] || 0) + 1; }
   console.log(`${n} minutes, ${Math.round(wat / n)} aircraft watched on average, ${Math.round(ms / n)} ms a pass`);
   console.log(`alerts on screen: ${(sum / n).toFixed(1)} average, ${max} most; ${uniq.size} in all`, cat);
   for (const [k, v] of Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, process.argv.includes("--list") ? 99 : 25)) console.log(String(v).padStart(4), k);
