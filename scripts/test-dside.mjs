@@ -5,7 +5,7 @@ import { parseRestriction, destCovers, classCovered } from "../shared/dside-ntml
 import { parseAltRule, altStatus, actNm, project, rowIsOurs, sectorSet, loaAlerts, mitAlerts, cfrAlerts, rerouteAlerts, receiver, onRoute, buildDside, isAcked, setAck, distNm } from "../shared/dside-core.js";
 import { ROWS as ZJX } from "../shared/zjx-sop-data.js";
 import { ROWS as ZDC } from "../shared/zdc-sop-data.js";
-import { mitFix, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, coordScript, briefing, rank } from "../shared/dside-helpers.js";
+import { mitFix, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, coordScript, briefing, rank, wheelsUp, departureAt, sectorPlan } from "../shared/dside-helpers.js";
 import { sectorOwners } from "../shared/dside-live.js";
 import { offlineDside, eventData, feedAt } from "./replay-dside.mjs";
 
@@ -295,6 +295,34 @@ await t("helper: load per sector, now and ahead", () => {
   assert.deepEqual(loadNotices(rows, 3, Date.UTC(2026, 11, 19, 1, 5)).map((x) => x.text).sort(), ["SECTOR 10: 3 NOW, 3", "SECTOR 20: 0 NOW, 3 AT 0115"]);
   const down = trail("D", 30.5, { alt: 90, trend: -1 });
   assert.equal(loadForecast([down], { areas, mine: null, inside })[0].peak, 0, "below 11,000 and descending: approach's");
+});
+await t("load: departures get a takeoff time, climb, and count in the sectors they reach", async () => {
+  const now = Date.parse("2026-12-19T14:00:00Z"), M = 60000;
+  assert.deepEqual(wheelsUp({ gs: 12 }, now - 90 * M, now), { at: now + 8 * M, state: "TAXI", counted: true });
+  assert.equal(wheelsUp({ gs: 0 }, now + 40 * M, now).at, now + 40 * M);
+  assert.equal(wheelsUp({ gs: 0 }, now - 5 * M, now).at, now + 15 * M);
+  assert.equal(wheelsUp({ gs: 0 }, now - 60 * M, now).counted, false, "parked an hour past its P-time");
+  assert.equal(wheelsUp({ gs: 0 }, null, now).counted, false);
+  const d = await offlineDside("ZDC");
+  const g = (cs, dep, arr, route, lat, lon, gs, deptime) => ({ callsign: cs, latitude: lat, longitude: lon, groundspeed: gs, heading: 0, altitude: 400,
+    flight_plan: { departure: dep, arrival: arr, route, aircraft_faa: "B738", altitude: "36000", deptime, flight_rules: "I" } });
+  const pilots = [g("TAX", "KBWI", "KRDU", "TERPZ GVE TAQLE2", 39.175, -76.668, 9, "1350"), g("OLD", "KBWI", "KRDU", "TERPZ GVE TAQLE2", 39.175, -76.668, 0, "1100"),
+    g("CLT", "KCLT", "KJFK", "KILNS HPW SIE CAMRN4", 35.214, -80.943, 9, "1400"), g("LANDED", "KBOS", "KDCA", "DCT", 38.85, -77.04, 0, "1400")];
+  const run = (tools) => d.run({ pilots, controllers: [] }, { now, horizonMin: 30, cats: {}, tools });
+  const r = run({}), by = Object.fromEntries(r.departures.map((x) => [x.cs, x]));
+  assert.deepEqual(Object.keys(by).sort(), ["CLT", "OLD", "TAX"], "an arrival at the gate isn't a departure");
+  assert.equal(by.OLD.counted, false);
+  assert.ok(by.TAX.plan.length >= 2 && by.TAX.plan[0].from > by.TAX.offMin, "with approach first, then through the sectors");
+  assert.equal(r.load[0].now, 0); assert.equal(r.load[0].in30, 2); assert.equal(r.load[0].dep.in30, 2);
+  assert.deepEqual(r.load[0].who.map((w) => w.cs).sort(), ["CLT", "TAX"]);
+  const off = run({ deps: false });
+  assert.deepEqual([off.departures.length, off.load[0].peak], [0, 0], "switched off");
+  const pf = (callsign, deptime) => ({ callsign, flight_plan: { ...pilots[0].flight_plan, deptime } });
+  const feed = { pilots, controllers: [], prefiles: [pf("PRE", "1410"), pf("STALE", "1200"), pf("TAX", "1410")] };
+  const look = (tools) => d.run(feed, { now, horizonMin: 30, cats: {}, tools }).departures.filter((x) => x.state === "PREFILE");
+  assert.equal(look({}).length, 0, "prefiles are off unless asked for");
+  const p = look({ prefiles: true, deps: false });
+  assert.deepEqual(p.map((x) => [x.cs, x.offMin]), [["PRE", 20]], "not an old one, nor one already connected");
 });
 await t("helper: neighbors opening and closing, without false alarms on one missed update", () => {
   const c = (cs, id, ...sec) => ({ artccId: id, vatsimData: { callsign: cs }, positions: sec.map((x) => ({ isActive: true, eramData: { sectorId: x } })) });
