@@ -195,10 +195,10 @@ The other user of `mcaExecute` is the EDST MCA itself. The CRC `.openurl` aliase
 intent they used were removed in Nov 2026 (vUSALink App and Lite replace them); don't bring back a URL that sends
 CPDLC.
 
-## vUSAlink EDST: Virtual D-Side (beta)
+## vUSAlink EDST: Virtual D-Side
 
-The `D-SIDE` window (`#dsidemenu`, section "Virtual D-Side" in the EDST page). Hidden, and none of its modules load, until the page
-is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it off). Remove that gate in `dsideOn` to release it.
+The `D-SIDE` window (`#dsidemenu`, section "Virtual D-Side" in the EDST page). On for everyone since 19 Dec 2026 (not in the LIST
+windows). Opening the page once with `?dside=0` turns it off in that browser (`vedst_dside_on`), and none of its modules load; `?dside` turns it on.
 
 - Advisory only: it never uplinks, amends or types into CRC. A click on an LOA alert opens the normal altitude menu. Keep it that way.
 - `shared/dside-core.js` (pure): altitude rules from SOP / LOA text, sector ownership, LOA / DV / MIT / CFR alerts, acknowledge.
