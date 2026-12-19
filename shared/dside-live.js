@@ -16,8 +16,10 @@ import { vnasRules, matchVnas } from "./dside-vnas.js";
 
 export const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
 export const VNAS_URL = "https://vatflow-hub-production.up.railway.app/hub/vnas-restrictions?artcc=";
-// Centers whose restrictions come from vNAS (no tables of our own). ZTL first, as a test (Matt, Dec 2026): add one here to turn it on.
-export const VNAS_CENTERS = new Set(["ZTL"]);
+// Centers whose restrictions come from vNAS: all the ones without tables of our own (ZJX and ZDC have them, in PACKS). Those that have
+// typed nothing in vNAS yet (ZMA, ZLA, ...) say so, and start working when they do. The Restrictions window of the EDST uses this list too.
+export const VNAS_CENTERS = new Set(["ZAB", "ZAN", "ZAU", "ZBW", "ZDV", "ZFW", "ZHN", "ZHU", "ZID", "ZKC", "ZLA", "ZLC", "ZMA", "ZME", "ZMP", "ZNY", "ZOA", "ZOB",
+  "ZSE", "ZSU", "ZTL", "ZUA"]);
 const VNAS_MS = 60 * 60000;
 const NTML_MS = 60000;
 const NEAR_DEG = 8;                 // routes are only expanded this close to the center (about an hour out, for LOAD)

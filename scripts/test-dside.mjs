@@ -354,7 +354,20 @@ await t("vNAS restrictions: altitude, place, condition and class", () => {
   assert.deepEqual(fx("OZZZI"), { fix: "OZZZI" }); assert.deepEqual(fx("35NM FROM CAE"), { fix: "CAE", nm: 35, dir: "" });
   assert.deepEqual(fx("80NM S OF BNA"), { fix: "BNA", nm: 80, dir: "S" }); assert.deepEqual(fx("30NM WEST OF DEQUE"), { fix: "DEQUE", nm: 30, dir: "W" });
   assert.deepEqual(fx("75 NE EEN"), { fix: "EEN", nm: 75, dir: "NE" }); assert.equal(fx("somewhere nice"), null);
+  assert.deepEqual(fx("GQO 30 DME"), { fix: "GQO", nm: 30, dir: "" }); assert.deepEqual(fx("20 NM FROM KSPI"), { fix: "KSPI", nm: 20, dir: "" });
+  assert.deepEqual(fx("TROYZ or 40 NE BAL"), { fix: "TROYZ", or: [{ fix: "BAL", nm: 40, dir: "NE" }] }); assert.deepEqual(fx("GOOBY (5 prior to SHIGY)"), { fix: "GOOBY" });
+  assert.deepEqual(fx("PWM APP BOUNDARY"), { bdry: true });
+  for (const x of ["BETWEEN BENKY/TRTLL", "OVER AREA J", "N OF ENE-ALB LINE", "65 NM FROM KARR/KDKB", "20 NM N/NW/W JVL"]) assert.equal(fx(x), null, x);
+  assert.deepEqual(al("AtOrBelow", "LUFL"), { op: "aob", fl: 180 });
   const c = vnasCondition;
+  // How the other centers write a route.
+  assert.deepEqual(c("ALB GDM V431 LOBBY").any, [["ALB", "GDM", "V431", "LOBBY"]]); assert.deepEqual(c("TONES RYYMN3").any, [["TONES", "RYYMN#"]]);
+  assert.deepEqual(c("JANYS ROLLN2 or JANYS GEDDY ROLLN").any, [["JANYS", "ROLLN#"], ["JANYS", "GEDDY", "ROLLN"]]); assert.deepEqual(c("KKILR STAR").any, [["KKILR#"]]);
+  assert.deepEqual(c("PNNTO.GRAYT/LAYKS STAR").any, [["PNNTO", "GRAYT#/LAYKS#"]]); assert.deepEqual(c("MSN..GARTT..JVL.JVL STAR").any, [["MSN", "GARTT", "JVL", "JVL#"]]);
+  assert.deepEqual(c("TORRR HANBL3/LECTR3").any, [["TORRR", "HANBL#/LECTR#"]]); assert.deepEqual(c("HAR, PSB").any, [["HAR"], ["PSB"]]);
+  assert.deepEqual(c("KSEA, KBFI").tests, [{ kind: "land", at: ["KSEA", "KBFI"] }]); assert.deepEqual(c("Below 10,000 ft").tests, [{ kind: "alt", up: false, fl: 100 }]);
+  assert.deepEqual([c("UNABLE STAR").tests, c("UNABLE MUSCL STAR").tests], [[{ kind: "lacks", proc: "" }], [{ kind: "lacks", proc: "MUSCL#" }]]);
+  for (const x of ["THROUGH TORGY GATE", "STARS ON", "HTO FROM E", "BTN. BGR R-038 & BGR R-146", "On/West of J190", "DFWT VIA LIT, BSKAT", "LAAYK, LVZ, E OF T291"]) assert.ok(c(x).rest && !c(x).any.length, x + " isn't a route");
   assert.deepEqual(c("GNDLF#, HOBBT#").any, [["GNDLF#"], ["HOBBT#"]]); assert.deepEqual(c("..IRQ.OSPRI#").any, [["IRQ", "OSPRI#"]]);
   for (const x of ["", "ALL", "DCT", "From ZTL 24", "From ZTL 32/34"]) assert.deepEqual([c(x).any, c(x).tests, c(x).rest], [[], [], ""], x);
   assert.deepEqual([c("Landing KFLO, KSAV, KHXD").tests, c("Landing KLUK, KHAO, I69, K62").tests[0].at, c("Landing KRDU").rest], [[{ kind: "land", at: ["KFLO", "KSAV", "KHXD"] }], ["KLUK", "KHAO", "I69", "K62"], ""]);
@@ -397,6 +410,18 @@ await t("vNAS restrictions: which ones a flight has to meet", async () => {
   // What can't be checked is counted, with the reason.
   const bad = run([R({ altitudeRestriction: { type: "Eastbound", altitudes: [] } }), R({ locationRestriction: { type: "Fix", location: "abeam the lake" } }), R({ altitudeRestriction: null }), R({ applicableAirports: ["MYSTERY SATS"] })]).v;
   assert.deepEqual([bad.rules.length, bad.skipped.map((x) => x.why), bad.noAlt], [0, ["direction of flight", "location not understood: abeam the lake", "airports not known: MYSTERY SATS"], 1]);
+  // Airport groups named another way, and a group that only says "S46 Arrivals".
+  const gr = (o, groups) => vnasRules({ artcc: "ZSE", airportGroups: groups.map(([name, airportIds]) => ({ name, airportIds })), restrictions: [R({ owningFacilityId: "ZSE", ...o })] }).rules.map((x) => [[...x.airports].sort(), x.cond.any]);
+  assert.deepEqual(gr({ applicableAirports: ["DTW Satellites"] }, [["KDTW Sats", ["KYIP"]]]), [[["KYIP"], []]]);
+  assert.deepEqual(gr({ applicableAirports: ["S46 Arrivals"], groupName: "Paine/Seattle Area Arrivals" }, [["Paine/Seattle Area Arrivals", ["KSEA", "KPAE"]]]), [[["KPAE", "KSEA"], []]]);
+  assert.deepEqual(gr({ applicableAirports: ["P80 Arrivals"], groupName: "HHOOD#" }, [["HHOOD# STAR", ["KPDX"]]]), [[["KPDX"], [["HHOOD#"]]]]);
+  assert.deepEqual(gr({ applicableAirports: ["S46 Arrivals"], route: "KSEA, KTCM" }, []), [[["KSEA", "KTCM"], []]]);
+  assert.deepEqual(gr({ applicableAirports: ["DLH", "DLH SATS"] }, []), [[["DLH", "KDLH"], []]], "the part that is known");
+  // Either of two places; not on a STAR it can't take.
+  const ei = R({ locationRestriction: { type: "Fix", location: "NOPEE or ABCDE" } });
+  assert.deepEqual(txt(run([ei])), [["ABCDE", "aob", 230, false]]);
+  const un = R({ route: "UNABLE STAR" });
+  assert.deepEqual([txt(run([un])).length, txt(run([un]))[0][3], txt(run([un], f({ route: "ABCDE SAVVY SOOOP2" }))).length], [1, true, 0]);
   // Through the alert engine.
   const x = run([R()]), env = { artcc: "ZTL", mine: null, horizonMin: 30, inside: inC, vnas: () => x.hits };
   const al = loaAlerts(f(), x.pr, env);

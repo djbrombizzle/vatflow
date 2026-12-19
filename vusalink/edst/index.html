@@ -911,7 +911,9 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-scope b{color:#d8d63f;font-weight:normal}
 #dsidemenu .ds-list{max-height:min(340px,46vh);min-height:72px;overflow:auto}
 #dsidemenu .ds-empty{padding:20px 10px;color:#8a9088;text-align:center}
-#dsidemenu .ds-row{display:grid;grid-template-columns:34px 96px 1fr auto;gap:0 8px;padding:4px 8px;border-bottom:1px solid #222;cursor:pointer;align-items:baseline}
+#dsidemenu .ds-row{display:grid;grid-template-columns:48px 96px 1fr auto;gap:0 8px;padding:4px 8px;border-bottom:1px solid #222;cursor:pointer;align-items:baseline}
+#dsidemenu .ds-row.hd{position:sticky;top:0;z-index:1;cursor:default;background:#1c1c1c;color:#aeb6af;font-size:11px;padding:2px 8px}
+#dsidemenu .ds-row.hd .t{white-space:nowrap}
 #dsidemenu .ds-row:hover{background:#151515}
 #dsidemenu .ds-row.sel{background:#1c1c1c;outline:1px solid #777;outline-offset:-1px}
 #dsidemenu .ds-row .t{text-align:right;color:#aeb6af}
@@ -11057,14 +11059,14 @@ async function openRest(plan){
   placePop(document.getElementById('restmenu'),Math.max(8,window.innerWidth-790),90);
   if(!restMod){
     const info=document.getElementById('restInfo');info.textContent='Loading\u2026';
-    try{restMod=await import('../../shared/edst-restrictions.js?v=2');}
+    try{restMod=await import('../../shared/edst-restrictions.js?v=3');}
     catch(e){console.warn('Restrictions',e);info.textContent='The restrictions could not be loaded. Close the window and try again.';return;}
   }
   renderRest();
 }
 async function restCtx(art,cs){
   const fp=planFp(cs),a=planAc(cs),air=planAirborne(a);
-  const [M,ap]=await Promise.all([ensureTrialPath(),import('../../shared/fca-metering.js')]);
+  const [M,ap,RE]=await Promise.all([ensureTrialPath(),import('../../shared/fca-metering.js'),import('../../shared/route-engine.js')]);
   const shapes=restMod.shapesPath(art);
   if(shapes&&!restRings.has(art)){
     const r=await fetch('../../'+shapes);
@@ -11073,7 +11075,7 @@ async function restCtx(art,cs){
   await loadVnasFeed(false);
   const p=M.departurePath(fp.dep,fp.arr,fp.route),path=p?p.fixes:[];
   return {noPath:!p,flight:{callsign:cs,dep:fp.dep,arr:fp.arr,route:fp.route,type:fp.type,altitude:String(assigned[cs]!=null?assigned[cs]:fp.alt||''),rules:fp.rules},
-    ctx:{path,ahead:air?fixesAheadOfAircraft(path,a.lat,a.lon,a.hdg):path,here:air?[a.lat,a.lon]:null,ll:ap.getAirport,
+    ctx:{path,ahead:air?fixesAheadOfAircraft(path,a.lat,a.lon,a.hdg):path,here:air?[a.lat,a.lon]:null,ll:ap.getAirport,fix:n=>{const x=RE.resolveToken(n,{refLL:air?[a.lat,a.lon]:ap.getAirport(fp.dep)||null});return x&&x.ll;},
       inArtcc:(id,la,lo)=>scopeMod?scopeMod.pointInArtcc(id,la,lo):null,rings:restRings.get(art)||null,
       online:vnasFeed.controllers.length?restMod.onlineFacilities(vnasFeed.controllers):null}};
 }
@@ -13015,7 +13017,7 @@ const DS_OPTS=[
   ['deps','tool','LOAD: DEPARTURES','Count aircraft still on the ground too, with the sectors they will fly through'],
   ['prefiles','tool','LOAD: PREFILES','Count flight plans filed by pilots who haven\u2019t connected yet. Many never do'],
   ['split','tool','LOAD: ZDC SPLIT','ZDC only: whether one controller is enough, or the standard 2-way or 3-way split is needed'],
-  ['vnas','tool','VNAS RESTRICTIONS','ZTL test: altitude restrictions from the vNAS Airspace Manager, for centers without uploaded SOP / LOA data'],
+  ['vnas','tool','VNAS RESTRICTIONS','Altitude restrictions from the vNAS Airspace Manager, for every center but ZJX and ZDC, which have their own'],
   ['staff','tool','NEIGHBOR CHANGES','Controllers around you opening, closing or changing sectors'],
   ['brief','tool','RELIEF BRIEFING','A briefing for the next controller, ready to copy'],
   ['ODD','cat','EMERGENCY / DISCONNECT','7500, 7600, 7700 and aircraft that vanish in your airspace'],
@@ -13193,7 +13195,7 @@ function renderDside(){
           +`<span>${l.length?dsEsc(l.map(a=>a.text).join(' \u00b7 ')):x.noRoute?'ROUTE NOT READ: NOT CHECKED':x.next?dsEsc(x.next.state==='later'?'LATER: '+x.next.text+' IN '+Math.round(x.next.act):'MEETS '+x.next.text):'\u2014'}</span></div>`;
       }).join('');
   }else list.innerHTML=dsMsg?`<div class="ds-empty">${dsEsc(dsMsg)}</div>`:!n?'<div class="ds-empty">NOTHING COMING UP</div>'
-    :dsRes.alerts.map((a,i)=>{
+    :'<div class="ds-row hd"><span class="t" title="Minutes until it has to be acted on, for example when to issue the descent. When it reaches the restriction is in the gray line">ACT IN</span><span>ACID</span><span>WHAT</span></div>'+dsRes.alerts.map((a,i)=>{
       const sub=[a.off?a.off+' IS OFFLINE: YOURS TO ISSUE':'',dsAltNote(a),a.at!=null&&a.cat!=='CFR'&&a.cat!=='CONF'?'AT FIX IN '+Math.max(0,Math.round(a.at)):'',a.src.join(', '),a.ground?'STILL ON THE GROUND':'',a.more?'+'+a.more+' LATER':''].filter(Boolean).join(' \u00b7 ').replace('AT FIX IN',/^(\S+ LINE|TO \S+):/.test(a.text)?'AT THE LINE IN':a.text.startsWith('BDRY')?'BDRY IN':a.cat==='DV'?'SECTOR EXIT IN':'AT FIX IN');
       const say=a.cs===dsFocusCs?dsSay(a,art,sec):'',fx=a.cat==='MIT'&&dsMods&&dsOpt('fix')?dsMods.help.mitFix(a):'';
       return `<div class="ds-row${a.status==='due'?' due':''}${a.cs===dsFocusCs?' sel':''}" data-dsrow="${i}" title="${dsEsc(a.full)}">`
@@ -13208,9 +13210,9 @@ function renderDside(){
   vh.classList.toggle('hidden',!vn);vb.classList.toggle('hidden',!vn||!dsCfg.vnasOpen);
   if(vn){
     const d=v&&v.data;
-    vh.innerHTML=(dsCfg.vnasOpen?'\u25bc':'\u25b6')+' VNAS RESTRICTIONS FOR '+dsEsc(art)+' (TEST): '+(d?d.rules.length+' CHECKED \u00b7 '+d.skipped.length+' NOT CHECKED':v&&v.err?'':'LOADING')+(v&&v.err?' <b>'+dsEsc(v.err)+(d?', USING THE LAST COPY':'')+'</b>':d&&d.stale?' \u00b7 <b>OLD COPY, VNAS NOT REACHABLE</b>':'');
-    if(dsCfg.vnasOpen)vb.innerHTML=!d?'<div class="off">NONE YET</div>':`<div class="off">UPDATED IN VNAS ${dsEsc(String(d.at||'').slice(0,10))}. ${d.noAlt} MORE HAVE NO ALTITUDE (ROUTES, NOTES)</div>`
-      +(d.skipped.map(x=>`<div>${dsEsc(x.from.join('/')+'>'+x.to+' '+x.text)} <i>NOT CHECKED: ${dsEsc(x.why.toUpperCase())}</i></div>`).join('')||'<div class="off">EVERYTHING IS CHECKED</div>');
+    vh.innerHTML=(dsCfg.vnasOpen?'\u25bc':'\u25b6')+' VNAS RESTRICTIONS FOR '+dsEsc(art)+': '+(d?d.rules.length||d.skipped.length?d.rules.length+' CHECKED \u00b7 '+d.skipped.length+' NOT CHECKED':'NO ALTITUDES FOR THE CENTER IN VNAS YET':v&&v.err?'':'LOADING')+(v&&v.err?' <b>'+dsEsc(v.err)+(d?', USING THE LAST COPY':'')+'</b>':d&&d.stale?' \u00b7 <b>OLD COPY, VNAS NOT REACHABLE</b>':'');
+    if(dsCfg.vnasOpen)vb.innerHTML=!d?'<div class="off">NONE YET</div>':`<div class="off">UPDATED IN VNAS ${dsEsc(String(d.at||'').slice(0,10))}. ${d.noAlt} MORE HAVE NO ALTITUDE (ROUTES, NOTES)${d.other?', '+d.other+' ARE FOR ANOTHER FACILITY TO MEET':''}</div>`
+      +(d.skipped.map(x=>`<div>${dsEsc(x.from.join('/')+'>'+x.to+' '+x.text)} <i>NOT CHECKED: ${dsEsc(x.why.toUpperCase())}</i></div>`).join('')||(d.rules.length?'<div class="off">EVERYTHING IS CHECKED</div>':''));
   }
   const z=t=>new Date(t).toISOString().slice(11,16).replace(':','');
   const box=document.getElementById('dsNtml');
