@@ -152,6 +152,7 @@ is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it of
 - `shared/dside-core.js` (pure): altitude rules from SOP / LOA text, sector ownership, LOA / DV / MIT / CFR alerts, acknowledge.
   `shared/dside-ntml.js`: NTML text as data; a form it doesn't know is `raw` and is shown as "NOT CHECKED", never guessed.
   `shared/dside-live.js`: feeds and tables. A center gets LOA checks by an entry in `PACKS` (ZJX and ZDC now); every center gets MIT and CFR.
+- CENTER (`dsCfg.center`, or `?dside=ZJX`): watches a whole center with no position or sign-in. ALL A/C lists every aircraft checked, alert or not.
 - Tests `node scripts/test-dside.mjs`. Tuning: `node scripts/replay-dside.mjs [--sectors 78,15] [--at 180] [--list]` replays the recorded
   KMCO event of 9 Oct 2026. Run it after changing a threshold and compare the average number of alerts on screen.
 - It reads the raw VATSIM feed the page already has (`lastFeed()` in `edst-plans.js`), not the hub's list, which stops 20 NM outside the center.

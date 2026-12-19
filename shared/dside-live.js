@@ -111,7 +111,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
    * routeOf(cs) -> amended route | "", acked(cs, key), now}
    */
   function run(feed, opts = {}) {
-    if (!st.ready) return { alerts: [], streams: [], watched: 0 };
+    if (!st.ready) return { alerts: [], streams: [], traffic: [], watched: 0 };
     const now = opts.now || Date.now(), box = getArtccBounds(artcc);
     const flat = box.flat(3).filter(Number.isFinite), [s, w, n, e] = flat;
     const nearBox = (la, lo) => la > s - NEAR_DEG && la < n + NEAR_DEG && lo > w - NEAR_DEG && lo < e + NEAR_DEG;
@@ -134,7 +134,10 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       f.filed = num(fp.altitude);
       f.cleared = opts.cleared ? opts.cleared(cs) ?? null : null;
       const all = anchors(f.dep, f.arr, f.route);
-      if (all.length < 2) continue;
+      if (all.length < 2) {                            // route not readable: listed in the traffic, not checked
+        if (inside(f.lat, f.lon)) flights.push({ ...f, all: [], ahead: [], passes: true });
+        continue;
+      }
       f.all = all.map(onPath);
       f.ahead = trimAnchorsAhead(all, { lat: f.lat, lon: f.lon, hdg: f.hdg }).filter((a) => a.kind !== "now" && a.ll).map(onPath);
       f.passes = inside(f.lat, f.lon) || densify(f.all.map((a) => [a.lat, a.lon]), 0.4).some(([la, lo]) => inside(la, lo));
