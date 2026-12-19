@@ -861,7 +861,8 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-load{display:grid;grid-template-columns:84px 44px 64px 64px 64px 64px 1fr;gap:0 8px;padding:2px 8px;border-bottom:1px solid #1a1a1a}
 #dsidemenu .ds-load[data-dssec]{cursor:pointer}
 #dsidemenu .ds-load[data-dssec]:hover{background:#151515}
-#dsidemenu .ds-load i,#dsidemenu .ds-dep i{font-style:normal;color:#6fb7b2}
+#dsidemenu .ds-load .nil{color:#555}
+#dsidemenu .ds-load .dep,#dsidemenu .ds-dep i{font-style:normal;color:#6fb7b2}
 #dsidemenu .ds-who{padding:3px 8px 5px 24px;background:#111;border-bottom:1px solid #1a1a1a;font-size:12px;color:#d2d2cd;display:flex;flex-wrap:wrap;gap:2px 16px}
 #dsidemenu .ds-lh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px;background:#1c1c1c;border-bottom:1px solid #444;color:#aeb6af;font-size:11px}
 #dsidemenu .ds-lh button.on{background:#4a4a4a;color:#fff;border-color:#aaa}
@@ -12337,11 +12338,12 @@ function renderDside(){
   if(view==='load'&&!dsMsg){
     const lim=+dsCfg.loadAt||15,t=m=>new Date(Date.now()+m*60000).toISOString().slice(11,16).replace(':','');
     const deps=dsOpt('deps'),dl=deps?dsRes.departures:[],cnt=dl.filter(x=>x.counted).length;
-    const cell=(r,k)=>`<span>${r[k]}${r.dep[k]?` <i title="${r.dep[k]} of them still on the ground">(${r.dep[k]})</i>`:''}</span>`;
-    list.innerHTML='<div class="ds-lh"><span>'+(deps?'ALL AIRCRAFT <i style="font-style:normal;color:#6fb7b2">(STILL ON THE GROUND)</i>':'AIRBORNE ONLY')+' \u00b7 11,000 FT AND UP \u00b7 CLICK A SECTOR FOR WHO</span>'
+    // One number per cell: teal when some of them are still on the ground (how many: tooltip, or click the sector).
+    const num=(n,d,tail='')=>`<span class="${n?(d?'dep':''):'nil'}"${d?` title="${d} of ${n} still on the ground"`:''}>${n}${tail}</span>`,cell=(r,k)=>num(r[k],r.dep[k]);
+    list.innerHTML='<div class="ds-lh"><span>'+(deps?'<i style="font-style:normal;color:#6fb7b2">TEAL</i> = INCLUDES DEPARTURES NOT OFF YET':'AIRBORNE ONLY')+' \u00b7 11,000 FT AND UP \u00b7 CLICK A SECTOR FOR WHO</span>'
       +`<button type="button" data-dsdeps aria-pressed="${deps}" class="${deps?'on':''}">DEPARTURES</button></div>`
-      +'<div class="ds-load hd"><span>SECTOR</span><span>NOW</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span><span>PEAK</span></div>'
-      +dsRes.load.map((r,i)=>`<div class="ds-load${r.peak>=lim&&(i||dsRes.load.length===1)?' hot':''}" data-dssec="${dsEsc(r.name)}"><span>${dsEsc(r.name)}</span><span>${r.now}</span>${cell(r,'in15')}${cell(r,'in30')}${cell(r,'in45')}${cell(r,'in60')}<span>${r.peak}${r.peakDep?` <i>(${r.peakDep})</i>`:''}${r.peakAt?' AT '+t(r.peakAt):' NOW'}</span></div>`
+      +'<div class="ds-load hd"><span>SECTOR</span><span>NOW</span>'+[15,30,45,60].map(m=>`<span>${t(m)}</span>`).join('')+'<span>PEAK</span></div>'
+      +dsRes.load.map((r,i)=>`<div class="ds-load${r.peak>=lim&&(i||dsRes.load.length===1)?' hot':''}" data-dssec="${dsEsc(r.name)}"><span>${dsEsc(r.name)}</span>${num(r.now,0)}${cell(r,'in15')}${cell(r,'in30')}${cell(r,'in45')}${cell(r,'in60')}${num(r.peak,0,r.peakAt?' AT '+t(r.peakAt):' NOW')}</div>`
         +(dsSecOpen===r.name?`<div class="ds-who">${r.who.map(w=>`<span>${w.dep?'<i style="font-style:normal;color:#6fb7b2">'+dsEsc(w.cs)+'</i>':dsEsc(w.cs)} ${w.from?t(w.from):'NOW'}${w.to>w.from?'-'+t(w.to):''}</span>`).join('')||'NOBODY'}</div>`:'')).join('')
       +(deps?`<div class="ds-lh"><span>DEPARTURES: ${cnt} COUNTED${dl.length>cnt?', '+(dl.length-cnt)+' NOT (PARKED, P-TIME MISSING OR LONG PAST)':''}</span><span>TIMES ARE ESTIMATES</span></div>`
         +(dl.map(x=>`<div class="ds-dep${x.counted?'':' old'}"><span>${dsEsc(x.cs)}</span><span>${dsEsc(x.dep.replace(/^K/,'')+'-'+x.arr.replace(/^K/,''))}</span><span>${x.state}${x.state==='PARKED'&&x.ptime?' P'+dsEsc(x.ptime):''}</span><span>${x.counted?'OFF '+t(x.offMin):'---'}</span><span>${x.plan.map(s=>dsEsc(s.s)+(x.counted?' <i>'+t(s.from)+'</i>':'')).join(' \u203a ')}</span></div>`).join('')||'<div class="ds-empty">NO DEPARTURES HEADED FOR THESE SECTORS</div>'):'');
