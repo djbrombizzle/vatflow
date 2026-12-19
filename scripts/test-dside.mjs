@@ -2,9 +2,10 @@
 //   node scripts/test-dside.mjs
 import assert from "node:assert/strict";
 import { parseRestriction, destCovers, classCovered } from "../shared/dside-ntml.js";
-import { parseAltRule, altStatus, actNm, project, rowIsOurs, sectorSet, loaAlerts, mitAlerts, cfrAlerts, buildDside, isAcked, setAck, distNm } from "../shared/dside-core.js";
+import { parseAltRule, altStatus, actNm, project, rowIsOurs, sectorSet, loaAlerts, mitAlerts, cfrAlerts, rerouteAlerts, receiver, onRoute, buildDside, isAcked, setAck, distNm } from "../shared/dside-core.js";
 import { ROWS as ZJX } from "../shared/zjx-sop-data.js";
 import { ROWS as ZDC } from "../shared/zdc-sop-data.js";
+import { sectorOwners } from "../shared/dside-live.js";
 import { offlineDside, eventData, feedAt } from "./replay-dside.mjs";
 
 let passed = 0;
@@ -167,6 +168,50 @@ await t("MIT: props excluded; AS ONE joins two fixes, otherwise each is its own 
   const one = trail("A1", 31.2, { ahead: [{ name: "CCCCC", lat: 29, lon: -83 }] }), two = trail("B1", 31.3, { ahead: [{ name: "DDDDD", lat: 29, lon: -83 }] });
   assert.equal(mitAlerts([one, two], [ntml("RSW VIA CCCCC/DDDDD 20 MIT PER ROUTE")], env()).alerts.length, 0);
   assert.equal(mitAlerts([one, two], [ntml("RSW VIA CCCCC/DDDDD 20 MIT AS ONE")], env()).alerts.length, 1);
+});
+await t("NTML: sector, reroute and departure forms (KMCO, 18 Dec 2026)", () => {
+  const p = parseRestriction;
+  let r = p("MCO via ZJX78COMBINED/ZJX17COMBINED 25 MIT AS ONE VOLUME:VOLUME EXCL:PROPS");
+  assert.deepEqual([r.kind, r.sectors, r.points, r.nm, r.asOne], ["mit", [{ artcc: "ZJX", sector: "78" }, { artcc: "ZJX", sector: "17" }], [], 25, true]);
+  r = p("MCO via ALYNA STOP RRTE SNFLD/GTOUT VOLUME:VOLUME EXCL:PROPS");
+  assert.deepEqual([r.kind, r.dests, r.off, r.onto, r.noProps], ["reroute", ["MCO"], [["ALYNA"]], [["SNFLD"], ["GTOUT"]], true]);
+  r = p("MCO via MJKAL JAFAR3 STOP RRTE ZJAYX GRNCH5 EXCL:PROPS");
+  assert.deepEqual([r.off, r.onto], [[["MJKAL", "JAFAR3"]], [["ZJAYX", "GRNCH5"]]]);
+  assert.deepEqual(p("MCO via DEFUN STOP RRTE BLVNS Y280 CHRGE PRICY5").onto, [["BLVNS", "Y280", "CHRGE", "PRICY5"]]);
+  r = p("CLT DEPS TO MCO via ZJX66COMBINED 20 MIT AS ONE VOLUME:VOLUME EXCL:NONE");
+  assert.deepEqual([r.kind, r.from.airports, r.dests, r.sectors[0].sector, r.noProps], ["mit", ["CLT"], ["MCO"], "66", false]);
+  r = p("JAX DEPS TO MCO CFR VOLUME:VOLUME");
+  assert.deepEqual([r.kind, r.from.airports, r.dests], ["cfr", ["JAX"], ["MCO"]]);
+  assert.equal(p("MCO via ZJX78COMBINED/GRNCH 25 MIT").kind, "raw", "a sector and a fix together: not guessed");
+  assert.equal(p("MCO via ALYNA STOP").kind, "raw");
+});
+await t("MIT to a sector: whoever works it, with the sectors combined on that position", () => {
+  // South of our line at lat 30: ZMA 33 first, then 78 (west) and 66 (east) further on.
+  const areas = [{ num: "33", rings: box(29, 30, -84, -80), floor: 240, ceiling: 600 }, { num: "78", rings: box(27, 29, -84, -82), floor: 240, ceiling: 600 }, { num: "66", rings: box(27, 29, -82, -80), floor: 240, ceiling: 600 }];
+  const after = [{ lat: 29.8, lon: -83 }, { lat: 28.5, lon: -83 }];
+  const own = (o) => new Map(Object.entries(o));
+  assert.equal(receiver(after, areas, own({ 78: "A", 66: "B" }), 350), "A", "nobody known on 33: passed over");
+  assert.equal(receiver(after, areas, own({ 33: "A", 78: "A", 66: "B" }), 350), "A", "33 combined on 78");
+  assert.equal(receiver(after, areas, own({ 33: "C", 78: "A" }), 350), "C", "33 has its own controller");
+  const it = [ntml("RSW VIA ZMA78COMBINED 20 MIT")];
+  const run = (owners) => mitAlerts([trail("LEAD1", 31.2), trail("FOL1", 31.2 + 10 / 60)], it, env({ nextCenter: (id) => (id === "ZMA" ? { areas, owners } : null) }));
+  assert.match(run(own({ 78: "A" })).alerts[0].text, /^TO ZMA78: (9|10) NM BEHIND LEAD1, NEED 20$/);
+  assert.equal(run(own({ 33: "C", 78: "A" })).alerts.length, 0);
+  assert.equal(mitAlerts([], it, env({ nextCenter: () => null })).streams[0].kind, "raw", "no sector shapes: says not checked");
+  const c = (callsign, ...ids) => ({ artccId: "ZJX", vatsimData: { callsign }, positions: ids.map((s) => ({ isActive: true, eramData: { sectorId: s } })) });
+  assert.deepEqual([...sectorOwners([c("JAX_78_CTR", "78", "33"), { ...c("X", "5"), artccId: "ZTL" }], "ZJX")], [["78", "JAX_78_CTR"], ["33", "JAX_78_CTR"]]);
+});
+await t("reroute: stopped route filed, not yet flown past, new route not filed", () => {
+  const it = [ntml("RSW VIA AAAAA PUMPP2 STOP RRTE CCCCC PUMPP2/DDDDD EXCL:PROPS")], e = env();
+  const run = (o, ground) => { const f = ship({ route: "XXX AAAAA PUMPP1", ...o }); return ground ? rerouteAlerts([], [f], it, e) : rerouteAlerts([{ f, pr: project(f, inside), passes: true }], [], it, e); };
+  const r = run({});
+  assert.equal(r.alerts[0].text, "AAAAA PUMPP2 STOPPED: REROUTE CCCCC PUMPP2 OR DDDDD"); assert.equal(r.found.get("m1"), 1);
+  assert.ok(onRoute({ route: "A J1 AAAAA/N0450F350 PUMPP3" }, ["AAAAA", "PUMPP2"]), "any STAR number, speed/level suffix");
+  assert.equal(run({ route: "XXX AAAAA OTHER1" }).alerts.length, 0, "both words needed");
+  assert.equal(run({ route: "XXX AAAAA DDDDD PUMPP1" }).alerts.length, 0, "already has the new one");
+  assert.equal(run({ lat: 30.3, all: [{ name: "AAAAA", lat: 30.5, lon: -83 }], ahead: [{ name: "BBBBB", lat: 28, lon: -83 }] }).alerts.length, 0, "past it");
+  assert.equal(run({ type: "DH8D" }).alerts.length, 0); assert.equal(run({ arr: "KTPA" }).alerts.length, 0);
+  assert.equal(run({ dep: "KJAX" }, true).alerts[0].ground, true); assert.equal(run({ dep: "KATL" }, true).alerts.length, 0);
 });
 await t("CFR: departures the restriction names, from 30 minutes before it starts", () => {
   const g = [{ callsign: "SWA1", dep: "KJAX", arr: "KORD", type: "B738", lat: 30.5, lon: -81.7 }, { callsign: "SWA2", dep: "KATL", arr: "KORD", type: "B738", lat: 33.6, lon: -84.4 }];
