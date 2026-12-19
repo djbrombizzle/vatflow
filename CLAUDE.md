@@ -143,6 +143,21 @@ The other user of `mcaExecute` is the EDST MCA itself. The CRC `.openurl` aliase
 intent they used were removed in Nov 2026 (vUSALink App and Lite replace them); don't bring back a URL that sends
 CPDLC.
 
+## vUSAlink EDST: Virtual D-Side (beta)
+
+The `D-SIDE` window (`#dsidemenu`, section "Virtual D-Side" in the EDST page). Hidden, and none of its modules load, until the page
+is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it off). Remove that gate in `dsideOn` to release it.
+
+- Advisory only: it never uplinks, amends or types into CRC. A click on an LOA alert opens the normal altitude menu. Keep it that way.
+- `shared/dside-core.js` (pure): altitude rules from SOP / LOA text, sector ownership, LOA / DV / MIT / CFR alerts, acknowledge.
+  `shared/dside-ntml.js`: NTML text as data; a form it doesn't know is `raw` and is shown as "NOT CHECKED", never guessed.
+  `shared/dside-live.js`: feeds and tables. A center gets LOA checks by an entry in `PACKS` (ZJX and ZDC now); every center gets MIT and CFR.
+- Tests `node scripts/test-dside.mjs`. Tuning: `node scripts/replay-dside.mjs [--sectors 78,15] [--at 180] [--list]` replays the recorded
+  KMCO event of 9 Oct 2026. Run it after changing a threshold and compare the average number of alerts on screen.
+- It reads the raw VATSIM feed the page already has (`lastFeed()` in `edst-plans.js`), not the hub's list, which stops 20 NM outside the center.
+- Alerts say "verify" when the EDST doesn't know the assigned altitude (`clearedAlt`), "due" only when it does.
+- `dsideByCs` and `dsideAck` are declared with the board state (rows read them during start-up); `dsideAck` is in `pruneOldFlights`' `stores`.
+
 ## FSM tab (fsm.html) and the Command Center
 
 The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) open `fsm.html?apt=…[&gdt=1]` in a tab named
