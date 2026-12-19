@@ -48,14 +48,16 @@ const airborneAt = (f, pr) => (min) => {
 
 /* Departures: rough climb and speed by class, to tell which sectors they reach and when. */
 const PERF = { jet: { fl: 20, low: 250, mid: 360, kt: 450 }, turboprop: { fl: 14, low: 200, mid: 240, kt: 270 }, piston: { fl: 7, low: 110, mid: 140, kt: 150 } };
-export const TAXI_MIN = 8, PARKED_MIN = 15;        // minutes to wheels-up
+export const TAXI_MIN = 8, PARKED_MIN = 15, PREFILE_MIN = 20;        // minutes to wheels-up
 export const OLD_PTIME_MS = 30 * 60000;            // parked this long past its P-time: it may never go, so it isn't counted
 
 /**
  * When a flight on the ground takes off: {at (ms), state: "TAXI" | "PARKED", counted}. Taxiing: in TAXI_MIN. Parked: its
- * P-time, or PARKED_MIN from now if that is later. f: {gs, deptime}; filed: its P-time in ms or null.
+ * P-time, or PARKED_MIN from now if that is later. A prefile (not connected yet): 10 minutes after its P-time, or PREFILE_MIN
+ * from now. f: {gs, prefile}; filed: its P-time in ms or null.
  */
 export function wheelsUp(f, filed, now) {
+  if (f.prefile) return { at: Math.max((filed ?? 0) + 10 * 60000, now + PREFILE_MIN * 60000), state: "PREFILE", counted: filed != null && now - filed <= OLD_PTIME_MS };
   if (f.gs >= 5) return { at: now + TAXI_MIN * 60000, state: "TAXI", counted: true };
   return { at: Math.max(filed ?? 0, now + PARKED_MIN * 60000), state: "PARKED", counted: filed != null && now - filed <= OLD_PTIME_MS };
 }

@@ -163,7 +163,8 @@ is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it of
   The frequency check needs a position (hub `pilotFreqs`) and says nothing about an aircraft whose frequency isn't known.
 - LOAD: one hour, airborne plus departures (`DEPARTURES` button = `DS_OPTS` `deps`). A departure is an aircraft on the ground at its filed origin: taxiing = off in
   `TAXI_MIN`, parked = its P-time or `PARKED_MIN` from now, whichever is later; without a P-time, or 30 min past it while parked, it's listed but not counted.
-  `sectorPlan` = the sectors it goes through. Prefiles, EDCTs and ground stops aren't used. The "over the limit" notice looks 30 minutes ahead only (`soon`).
+  `PREFILES` button (`prefiles`, off by default): pilots not connected yet, off 10 min after the P-time or `PREFILE_MIN` from now; old ones are dropped.
+  `sectorPlan` = the sectors it goes through. EDCTs and ground stops aren't used. The "over the limit" notice looks 30 minutes ahead only (`soon`).
 - Steady alerts: climb / descent comes from real feed updates only (`last_updated`; the same feed is often served twice); an alert on screen
   gets `KEEP_MIN` past the horizon, a MIT alert stays until the whole restriction is back, and `steady` in dside-live holds one for a minute.
   Changing a setting calls `forget()`. Whole center with CENTER typed also shows rows between its own sectors (`inner`); working it alone doesn't.

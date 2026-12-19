@@ -134,7 +134,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
    * routeOf(cs) -> amended route | "", acked(cs, key), now,
    * inner: rows between the center's own sectors too (watching it, not working it),
    * vnas: the vNAS feed's controllers, me: our callsign, freqs: see freqAlerts (null: not on a position),
-   * tools: {load, loadAt, deps, staff, rank} (false: off)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
+   * tools: {load, loadAt, deps, staff, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
    */
   function run(feed, opts = {}) {
     if (!st.ready) return { alerts: [], streams: [], traffic: [], notices: [], load: [], departures: [], staff: new Map(), watched: 0 };
@@ -233,8 +233,16 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     }
     notices = notices.filter((x) => x.until > now && !(x.kind === "STAFF" && tools.staff === false) && !(x.kind === "ODD" && cats.ODD === false));
     const areas = st.shapes && st.shapes.areas, deps = [], departures = [];
-    if (tools.load !== false && tools.deps !== false) {
-      for (const f of ground) {
+    if (tools.load !== false && (tools.deps !== false || tools.prefiles)) {
+      const onNet = new Set((feed.pilots || []).map((p) => String(p.callsign || "").toUpperCase())), waiting = tools.deps === false ? [] : [...ground];
+      for (const p of (tools.prefiles && feed.prefiles) || []) {                  // at its airport, until the pilot connects
+        const fp = p.flight_plan, cs = String(p.callsign || "").toUpperCase(), q = fp && ll(String(fp.departure || "").toUpperCase());
+        if (!q || !fp.arrival || fp.flight_rules === "V" || onNet.has(cs) || !nearBox(q[0], q[1])) continue;
+        const f = { callsign: cs, dep: fp.departure.toUpperCase(), arr: fp.arrival.toUpperCase(), type: fp.aircraft_faa || fp.aircraft_short || fp.aircraft || "",
+          altitude: fp.altitude, route: fp.route || "", lat: q[0], lon: q[1], gs: 0, deptime: fp.deptime, prefile: true };
+        if (wheelsUp(f, hhmmToMs(f.deptime, now), now).counted) waiting.push(f);  // old ones aren't even listed: most never connect
+      }
+      for (const f of waiting) {
         const q = ll(f.dep);
         if (!q || distNm(f.lat, f.lon, q[0], q[1]) > 6) continue;               // landed somewhere, or not at its airport
         const all = anchors(f.dep, f.arr, f.route);

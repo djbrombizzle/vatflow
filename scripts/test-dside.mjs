@@ -317,6 +317,12 @@ await t("load: departures get a takeoff time, climb, and count in the sectors th
   assert.deepEqual(r.load[0].who.map((w) => w.cs).sort(), ["CLT", "TAX"]);
   const off = run({ deps: false });
   assert.deepEqual([off.departures.length, off.load[0].peak], [0, 0], "switched off");
+  const pf = (callsign, deptime) => ({ callsign, flight_plan: { ...pilots[0].flight_plan, deptime } });
+  const feed = { pilots, controllers: [], prefiles: [pf("PRE", "1410"), pf("STALE", "1200"), pf("TAX", "1410")] };
+  const look = (tools) => d.run(feed, { now, horizonMin: 30, cats: {}, tools }).departures.filter((x) => x.state === "PREFILE");
+  assert.equal(look({}).length, 0, "prefiles are off unless asked for");
+  const p = look({ prefiles: true, deps: false });
+  assert.deepEqual(p.map((x) => [x.cs, x.offMin]), [["PRE", 20]], "not an old one, nor one already connected");
 });
 await t("helper: neighbors opening and closing, without false alarms on one missed update", () => {
   const c = (cs, id, ...sec) => ({ artccId: id, vatsimData: { callsign: cs }, positions: sec.map((x) => ({ isActive: true, eramData: { sectorId: x } })) });

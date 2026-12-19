@@ -865,8 +865,9 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-load .dep,#dsidemenu .ds-dep i{font-style:normal;color:#6fb7b2}
 #dsidemenu .ds-who{padding:3px 8px 5px 24px;background:#111;border-bottom:1px solid #1a1a1a;font-size:12px;color:#d2d2cd;display:flex;flex-wrap:wrap;gap:2px 16px}
 #dsidemenu .ds-lh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px;background:#1c1c1c;border-bottom:1px solid #444;color:#aeb6af;font-size:11px}
+#dsidemenu .ds-lh .ds-lb{white-space:nowrap}
 #dsidemenu .ds-lh button.on{background:#4a4a4a;color:#fff;border-color:#aaa}
-#dsidemenu .ds-dep{display:grid;grid-template-columns:100px 110px 140px 1fr;gap:0 8px;padding:3px 8px;border-bottom:1px solid #1a1a1a;color:#d2d2cd}
+#dsidemenu .ds-dep{display:grid;grid-template-columns:100px 110px 170px 1fr;gap:0 8px;padding:3px 8px;border-bottom:1px solid #1a1a1a;color:#d2d2cd}
 #dsidemenu .ds-dep span:nth-child(5){grid-column:1/-1;padding-left:16px}
 #dsidemenu .ds-dep.old{color:#777}
 #dsidemenu .ds-load.hd{color:#aeb6af;font-size:11px;position:sticky;top:0;background:#000}
@@ -12195,6 +12196,7 @@ const DS_OPTS=[
   ['CONF','cat','NOT DESCENDING','Assigned the altitude, should be on the way down, still level'],
   ['load','tool','LOAD FORECAST','Aircraft per sector over the next hour'],
   ['deps','tool','LOAD: DEPARTURES','Count aircraft still on the ground too, with the sectors they will fly through'],
+  ['prefiles','tool','LOAD: PREFILES','Count flight plans filed by pilots who haven\u2019t connected yet. Many never do'],
   ['staff','tool','NEIGHBOR CHANGES','Controllers around you opening, closing or changing sectors'],
   ['brief','tool','RELIEF BRIEFING','A briefing for the next controller, ready to copy'],
   ['ODD','cat','EMERGENCY / DISCONNECT','7500, 7600, 7700 and aircraft that vanish in your airspace'],
@@ -12202,7 +12204,7 @@ const DS_OPTS=[
   ['script','tool','WHAT TO SAY','Click an alert for the line to say to the other controller'],
   ['inner','tool','SECTOR TO SECTOR','With CENTER typed: restrictions between its own sectors too. Off: only what leaves the center'],
   ['rank','tool','URGENT FIRST','Most urgent on top. Off: by time only']];
-const DS_OFF={OFFR:1};
+const DS_OFF={OFFR:1,prefiles:1};
 function dsOpt(k){
   const o=DS_OPTS.find(x=>x[0]===k),v=((o[1]==='cat'?dsCfg.cats:dsCfg.tools)||{})[k];
   return v===undefined?!DS_OFF[k]:v!==false;
@@ -12269,7 +12271,7 @@ async function dsideTick(){
     if(cfg!==dsCfgRun){dsCfgRun=cfg;dsEng.forget();}          // a changed setting shows at once
     const res=dsEng.run(f.raw,{mine:dsSectors(art).list,inner:!!dsCenterId(dsCfg.center)&&dsOpt('inner'),horizonMin:+dsCfg.ahead||20,cats:dsCats(),vnas:vnasFeed.controllers,me:myPosition.callsign,
       freqs:!dsCenterId(dsCfg.center)&&myPosition.freqMhz!=null&&Number.isFinite(myPosition.freqMhz)?{mine:myPosition.freqMhz,of:cs=>pilotFreqs.get(cs)||null}:null,
-      tools:{load:dsOpt('load'),deps:dsOpt('deps'),loadAt:+dsCfg.loadAt||15,staff:dsOpt('staff'),rank:dsOpt('rank')},
+      tools:{load:dsOpt('load'),deps:dsOpt('deps'),prefiles:dsOpt('prefiles'),loadAt:+dsCfg.loadAt||15,staff:dsOpt('staff'),rank:dsOpt('rank')},
       cleared:cs=>blockAlt[cs]?blockAlt[cs][1]:clearedAlt(cs),
       routeOf:cs=>routeAmends[cs]?planFp(cs).route:'',
       acked:(cs,k)=>dsMods.core.isAcked(dsideAck,cs,k)});
@@ -12337,16 +12339,16 @@ function renderDside(){
   const list=document.getElementById('dsList');
   if(view==='load'&&!dsMsg){
     const lim=+dsCfg.loadAt||15,t=m=>new Date(Date.now()+m*60000).toISOString().slice(11,16).replace(':','');
-    const deps=dsOpt('deps'),dl=deps?dsRes.departures:[],cnt=dl.filter(x=>x.counted).length;
+    const deps=dsOpt('deps'),pre=dsOpt('prefiles'),dl=dsRes.departures.filter(x=>x.state==='PREFILE'?pre:deps),cnt=dl.filter(x=>x.counted).length;
     // One number per cell: teal when some of them are still on the ground (how many: tooltip, or click the sector).
     const num=(n,d,tail='')=>`<span class="${n?(d?'dep':''):'nil'}"${d?` title="${d} of ${n} still on the ground"`:''}>${n}${tail}</span>`,cell=(r,k)=>num(r[k],r.dep[k]);
-    list.innerHTML='<div class="ds-lh"><span>'+(deps?'<i style="font-style:normal;color:#6fb7b2">TEAL</i> = INCLUDES DEPARTURES NOT OFF YET':'AIRBORNE ONLY')+' \u00b7 11,000 FT AND UP \u00b7 CLICK A SECTOR FOR WHO</span>'
-      +`<button type="button" data-dsdeps aria-pressed="${deps}" class="${deps?'on':''}">DEPARTURES</button></div>`
+    list.innerHTML='<div class="ds-lh"><span>'+(deps||pre?'<i style="font-style:normal;color:#6fb7b2">TEAL</i> = SOME NOT OFF YET':'AIRBORNE ONLY')+' \u00b7 11,000 FT AND UP \u00b7 CLICK A SECTOR FOR WHO</span>'
+      +`<span class="ds-lb"><button type="button" data-dsload="deps" aria-pressed="${deps}" class="${deps?'on':''}" title="Count aircraft on the ground at their departure airport">DEPARTURES</button> <button type="button" data-dsload="prefiles" aria-pressed="${pre}" class="${pre?'on':''}" title="Count flight plans whose pilot hasn't connected yet. Many never do">PREFILES</button></span></div>`
       +'<div class="ds-load hd"><span>SECTOR</span><span>NOW</span>'+[15,30,45,60].map(m=>`<span>${t(m)}</span>`).join('')+'<span>PEAK</span></div>'
       +dsRes.load.map((r,i)=>`<div class="ds-load${r.peak>=lim&&(i||dsRes.load.length===1)?' hot':''}" data-dssec="${dsEsc(r.name)}"><span>${dsEsc(r.name)}</span>${num(r.now,0)}${cell(r,'in15')}${cell(r,'in30')}${cell(r,'in45')}${cell(r,'in60')}${num(r.peak,0,r.peakAt?' AT '+t(r.peakAt):' NOW')}</div>`
         +(dsSecOpen===r.name?`<div class="ds-who">${r.who.map(w=>`<span>${w.dep?'<i style="font-style:normal;color:#6fb7b2">'+dsEsc(w.cs)+'</i>':dsEsc(w.cs)} ${w.from?t(w.from):'NOW'}${w.to>w.from?'-'+t(w.to):''}</span>`).join('')||'NOBODY'}</div>`:'')).join('')
-      +(deps?`<div class="ds-lh"><span>DEPARTURES: ${cnt} COUNTED${dl.length>cnt?', '+(dl.length-cnt)+' NOT (PARKED, P-TIME MISSING OR LONG PAST)':''}</span><span>TIMES ARE ESTIMATES</span></div>`
-        +(dl.map(x=>`<div class="ds-dep${x.counted?'':' old'}"><span>${dsEsc(x.cs)}</span><span>${dsEsc(x.dep.replace(/^K/,'')+'-'+x.arr.replace(/^K/,''))}</span><span>${x.state}${x.state==='PARKED'&&x.ptime?' P'+dsEsc(x.ptime):''}</span><span>${x.counted?'OFF '+t(x.offMin):'---'}</span><span>${x.plan.map(s=>dsEsc(s.s)+(x.counted?' <i>'+t(s.from)+'</i>':'')).join(' \u203a ')}</span></div>`).join('')||'<div class="ds-empty">NO DEPARTURES HEADED FOR THESE SECTORS</div>'):'');
+      +(deps||pre?`<div class="ds-lh"><span>${deps?'DEPARTURES':'PREFILES'}${deps&&pre?' AND PREFILES':''}: ${cnt} COUNTED${dl.length>cnt?', '+(dl.length-cnt)+' NOT (PARKED, P-TIME MISSING OR LONG PAST)':''}</span><span>TIMES ARE ESTIMATES</span></div>`
+        +(dl.map(x=>`<div class="ds-dep${x.counted?'':' old'}"><span>${dsEsc(x.cs)}</span><span>${dsEsc(x.dep.replace(/^K/,'')+'-'+x.arr.replace(/^K/,''))}</span><span>${x.state}${x.state!=='TAXI'&&x.ptime?' P'+dsEsc(x.ptime):''}</span><span>${x.counted?'OFF '+t(x.offMin):'---'}</span><span>${x.plan.map(s=>dsEsc(s.s)+(x.counted?' <i>'+t(s.from)+'</i>':'')).join(' \u203a ')}</span></div>`).join('')||'<div class="ds-empty">NONE HEADED FOR THESE SECTORS</div>'):'');
   }else if(view==='brief'&&!dsMsg&&dsMods){
     const sel=window.getSelection();             // don't redraw under a selection being copied
     if(!(sel&&!sel.isCollapsed&&list.contains(sel.anchorNode)))list.innerHTML='<div class="ds-copybar"><button type="button" data-dscopy="brief">COPY BRIEFING</button></div><div class="ds-brief" id="dsBrief">'+dsEsc(dsBriefText(art,sec))+'</div>';
@@ -12422,7 +12424,8 @@ function dsidePut(a,until){
     if(e.target.closest('#dsOpts'))return;
     const nt=e.target.closest('[data-dsnote]');
     if(nt){const k=nt.dataset.dsnote;dsMods.core.setAck(dsideAck,'*',k,Date.now()+30*60000);LS.set('vedst_dside_ack',dsideAck);dsRes={...dsRes,notices:dsRes.notices.filter(x=>x.key!==k)};renderDside();return;}
-    if(e.target.closest('[data-dsdeps]')){dsSetOpt('deps',!dsOpt('deps'));dsSave();renderDside();if(!$d('dsOpts').classList.contains('hidden'))renderDsOpts();dsideTick();return;}
+    const lb=e.target.closest('[data-dsload]');
+    if(lb){dsSetOpt(lb.dataset.dsload,!dsOpt(lb.dataset.dsload));dsSave();renderDside();if(!$d('dsOpts').classList.contains('hidden'))renderDsOpts();dsideTick();return;}
     const sc=e.target.closest('[data-dssec]');
     if(sc){dsSecOpen=dsSecOpen===sc.dataset.dssec?'':sc.dataset.dssec;renderDside();return;}
     const cp=e.target.closest('[data-dscopy]');
