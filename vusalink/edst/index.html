@@ -823,6 +823,46 @@ td.eh-bk{text-align:center;min-width:14px}
 #edstbar .etb-btn.active-gpd{background:#2e5a5a;border-color:var(--teal);color:#9fe6e0}
 
 /* GI (General Information) popup */
+#edstbar .etb-btn.hidden,#crcbar .etb-btn.hidden{display:none!important}
+.etb-btn.ds-due{border-color:#d8d63f!important;color:#d8d63f!important}
+.ds-mark{margin-left:4px;padding:0 3px;color:#aeb6af;border:1px solid #6a6a6a;cursor:pointer;font-size:.8em;line-height:1.1}
+.ds-mark.due{color:#d8d63f;border-color:#d8d63f}
+.ds-mark:hover{border-color:#fff}
+#dsidemenu.edst-pop{
+  position:absolute;z-index:65;width:min(660px,96vw);background:#000;border:1px solid #cfcfcf;
+  font-family:'ERAM','EDST','EDSTv2',Consolas,monospace;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.85);color:#f0f0ec;
+}
+#dsidemenu .edst-pop-hdr{display:flex;justify-content:space-between;align-items:center;background:#5a5a5a;color:#fff;
+  padding:2px 6px;border-bottom:1px solid #cfcfcf;touch-action:none;cursor:move;user-select:none}
+#dsidemenu .edst-pop-hdr i{font-style:normal;color:#d8d63f;font-size:11px;margin-left:4px}
+#dsidemenu .edst-pop-hdr .x{cursor:pointer;padding:0 4px}
+#dsidemenu .edst-pop-hdr .x:hover{background:#333}
+#dsidemenu .ds-bar{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:4px 8px;background:#1c1c1c;border-bottom:1px solid #444}
+#dsidemenu .ds-bar input,#dsidemenu .ds-bar select{background:#000;color:#f0f0ec;border:1px solid #777;font:inherit;padding:0 3px}
+#dsidemenu .ds-bar input{width:104px;text-transform:uppercase}
+#dsidemenu .ds-bar input.bad{border-color:#d8d63f;color:#d8d63f}
+#dsidemenu button{background:#000;color:#8a9088;border:1px solid #555;font:inherit;cursor:pointer;padding:0 5px}
+#dsidemenu button:hover{border-color:#fff;color:#fff}
+#dsidemenu .ds-cats button.on{background:#4a4a4a;color:#fff;border-color:#aaa}
+#dsidemenu .ds-scope{padding:3px 8px;background:#2a2a2a;color:#aeb6af;border-bottom:1px solid #444;font-size:11px}
+#dsidemenu .ds-scope b{color:#d8d63f;font-weight:normal}
+#dsidemenu .ds-list{max-height:min(340px,46vh);min-height:72px;overflow:auto}
+#dsidemenu .ds-empty{padding:20px 10px;color:#8a9088;text-align:center}
+#dsidemenu .ds-row{display:grid;grid-template-columns:34px 96px 1fr auto;gap:0 8px;padding:4px 8px;border-bottom:1px solid #222;cursor:pointer;align-items:baseline}
+#dsidemenu .ds-row:hover{background:#151515}
+#dsidemenu .ds-row.sel{background:#1c1c1c;outline:1px solid #777;outline-offset:-1px}
+#dsidemenu .ds-row .t{text-align:right;color:#aeb6af}
+#dsidemenu .ds-row.due .t,#dsidemenu .ds-row.due .x1{color:#d8d63f}
+#dsidemenu .ds-row .x2{grid-column:3;color:#8a9088;font-size:11px}
+#dsidemenu .ds-row .b{grid-row:1/3;grid-column:4;display:flex;gap:4px;align-self:center}
+#dsidemenu .ds-ntml-h{padding:3px 8px;background:#2a2a2a;border-top:1px solid #444;cursor:pointer;font-size:11px;color:#d2d2cd}
+#dsidemenu .ds-ntml{max-height:150px;overflow:auto}
+#dsidemenu .ds-ntml div{padding:2px 8px;border-bottom:1px solid #1a1a1a;font-size:12px;color:#d2d2cd}
+#dsidemenu .ds-ntml div.off{color:#777}
+#dsidemenu .ds-ntml i{font-style:normal;color:#8a9088}
+#dsidemenu .ds-foot{padding:3px 8px;border-top:1px solid #444;color:#8a9088;font-size:11px}
+#dsidemenu .ds-btn{float:right;cursor:pointer;color:#d2d2cd}
+#dsidemenu .ds-btn:hover{color:#fff}
 #gimenu.edst-pop{
   position:absolute;z-index:65;width:min(420px,94vw);
   background:#000;border:1px solid #cfcfcf;
@@ -1810,6 +1850,7 @@ html.list-mode #cpdlcListWin{
     <span class="etb-btn" id="tabDep" title="Departure List">DEP&nbsp;00</span>
     <span class="etb-btn" id="btnGpd" title="Graphical Plan Display">GPD</span>
     <span class="etb-btn" id="btnPlans" title="Plans Display: flight plans, trial plans and amendments">PLANS</span>
+    <span class="etb-btn hidden" id="btnDside" title="Virtual D-Side (beta): upcoming restrictions, MIT and releases">D-SIDE</span>
     <span class="etb-btn" id="btnWx" title="Weather report — METARs">WX<br>REPORT</span>
     <span class="etb-btn sig" id="btnSig" title="SIGMETs for controlling FIR">SIG</span>
     <span class="etb-btn not" id="btnNot" title="NOTAMs for controlling ARTCC">NOT</span>
@@ -1844,6 +1885,7 @@ html.list-mode #cpdlcListWin{
 <!-- CRC mode minimal bar: CPDLC-only controls, replaces full edstbar -->
 <div id="crcbar">
   <span class="etb-btn" id="crcTabAcl" title="Aircraft list">ACL</span>
+  <span class="etb-btn hidden" id="crcBtnDside" title="Virtual D-Side (beta)">D-SIDE</span>
   <span class="etb-btn sig" id="crcBtnSig" title="SIGMETs for controlling FIR">SIG</span>
   <span class="etb-btn" id="crcBtnCpdlcAdv" title="CPDLC advisories / confirms">CPDLC<br>ADV</span>
   <span class="etb-btn" id="crcBtnCpdlcHist" title="CPDLC history for the highlighted aircraft">CPDLC<br>HIST</span>
@@ -2494,6 +2536,28 @@ html.list-mode #cpdlcListWin{
 </div>
 
 <!-- EDST GI (General Information) -->
+<div id="dsidemenu" class="edst-pop hidden" role="region" aria-label="Virtual D-Side">
+  <div class="edst-pop-hdr">
+    <span class="title">D-SIDE <i>BETA</i></span>
+    <span class="x" data-close="dsidemenu" title="Close">X</span>
+  </div>
+  <div class="ds-bar">
+    <label title="AUTO: your vNAS sectors, or the whole center when you are its only controller. Or type them: 66 68">SECTORS <input id="dsSec" maxlength="40" autocomplete="off" spellcheck="false" value="AUTO"></label>
+    <label title="How far ahead to look">AHEAD <select id="dsAhead"><option>10</option><option>15</option><option>20</option><option>30</option></select> MIN</label>
+    <span class="ds-cats">
+      <button type="button" data-dscat="LOA" title="SOP and LOA altitude restrictions">LOA</button>
+      <button type="button" data-dscat="DV" title="Descend-via reminders">D/V</button>
+      <button type="button" data-dscat="MIT" title="Projected spacing against NTML miles-in-trail">MIT</button>
+      <button type="button" data-dscat="CFR" title="Departures that need a release">CFR</button>
+    </span>
+  </div>
+  <div class="ds-scope" id="dsScope"></div>
+  <div class="ds-list" id="dsList"></div>
+  <div class="ds-ntml-h" id="dsNtmlH" role="button" tabindex="0"></div>
+  <div class="ds-ntml hidden" id="dsNtml"></div>
+  <div class="ds-foot">Advisory only. The SOP, LOA and NTML govern. <span class="ds-btn" id="dsClear" role="button" tabindex="0" title="Bring back everything you acknowledged or snoozed">RESTORE ACK</span></div>
+</div>
+
 <div id="gimenu" class="edst-pop hidden">
   <div class="edst-pop-hdr">
     <span class="title">GENERAL INFORMATION</span>
@@ -2754,6 +2818,7 @@ html.list-mode #cpdlcListWin{
       crcBtnCpdlcMsgout:'btnCpdlcMsgout',
       crcBtnCpdlcAll:'btnCpdlcAll',
       crcBtnSig:'btnSig',
+      crcBtnDside:'btnDside',
       crcTabAcl:'tabAcl',
     };
     Object.entries(crcMap).forEach(([crcId,mainId])=>{
@@ -2968,7 +3033,7 @@ const altimReports=(LS.get('vedst_altim',[])||[]).map(icao=>({icao,altimeter:'',
 const pinnedCs=new Set();                // ADD/FIND: live aircraft kept on the list whatever the filter
 // Windows that stay up until closed (menus close on a click elsewhere). Clicking one brings it forward, below the
 // menus (z 90+); where it was dragged to is remembered.
-const WIN_IDS=['plansmenu','depmenu','gpdmenu','sigmenu','notmenu','gimenu','wxmenu','altimmenu','windmenu','cpdlchist'];
+const WIN_IDS=['dsidemenu','plansmenu','depmenu','gpdmenu','sigmenu','notmenu','gimenu','wxmenu','altimmenu','windmenu','cpdlchist'];
 const winOrder=WIN_IDS.slice();          // back to front
 const winPos=LS.get('vedst_winpos',{})||{};      // id -> [left, top]
 let altimSelectedIcao=null;
@@ -3014,6 +3079,9 @@ let aclNotes=LS.get('vedst_notes',{})||{};       // cs -> {t, open}: free text l
 let altAck=LS.get('vedst_altack',{})||{};        // cs -> altitude coding accepted with a right-click (see altCoding)
 let acSeen=LS.get('vedst_acseen',{})||{};        // cs -> last time in the traffic (see pruneOldFlights)
 let acPruneAt=0;
+// Virtual D-Side (see its section): alerts by callsign for the row marker, and what was acknowledged or snoozed.
+const dsideByCs=new Map();               // cs -> [alert]
+let dsideAck=LS.get('vedst_dside_ack',{})||{};   // cs -> {alert key: until ms, -1 = for good}
 const FLIGHT_GONE_MS=2*3600000;
 let noteRedraw=false;                    // the list is being redrawn: a note losing focus isn't finished
 const board$=document.getElementById('board');
@@ -5002,7 +5070,7 @@ function renderRowEdst(a,idx){
   const holdTip=hold?`${codMod?esc(codMod.holdText(hold)):'Hold'}${efcSt==='past'?' \u00b7 EFC has passed':''} \u00b7 click: hold data / route \u00b7 middle-click: Hold menu \u00b7 right-click: cancel`:'Hold menu';
   const note=aclNotes[a.cs],hasNote=!!(note&&note.t);
   return `<td class="eh-bk">${bk}</td><td class="eh-al">${alerts.r}</td><td class="eh-al">${alerts.y}</td><td class="eh-al">${alerts.a}</td>`
-        +`<td><span class="fid-wrap">${fid}${tri}${crcHo}</span></td><td class="eh-pa"><span class="smbox hotbox" data-note="${a.cs}" title="${hasNote?esc(note.t)+' \u00b7 ':''}${note&&note.open?'close the note line':'note line'}">${hasNote?'*':''}</span></td>`
+        +`<td><span class="fid-wrap">${fid}${tri}${crcHo}${dsideMarkHtml(a.cs)}</span></td><td class="eh-pa"><span class="smbox hotbox" data-note="${a.cs}" title="${hasNote?esc(note.t)+' \u00b7 ':''}${note&&note.open?'close the note line':'note line'}">${hasNote?'*':''}</span></td>`
         +`<td class="etyp">${rc.typeHtml}</td>`
         +`<td class="alt-cell" data-alt="${idx}">${altCellHtml(a)}</td>`
         +`<td class="ecod sqk-cell" data-sqk="${idx}" title="squawk">${sqkCellHtml(a)}</td>`
@@ -5010,6 +5078,12 @@ function renderRowEdst(a,idx){
         +`<td class="ehold${efcSt?' efc':''}" data-hold="${a.cs}" title="${holdTip}">${hold?'H':''}</td>`
         +`<td class="route-cell${rc.box?' rt-box':''}" data-route="${idx}">${rc.lead}<span class="rt-in">${routeHtml}</span></td>`;
 }
+// D after the callsign: the Virtual D-Side has something for this aircraft (yellow: needs doing, grey: check it).
+function dsideMarkHtml(cs){
+  const l=dsideByCs.get(cs);if(!l||!l.length)return '';
+  return `<span class="ds-mark${l.some(a=>a.status==='due')?' due':''}" data-dsmark="${cs}" title="${dsEsc('D-SIDE: '+l.map(a=>a.text).join(' \u00b7 '))}">D</span>`;
+}
+function dsEsc(s){return esc(String(s==null?'':s)).replace(/"/g,'&quot;');}
 function updateMode(){
   const badge=document.getElementById('modeBadge'),field=document.getElementById('viewArtccField');
   if(!badge)return;
@@ -5081,7 +5155,7 @@ function pruneOldFlights(){
   const now=Date.now();
   if(now-acPruneAt<15000)return;
   acPruneAt=now;
-  const stores=[assigned,interimAlt,hdgAssigned,spdAssigned,holdData,aclNotes,altAck];
+  const stores=[assigned,interimAlt,hdgAssigned,spdAssigned,holdData,aclNotes,altAck,dsideAck];
   const here=new Set();
   [liveFlights,testFlights,manual,hubGroundRows].forEach(L=>(L||[]).forEach(a=>{if(a&&a.cs)here.add(a.cs);}));
   const keys=new Set();stores.forEach(o=>Object.keys(o).forEach(k=>keys.add(k)));
@@ -5092,7 +5166,7 @@ function pruneOldFlights(){
   });
   Object.keys(acSeen).forEach(cs=>{if(!keys.has(cs))delete acSeen[cs];});
   LS.set('vedst_acseen',acSeen);LS.set('vedst_hdg',hdgAssigned);LS.set('vedst_spd',spdAssigned);
-  if(gone){persist();saveHolds();LS.set('vedst_notes',aclNotes);LS.set('vedst_altack',altAck);}
+  if(gone){persist();saveHolds();LS.set('vedst_notes',aclNotes);LS.set('vedst_altack',altAck);LS.set('vedst_dside_ack',dsideAck);}
 }
 // Hold and stop-probe fixes ahead: start when the aircraft gets there. Warn once, 5 minutes before an EFC.
 function trackFixes(){
@@ -5233,7 +5307,7 @@ paintWinOrder();
 ['xresmenu','ackmenu'].forEach(id=>{const m=document.getElementById(id);if(m)m.style.zIndex='92';});
 document.addEventListener('pointerdown',e=>{const w=e.target.closest&&e.target.closest('.edst-pop');if(w)raiseWin(w.id);},true);
 // Toolbar button of an open window (2.1): brings it forward when another window covers it, else closes it.
-const WIN_BTN={tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',btnAltimSet:'altimmenu',btnWind:'windmenu'};
+const WIN_BTN={btnDside:'dsidemenu',crcBtnDside:'dsidemenu',tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',btnAltimSet:'altimmenu',btnWind:'windmenu'};
 document.addEventListener('click',e=>{
   let n=e.target;while(n&&!WIN_BTN[n.id])n=n.parentElement;
   const id=n&&WIN_BTN[n.id],w=id&&document.getElementById(id);
@@ -6526,6 +6600,7 @@ makeEdstDraggable(document.getElementById('volpop'));
 makeEdstDraggable(document.getElementById('depmenu'));
 // MCA uses custom drag (no title bar) — see MCA section below.
 makeEdstDraggable(document.getElementById('gimenu'));
+makeEdstDraggable(document.getElementById('dsidemenu'));
 makeEdstDraggable(document.getElementById('cpdlchist'));
 makeEdstDraggable(document.getElementById('sigmenu'));
 makeEdstDraggable(document.getElementById('wxmenu'));
@@ -10389,7 +10464,7 @@ import('../../shared/artcc-scope.js').then(m=>m.fetchArtccBoundaries('../../').t
   .catch(e=>console.warn('ARTCC boundaries',e));
 import('../../shared/edst-acl-route.js?v=5').then(m=>{aclRtMod=m;try{renderBoard();}catch(_){}})
   .catch(e=>console.warn('ACL route module',e));
-import('../../shared/edst-plans.js?v=5').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
+import('../../shared/edst-plans.js?v=6').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
   .catch(e=>console.warn('Plans Display module failed',e));
 function planById(id){return plans.find(p=>p.id===id)||null;}
 function planSelected(){return planSel?planById(planSel.id):null;}
@@ -11309,6 +11384,8 @@ rows.addEventListener('contextmenu',e=>{
 rows.addEventListener('click',e=>{
   if(listMode())return;
   if(e.target.closest('.note-row'))return;
+  const dm=e.target.closest('[data-dsmark]');
+  if(dm){dsideFocus(dm.dataset.dsmark);return;}
   const nb=e.target.closest('[data-note]');
   if(nb){toggleNote(nb.dataset.note);return;}
   const hc=e.target.closest('[data-hold]'),ht=e.target.closest('[data-holdtxt]');
@@ -12057,6 +12134,157 @@ document.querySelectorAll('[data-auth-chip]').forEach(chip=>{
   chip.addEventListener('click',onAuthChipClick);
 });
 window.addEventListener('vatflow-auth-changed',updateAuthChip);
+
+//============================================================ Virtual D-Side (beta)
+// What a radar associate would point out: SOP / LOA altitude restrictions coming up, pairs projected closer than an
+// active NTML MIT, departures that need a release. Advisory only: it never uplinks, amends or types into CRC; a click
+// opens the normal altitude menu. Logic in shared/dside-core.js, feeds in shared/dside-live.js (tests
+// node scripts/test-dside.mjs). Off unless the page was once opened with ?dside (?dside=0 turns it off again).
+// dsideByCs and dsideAck are declared with the board state: rows read them during start-up.
+const dsCfg=Object.assign({sectors:'AUTO',ahead:20,cats:{LOA:true,DV:false,MIT:true,CFR:true},ntml:false},LS.get('vedst_dside',{})||{});
+const dsideOn=(()=>{
+  const q=new URLSearchParams(location.search);
+  if(q.has('dside'))LS.set('vedst_dside_on',!/^(0|off)$/i.test(q.get('dside')));
+  return !!LS.get('vedst_dside_on',false)&&!listMode();
+})();
+let dsMods=null,dsEng=null,dsRes={alerts:[],streams:[],watched:0},dsMsg='',dsBusy=false,dsFocusCs='';
+function dsSave(){LS.set('vedst_dside',dsCfg);}
+function dsArtcc(){
+  const raw=airspaceId()||monitorArtcc()||hubArtcc||'';
+  return raw&&scopeMod?scopeMod.normArtccId(raw):'';
+}
+// Which sectors are ours: {list: [..] | null (whole center), label, bad}
+function dsSectors(art){
+  const t=String(dsCfg.sectors||'AUTO').toUpperCase().trim();
+  if(t==='ALL')return {list:null,label:'WHOLE CENTER'};
+  if(t!=='AUTO'){
+    const l=t.split(/[\s,\/]+/).filter(Boolean),known=dsEng&&dsEng.artcc===art&&dsEng.sectors();
+    const bad=l.filter(s=>!/^\d{1,2}$/.test(s)||(known&&!known[s.padStart(2,'0')]));
+    const ok=l.filter(s=>!bad.includes(s));
+    if(bad.length||!ok.length)return {list:ok.length?ok:null,label:(ok.length?'SECTORS '+ok.join(' '):'WHOLE CENTER'),bad:(bad.join(' ')||'?')+' UNKNOWN'};
+    return {list:ok,label:'SECTORS '+ok.join(' ')};
+  }
+  const me=(myPosition.callsign||'').toUpperCase();
+  const others=(vnasFeed.controllers||[]).filter(c=>normArtccId(c.artccId)===normArtccId(art)
+    &&((c.vatsimData&&c.vatsimData.callsign)||'').toUpperCase()!==me
+    &&(c.positions||[]).some(p=>p&&p.isActive&&p.eramData&&p.eramData.sectorId!=null));
+  if(!others.length)return {list:null,label:'AUTO: WHOLE CENTER'};
+  const l=[...mySectors].filter(s=>/^\d{1,2}$/.test(s));
+  return l.length?{list:l,label:'AUTO: SECTORS '+l.join(' ')}:{list:null,label:'AUTO: WHOLE CENTER',bad:'YOUR SECTOR ISN\u2019T KNOWN, TYPE IT'};
+}
+async function dsideTick(){
+  if(!dsideOn||dsBusy)return;
+  if(testMode()){dsideSet({alerts:[],streams:[],watched:0},'NOT AVAILABLE IN TEST MODE');return;}
+  const art=dsArtcc();
+  if(!art){dsideSet({alerts:[],streams:[],watched:0},'NO CENTER YET: SIGN IN, OR TYPE ONE IN VIEW ARTCC');return;}
+  if(!plansMod)return;
+  dsBusy=true;
+  try{
+    if(!dsMods)dsMods={live:await import('../../shared/dside-live.js'),core:await import('../../shared/dside-core.js')};
+    if(!dsEng||dsEng.artcc!==art){dsEng=dsMods.live.createDsideLive({artcc:art,base:'../../'});dsideSet({alerts:[],streams:[],watched:0},'LOADING '+art);}
+    await dsEng.load();
+    await Promise.all([plansMod.fetchFlightPlans(false).catch(()=>{}),dsEng.refreshNtml(),loadVnasFeed(false)]);
+    if((myPosition.callsign||'')&&vnasFeed.controllers.length)refreshMySectors();
+    const f=plansMod.lastFeed();
+    if(!f.raw||Date.now()-f.at>90000){dsideSet({alerts:[],streams:[],watched:0},'NO TRAFFIC DATA: VATSIM FEED NOT REACHABLE');return;}
+    const res=dsEng.run(f.raw,{mine:dsSectors(art).list,horizonMin:+dsCfg.ahead||20,cats:dsCfg.cats,
+      cleared:cs=>blockAlt[cs]?blockAlt[cs][1]:clearedAlt(cs),
+      routeOf:cs=>routeAmends[cs]?planFp(cs).route:'',
+      acked:(cs,k)=>dsMods.core.isAcked(dsideAck,cs,k)});
+    dsideSet(res,'');
+  }catch(e){
+    console.warn('D-SIDE',e);
+    dsideSet({alerts:[],streams:[],watched:0},'COULD NOT LOAD: '+String((e&&e.message)||e).toUpperCase());
+  }finally{dsBusy=false;}
+}
+function dsideSet(res,msg){
+  dsRes=res;dsMsg=msg;
+  const sig=()=>[...dsideByCs].map(([cs,l])=>cs+l.map(a=>a.status+a.text).join()).join('|'),was=sig();
+  dsideByCs.clear();
+  res.alerts.forEach(a=>{if(!dsideByCs.has(a.cs))dsideByCs.set(a.cs,[]);dsideByCs.get(a.cs).push(a);});
+  renderDside();
+  if(sig()!==was&&!menusOpen())try{renderBoard();}catch(e){console.warn('D-SIDE rows',e);}
+}
+function dsAltNote(a){
+  if(a.cat!=='LOA')return '';
+  return a.cleared!=null?'ASSIGNED '+pad3(a.cleared):'VERIFY ALTITUDE';
+}
+function renderDside(){
+  const n=dsRes.alerts.length,due=dsRes.alerts.filter(a=>a.status==='due').length;
+  ['btnDside','crcBtnDside'].forEach(id=>{const b=document.getElementById(id);if(b)b.innerHTML='D-SIDE'+(n?'<br>'+n:'');});
+  const btn=document.getElementById('btnDside'),menu=document.getElementById('dsidemenu');
+  btn.classList.toggle('ds-due',due>0);
+  if(menu.classList.contains('hidden'))return;
+  const art=dsArtcc(),sec=dsSectors(art),hasLoa=dsMods&&dsMods.live.hasLoaData(art);
+  document.getElementById('dsSec').classList.toggle('bad',!!sec.bad);
+  document.getElementById('dsScope').innerHTML=[art?dsEsc(art):'',dsEsc(sec.label)].filter(Boolean).join(' \u00b7 ')
+    +(sec.bad?' \u00b7 <b>'+dsEsc(sec.bad)+'</b>':'')+(dsRes.watched?' \u00b7 '+dsRes.watched+' A/C WATCHED':'')
+    +(dsMods&&art&&!hasLoa?' \u00b7 <b>NO SOP / LOA DATA FOR '+dsEsc(art)+' YET: MIT AND CFR ONLY</b>':'');
+  document.querySelectorAll('#dsidemenu [data-dscat]').forEach(b=>{const on=dsCfg.cats[b.dataset.dscat]!==false;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  const list=document.getElementById('dsList');
+  list.innerHTML=dsMsg?`<div class="ds-empty">${dsEsc(dsMsg)}</div>`:!n?'<div class="ds-empty">NOTHING COMING UP</div>'
+    :dsRes.alerts.map((a,i)=>{
+      const sub=[a.off?a.off+' IS OFFLINE: YOURS TO ISSUE':'',dsAltNote(a),a.at!=null&&a.cat!=='CFR'?'AT FIX IN '+Math.max(0,Math.round(a.at)):'',a.src.join(', '),a.more?'+'+a.more+' LATER':''].filter(Boolean).join(' \u00b7 ').replace('AT FIX IN',a.text.startsWith('BDRY')?'BDRY IN':a.cat==='DV'?'SECTOR EXIT IN':'AT FIX IN');
+      return `<div class="ds-row${a.status==='due'?' due':''}${a.cs===dsFocusCs?' sel':''}" data-dsrow="${i}" title="${dsEsc(a.full)}">`
+        +`<span class="t">${a.act<1?'NOW':Math.round(a.act)}</span><span>${dsEsc(a.cs)}</span><span class="x1">${dsEsc(a.text)}${a.unsure?' <span title="The rule has a condition this can\u2019t check. Hover the row for its text">?</span>':''}</span>`
+        +`<span class="b"><button type="button" data-dsdo="ack" title="Acknowledge: don\u2019t show this again for this flight">ACK</button><button type="button" data-dsdo="snz" title="Hide for 5 minutes">5M</button></span>`
+        +`<span class="x2">${dsEsc(sub)}</span></div>`;
+    }).join('');
+  const err=dsEng&&dsEng.state.ntml.err,raw=dsRes.streams.filter(s=>s.kind==='raw').length;
+  document.getElementById('dsNtmlH').innerHTML=(dsCfg.ntml?'\u25bc':'\u25b6')+' NTML FOR '+dsEsc(art||'---')+' TO PROVIDE: '+dsRes.streams.length+(raw?' \u00b7 '+raw+' NOT CHECKED':'')+(err?' \u00b7 <b>'+dsEsc(err)+'</b>':'');
+  const z=t=>new Date(t).toISOString().slice(11,16).replace(':','');
+  const box=document.getElementById('dsNtml');
+  box.classList.toggle('hidden',!dsCfg.ntml);
+  box.innerHTML=dsRes.streams.map(s=>`<div class="${s.active?'':'off'}">${dsEsc(s.text)} <i>${z(s.startAt)}-${z(s.stopAt)} ${dsEsc(s.to)}${s.kind==='mit'?' \u00b7 '+s.flights+' A/C, '+s.tight+' TIGHT':s.kind==='raw'?' \u00b7 NOT CHECKED: READ IT':''}</i></div>`).join('')||'<div class="off">NONE</div>';
+}
+function openDside(){
+  const menu=document.getElementById('dsidemenu'),b=[...document.querySelectorAll('#btnDside,#crcBtnDside')].find(x=>x.offsetParent)||document.getElementById('btnDside');
+  const r=b.getBoundingClientRect();
+  placePop(menu,r.left,r.bottom+4);
+  renderDside();
+  dsideTick();
+}
+// Row marker: the window, with this aircraft's alerts highlighted.
+function dsideFocus(cs){
+  dsFocusCs=cs;
+  const m=document.getElementById('dsidemenu');
+  if(m.classList.contains('hidden'))openDside();else{raiseWin('dsidemenu');renderDside();}
+  const el=m.querySelector('.ds-row.sel');if(el)el.scrollIntoView({block:'nearest'});
+}
+function dsidePut(a,until){
+  dsMods.core.setAck(dsideAck,a.cs,a.key,until);LS.set('vedst_dside_ack',dsideAck);
+  dsideSet({...dsRes,alerts:dsRes.alerts.filter(x=>x!==a)},dsMsg);
+  dsideTick();                                   // the flight's next restriction, if it has one
+}
+(function(){
+  if(!dsideOn)return;
+  const $d=id=>document.getElementById(id),menu=$d('dsidemenu');
+  $d('btnDside').classList.remove('hidden');
+  $d('crcBtnDside').classList.remove('hidden');
+  $d('btnDside').addEventListener('click',e=>{e.preventDefault();if(menu.classList.contains('hidden'))openDside();else close('dsidemenu');});
+  $d('dsSec').value=dsCfg.sectors;$d('dsAhead').value=String(dsCfg.ahead);
+  $d('dsSec').addEventListener('change',()=>{dsCfg.sectors=$d('dsSec').value.toUpperCase().trim()||'AUTO';$d('dsSec').value=dsCfg.sectors;dsSave();renderDside();dsideTick();});
+  $d('dsSec').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$d('dsSec').blur();});
+  $d('dsAhead').addEventListener('change',()=>{dsCfg.ahead=+$d('dsAhead').value;dsSave();dsideTick();});
+  const keyed=(el,fn)=>{el.addEventListener('click',fn);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn();}});};
+  keyed($d('dsNtmlH'),()=>{dsCfg.ntml=!dsCfg.ntml;dsSave();renderDside();});
+  keyed($d('dsClear'),()=>{dsideAck={};LS.set('vedst_dside_ack',dsideAck);dsideTick();});
+  menu.addEventListener('click',e=>{
+    const c=e.target.closest('[data-dscat]');
+    if(c){dsCfg.cats={...dsCfg.cats,[c.dataset.dscat]:dsCfg.cats[c.dataset.dscat]===false};dsSave();renderDside();dsideTick();return;}
+    const row=e.target.closest('[data-dsrow]');if(!row)return;
+    const a=dsRes.alerts[+row.dataset.dsrow];if(!a)return;
+    const b=e.target.closest('[data-dsdo]');
+    if(b){dsidePut(a,b.dataset.dsdo==='ack'?-1:Date.now()+5*60000);return;}
+    dsFocusCs=a.cs;renderDside();
+    const idx=rowIdx(a.cs);
+    if(idx<0){flashStatus(a.cs+' is not on your list yet');return;}
+    if(selectedCs!==a.cs)selectAircraftRow(a.cs);
+    if(a.cat==='LOA'&&canControl())openAltMenu(idx,e.clientX,e.clientY+6);
+  });
+  setInterval(dsideTick,15000);
+  const wait=setInterval(()=>{if(plansMod&&scopeMod){clearInterval(wait);dsideTick();}},500);
+})();
 
 //============================================================ Host API
 // Stable entry points for programs that embed this page, such as the

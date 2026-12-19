@@ -90,7 +90,7 @@ export function indexFeed(feed) {
   return out;
 }
 
-let feedCache = { at: 0, map: new Map(), p: null };
+let feedCache = { at: 0, map: new Map(), p: null, raw: null };
 /** VATSIM flight plans by callsign, fetched at most every 15 s. */
 export async function fetchFlightPlans(force) {
   if (!force && Date.now() - feedCache.at < 15000) return feedCache.map;
@@ -99,7 +99,8 @@ export async function fetchFlightPlans(force) {
     try {
       const r = await fetch(VATSIM_DATA_URL, { cache: "no-store" });
       if (!r.ok) throw new Error("VATSIM HTTP " + r.status);
-      feedCache = { at: Date.now(), map: indexFeed(await r.json()), p: null };
+      const raw = await r.json();
+      feedCache = { at: Date.now(), map: indexFeed(raw), p: null, raw };
     } catch (e) {
       feedCache.p = null;
       throw e;
@@ -108,6 +109,8 @@ export async function fetchFlightPlans(force) {
   })();
   return feedCache.p;
 }
+/** The feed behind fetchFlightPlans, as fetched: {at, raw} (the D-SIDE window reads positions from it). */
+export function lastFeed() { return { at: feedCache.at, raw: feedCache.raw }; }
 
 /**
  * Non-ADS-B (6.1): the ICAO surveillance codes after the second "/" of the equipment

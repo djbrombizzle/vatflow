@@ -1,0 +1,192 @@
+// Virtual D-Side: NTML text, altitude rules, sector ownership, LOA / MIT / CFR alerts, acknowledgements.
+//   node scripts/test-dside.mjs
+import assert from "node:assert/strict";
+import { parseRestriction, destCovers, classCovered } from "../shared/dside-ntml.js";
+import { parseAltRule, altStatus, actNm, project, rowIsOurs, sectorSet, loaAlerts, mitAlerts, cfrAlerts, buildDside, isAcked, setAck, distNm } from "../shared/dside-core.js";
+import { ROWS as ZJX } from "../shared/zjx-sop-data.js";
+import { ROWS as ZDC } from "../shared/zdc-sop-data.js";
+import { offlineDside, eventData, feedAt } from "./replay-dside.mjs";
+
+let passed = 0;
+const t = async (name, fn) => { await fn(); passed++; console.log("ok  " + name); };
+
+await t("NTML: the live feed's forms (18 Dec 2026)", () => {
+  const p = (s) => parseRestriction(s);
+  let r = p("ORD VIA IIU 30 MIT EXCL:PROPS");
+  assert.deepEqual([r.kind, r.dests, r.points, r.nm, r.noProps, r.asOne], ["mit", ["ORD"], ["IIU"], 30, true, false]);
+  r = p("ORD via WYNDE STAR 20 MIT AS ONE EXCL:PROP");
+  assert.deepEqual([r.kind, r.points, r.nm, r.asOne, r.noProps, r.note], ["mit", ["WYNDE"], 20, true, true, ""]);
+  r = p("ORD via TRTLL / BENKY STAR 20 MIT PER ROUTE (10 MIT NO COMP)");
+  assert.deepEqual([r.kind, r.points, r.nm, r.asOne, r.note], ["mit", ["TRTLL", "BENKY"], 20, false, "(10 MIT NO COMP)"]);
+  r = p("RSW via TYNEE 15 MIT TYPE:JET");
+  assert.deepEqual([r.acft, r.nm], ["jet", 15]);
+  r = p("All ZAU ORD LTFC CFR");
+  assert.deepEqual([r.kind, r.from, r.dests], ["cfr", { artccs: ["ZAU"], airports: [] }, ["ORD"]]);
+  r = p("All IND, DSM, LAN, CMI, GRB, BTL ORD LTFC CFR");
+  assert.deepEqual([r.kind, r.from.airports, r.dests], ["cfr", ["IND", "DSM", "LAN", "CMI", "GRB", "BTL"], ["ORD"]]);
+});
+await t("NTML: what isn't understood stays text, and extra qualifiers are kept as a note", () => {
+  for (const s of ["", "ATL GROUND STOP", "JFK VIA ALL 20 MIT", "BOS VIA MERIT 5 MINIT", "ORD 20 MIT", "EWR VIA WEST GATE 20 MIT"]) assert.equal(parseRestriction(s).kind, "raw", s);
+  assert.equal(parseRestriction("ATL VIA ERLIN 20 MIT ABOVE FL240").note, "ABOVE FL240");
+  assert.ok(destCovers(["ORD"], "KORD") && destCovers(["YYZ"], "CYYZ") && !destCovers(["ORD"], "KMDW"));
+  assert.deepEqual(["jet", "turboprop", null].map((c) => classCovered({ noProps: true }, c)), [true, false, null]);
+});
+
+await t("altitude rules", () => {
+  const p = (s, c) => { const r = parseAltRule(s, c); return r && [r.op, r.fl, r.fix]; };
+  assert.deepEqual(p("BDRY AOB FL270"), ["aob", 270, null]);
+  assert.deepEqual(p("PIE @ FL270"), ["at", 270, "PIE"]);
+  assert.deepEqual(p("BDRY @ 11,000"), ["at", 110, null]);
+  assert.deepEqual(p("BDRY AOB FL230 descending to 11,000"), ["aob", 230, null]);
+  assert.deepEqual(p("DOCCS @ 110/250K"), ["at", 110, "DOCCS"]);
+  assert.deepEqual(p("RADDS AOB 370, ABV JFK"), ["aob", 370, "RADDS"]);
+  assert.deepEqual(p("DSDG 190"), ["aob", 190, null]);
+  assert.deepEqual(p("FL270"), ["aob", 270, null]);
+  assert.deepEqual(p("Jets AOB FL340; props AOB FL230", "jet"), ["aob", 340, null]);
+  assert.deepEqual(p("Jet AOB FL210 / prop AOB 170", "turboprop"), ["aob", 170, null]);
+  assert.equal(p("Jets AOB FL340; props AOB FL230"), null);             // class unknown: don't guess
+  assert.deepEqual(p("D/V"), ["via", null, null]);
+  for (const s of ["AT ALTITUDE", "7 MIT", "HO 10", "E of ESL", "Turns released", "ZIZZI @ LUFL", "Direct limit JAZZI/RROOO; AOB FL240", "Non-radar AOB FL240"]) assert.equal(p(s), null, s);
+});
+await t("every SOP row gives a plausible altitude or nothing", () => {
+  let n = 0;
+  for (const r of [...ZJX, ...ZDC]) { const a = parseAltRule(r[4], "jet"); if (a) { n++; if (a.op !== "via") assert.ok(a.fl >= 40 && a.fl <= 410, r[4]); } }
+  assert.ok(n > 450, "only " + n);
+});
+
+await t("status: met, due (assigned altitude known) or verify", () => {
+  const aob = { op: "aob", fl: 270 }, f = (o) => ({ alt: 350, filed: 350, cleared: null, trend: 0, gs: 450, ...o });
+  assert.equal(altStatus(aob, f()), "verify");
+  assert.equal(altStatus(aob, f({ cleared: 350 })), "due");
+  assert.equal(altStatus(aob, f({ cleared: 240 })), "met");
+  assert.equal(altStatus(aob, f({ filed: 240, alt: 180, trend: 1 })), "met");    // filed below the cap
+  assert.equal(altStatus(aob, f({ alt: 180, trend: 1 })), "verify");             // climbing to 350 through it
+  assert.equal(altStatus(aob, f({ alt: 200, trend: -1 })), "met");               // already down
+  assert.equal(altStatus({ op: "at", fl: 270 }, f({ cleared: 270 })), "met");
+  assert.equal(altStatus({ op: "aoa", fl: 130 }, f({ cleared: 110 })), "due");
+});
+await t("time to act: 3 NM per 1,000 ft before the fix", () => {
+  assert.equal(actNm({ op: "at", fl: 250 }, { alt: 350, gs: 450, trend: 0 }, 100), 65);
+  const climb = { alt: 180, filed: 350, cleared: null, gs: 400, trend: 1 };
+  assert.equal(actNm({ op: "at", fl: 270 }, climb, 200), 171);          // room to climb to 350 and come back down
+  assert.ok(Math.abs(actNm({ op: "aob", fl: 270 }, climb, 40) - 33.3) < 0.1);   // no room: before it climbs through 270
+});
+
+await t("sector ownership", () => {
+  const row = (from, to) => [from, "KMCO", "", "", "FL270", to];
+  assert.ok(rowIsOurs(row("16", "78"), sectorSet(["16"])));
+  assert.ok(!rowIsOurs(row("16", "78"), sectorSet(["16", "78"])), "both ours: combined");
+  assert.ok(!rowIsOurs(row("78", "16"), sectorSet(["16"])));
+  assert.ok(rowIsOurs(row("16", "17/34"), sectorSet([16, 17])), "34 still somebody else's");
+  assert.ok(!rowIsOurs(row("16", "78"), null) && rowIsOurs(row("16", "ZMA"), null), "whole center: only what leaves it");
+  assert.ok(rowIsOurs(["05", "", "", "", "", "20"], sectorSet(["5"])));
+  assert.equal(sectorSet([]), null);
+});
+
+/* A square center, lat 30-33, lon -84 to -80, sectors 10 (west) and 20 (east); north of it is ZTL, south ZMA. */
+const inside = (la, lo) => la > 30 && la < 33 && lo > -84 && lo < -80;
+const box = (s, n, w, e) => [[[s, w], [n, w], [n, e], [s, e]]];
+const env = (o) => ({ artcc: "ZJX", now: 1e12, horizonMin: 20, inside, mine: null, shapes: new Map([["10", box(30, 33, -84, -82)], ["20", box(30, 33, -82, -80)]]),
+  artccAt: (la) => (la >= 33 ? "ZTL" : la <= 30 ? "ZMA" : "ZJX"), open: () => true, depArtcc: (d) => (d === "KJAX" ? "ZJX" : "ZTL"), sopId: "SOP", ...o });
+const ship = (o) => {
+  const f = { callsign: "AAL1", dep: "KCLT", arr: "KRSW", type: "B738/L", lat: 31.5, lon: -83, gs: 480, alt: 350, filed: 350, cleared: null, trend: 0, ...o };
+  f.ahead = o.ahead || [{ name: "AAAAA", lat: 30.5, lon: f.lon }, { name: "BBBBB", lat: 28, lon: f.lon }];
+  f.all = o.all || f.ahead;
+  return f;
+};
+const alertsFor = (f, e) => loaAlerts(f, project(f, e.inside), e);
+
+await t("LOA out: applies at the boundary, to the right center, from a sector of ours", () => {
+  const item = { doc: "ZMA-ZJX-LOA", ref: "1", title: "RSW", restr: "BDRY AOB FL310", from: "ZJX", to: "ZMA", text: "" };
+  const loa = () => [{ item }];
+  const [a] = alertsFor(ship({}), env({ loa }));
+  assert.equal(a.text, "BDRY AOB 310"); assert.equal(a.status, "verify"); assert.ok(!a.unsure);
+  assert.ok(Math.abs(a.at - 90 / 8) < 1, "at " + a.at);
+  assert.equal(alertsFor(ship({ cleared: 350 }), env({ loa }))[0].status, "due");
+  assert.equal(alertsFor(ship({ cleared: 290 }), env({ loa })).length, 0);
+  assert.equal(alertsFor(ship({}), env({ loa, mine: sectorSet(["20"]) })).length, 0, "leaves through sector 10");
+  assert.equal(alertsFor(ship({}), env({ loa, mine: sectorSet(["10"]) })).length, 1);
+  assert.equal(alertsFor(ship({ ahead: [{ name: "N", lat: 35, lon: -83 }] }), env({ loa })).length, 0, "leaves into ZTL");
+  assert.ok(alertsFor(ship({}), env({ loa: () => [{ item: { ...item, title: "RSW not over LAL" } }] }))[0].unsure);
+});
+await t("LOA in: only when the neighbor is offline, gone once inside", () => {
+  const loa = () => [{ item: { doc: "ZTL-ZJX-LOA", ref: "2", title: "x", restr: "AOB FL240", from: "ZTL", to: "ZJX" } }];
+  const f = ship({ lat: 34 });
+  assert.equal(alertsFor(f, env({ loa })).length, 0);
+  const [a] = alertsFor(f, env({ loa, open: () => false }));
+  assert.equal(a.off, "ZTL"); assert.equal(a.text, "BDRY AOB 240");
+  assert.equal(alertsFor(ship({}), env({ loa, open: () => false })).length, 0);
+});
+await t("SOP: crossing fix behind the aircraft is dropped; the same rule from two sources is one alert", () => {
+  const row = ["10", "KRSW", "", "", "AAAAA AOB FL270", "ZMA", "", ""];
+  const sop = () => [{ row, fix: "AAAAA", quality: "full" }];
+  const loa = () => [{ item: { doc: "L", ref: "9", title: "x", restr: "AAAAA AOB FL270", from: "ZJX", to: "ZMA" } }];
+  const r = alertsFor(ship({}), env({ sop, loa }));
+  assert.equal(r.length, 1); assert.deepEqual(r[0].src, ["SOP 10>ZMA", "L 9"]);
+  assert.equal(alertsFor(ship({ lat: 30.3, ahead: [{ name: "BBBBB", lat: 28, lon: -83 }] }), env({ sop })).length, 0);
+});
+
+const ntml = (text, o = {}) => ({ id: "m1", requesting: "ZMA", providing: "ZJX", startAt: 0, stopAt: 2e12, p: parseRestriction(text), ...o });
+const trail = (cs, lat, o = {}) => { const f = ship({ callsign: cs, lat, ...o }); return { f, pr: project(f, inside), passes: true }; };
+await t("MIT: projected spacing at the fix", () => {
+  const it = [ntml("RSW VIA AAAAA 20 MIT")];
+  const lead = trail("LEAD1", 31.2);
+  const gap = (nm, o) => mitAlerts([lead, trail("FOL1", 31.2 + nm / 60, o)], it, env()).alerts;
+  assert.equal(gap(25).length, 0);
+  const [a] = gap(10);
+  assert.equal(a.cs, "FOL1"); assert.equal(a.lead, "LEAD1"); assert.ok(Math.abs(a.sep - 10) <= 1);
+  assert.equal(gap(25, { gs: 700 }).length, 0 + 1, "25 in trail now, but overtaking");
+  assert.equal(gap(10, { gs: 380 }).length, 0, "10 in trail now, but opening");
+  assert.equal(gap(10, { arr: "KTPA" }).length, 0);
+  assert.equal(mitAlerts([lead, trail("FOL1", 31.4)], [ntml("RSW VIA AAAAA 20 MIT", { providing: "ZTL" })], env()).alerts.length, 0, "not ours to provide");
+  assert.equal(mitAlerts([lead, trail("FOL1", 31.4)], [ntml("RSW VIA AAAAA 20 MIT", { startAt: 1e12 + 3600e3 })], env()).alerts.length, 0, "starts after they pass");
+  assert.equal(gap(10)[0].key, "mit|m1");
+});
+await t("MIT: props excluded; AS ONE joins two fixes, otherwise each is its own stream", () => {
+  const b = trail("FOL1", 31.4, { type: "DH8D/L" });
+  assert.equal(mitAlerts([trail("LEAD1", 31.2), b], [ntml("RSW VIA AAAAA 20 MIT EXCL:PROPS")], env()).alerts.length, 0);
+  const one = trail("A1", 31.2, { ahead: [{ name: "CCCCC", lat: 29, lon: -83 }] }), two = trail("B1", 31.3, { ahead: [{ name: "DDDDD", lat: 29, lon: -83 }] });
+  assert.equal(mitAlerts([one, two], [ntml("RSW VIA CCCCC/DDDDD 20 MIT PER ROUTE")], env()).alerts.length, 0);
+  assert.equal(mitAlerts([one, two], [ntml("RSW VIA CCCCC/DDDDD 20 MIT AS ONE")], env()).alerts.length, 1);
+});
+await t("CFR: departures the restriction names, from 30 minutes before it starts", () => {
+  const g = [{ callsign: "SWA1", dep: "KJAX", arr: "KORD", type: "B738", lat: 30.5, lon: -81.7 }, { callsign: "SWA2", dep: "KATL", arr: "KORD", type: "B738", lat: 33.6, lon: -84.4 }];
+  const c = (o) => cfrAlerts(g, [ntml("All ZJX ORD LTFC CFR", o)], env()).map((a) => a.cs);
+  assert.deepEqual(c(), ["SWA1"]);
+  assert.deepEqual(c({ startAt: 1e12 + 20 * 60000 }), ["SWA1"]);
+  assert.deepEqual(c({ startAt: 1e12 + 50 * 60000 }), []);
+});
+await t("acknowledge and snooze; the next restriction shows when the first is acknowledged; categories", () => {
+  const store = {}, now = 1e12;
+  const sop = () => [{ row: ["10", "", "", "", "AAAAA AOB FL270", "ZMA"], fix: "AAAAA", quality: "full" }, { row: ["10", "", "", "", "BDRY AOB FL240", "ZMA"], quality: "full" }];
+  const run = (o) => buildDside({ flights: [ship({})] }, env({ sop, acked: (cs, k) => isAcked(store, cs, k, now), ...o })).alerts;
+  const [a] = run();
+  assert.equal(a.more, 1);
+  setAck(store, a.cs, a.key);
+  const [b] = run();
+  assert.notEqual(b.key, a.key); assert.equal(b.more, 0);
+  setAck(store, b.cs, b.key, now + 1000);
+  assert.equal(run().length, 0);
+  assert.ok(!isAcked(store, b.cs, b.key, now + 2000) && isAcked(store, a.cs, a.key, now + 1e9));
+  assert.equal(run({ acked: null, cats: { LOA: false } }).length, 0);
+});
+
+await t("recorded event: the real tables and routes, and a bearable number of alerts", async () => {
+  const ev = eventData("debriefs/kmco-halloween-fno-2026-10-09.html"), T0 = Date.parse(ev.t0);
+  const d = await offlineDside("ZJX", [{ id: "n1", requesting: "F11", providing: "ZJX", restriction: "MCO VIA ZJAYX 20 MIT", startAt: T0, stopAt: T0 + 6 * 3600e3 }]);
+  const texts = new Set(); let sum = 0, n = 0;
+  for (let m = 60; m <= 300; m += 5) {
+    const r = d.run(feedAt(ev, m), { now: T0 + m * 60000, mine: null, horizonMin: 15, cats: { DV: false } });
+    sum += r.alerts.length; n++; r.alerts.forEach((a) => texts.add(a.text));
+  }
+  assert.ok(texts.has("ELITE AT 260") && texts.has("ISSZZ AT 290"));
+  assert.ok([...texts].some((x) => /^ZJAYX \d+\/20 MIT BEHIND /.test(x)));
+  assert.ok(sum / n < 10, "average " + sum / n);
+  const one = { callsign: "JBU1", latitude: 30.6, longitude: -82, groundspeed: 450, heading: 200, altitude: 35000,
+    flight_plan: { departure: "KJFK", arrival: "KRSW", route: "CAPOH PIE PUMPP2", aircraft_faa: "A320", altitude: "35000", flight_rules: "I" } };
+  const pie = d.run({ pilots: [one], controllers: [] }, { now: T0, horizonMin: 30 }).alerts;
+  assert.ok(pie.some((a) => a.text === "PIE AOB 270" && a.src.some((x) => /^ZMA-ZJX-LOA/.test(x))), JSON.stringify(pie));
+  const mine = d.run(feedAt(ev, 180), { now: T0 + 180 * 60000, mine: ["88"], horizonMin: 15 });
+  assert.equal(mine.alerts.filter((a) => a.cat === "LOA").length, 0);
+});
+console.log(`test-dside: ${passed} passed`);
