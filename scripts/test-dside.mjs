@@ -171,6 +171,13 @@ await t("acknowledge and snooze; the next restriction shows when the first is ac
   assert.equal(run({ acked: null, cats: { LOA: false } }).length, 0);
 });
 
+await t("traffic: everyone in the center or entering in time, alert or not", () => {
+  const { alerts, traffic } = buildDside({ flights: [ship({}), ship({ callsign: "IN2", lat: 34 }), ship({ callsign: "FAR", lat: 37 }), ship({ callsign: "NORTE", all: [], ahead: [] })] }, env({}));
+  assert.equal(alerts.length, 0);
+  assert.deepEqual(traffic.map((x) => [x.cs, x.entry === 0, x.noRoute]), [["AAL1", true, false], ["NORTE", true, true], ["IN2", false, false]]);
+  assert.equal(traffic[0].type, "B738");
+});
+
 await t("recorded event: the real tables and routes, and a bearable number of alerts", async () => {
   const ev = eventData("debriefs/kmco-halloween-fno-2026-10-09.html"), T0 = Date.parse(ev.t0);
   const d = await offlineDside("ZJX", [{ id: "n1", requesting: "F11", providing: "ZJX", restriction: "MCO VIA ZJAYX 20 MIT", startAt: T0, stopAt: T0 + 6 * 3600e3 }]);

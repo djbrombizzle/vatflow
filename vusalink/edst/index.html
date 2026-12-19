@@ -829,7 +829,7 @@ td.eh-bk{text-align:center;min-width:14px}
 .ds-mark.due{color:#d8d63f;border-color:#d8d63f}
 .ds-mark:hover{border-color:#fff}
 #dsidemenu.edst-pop{
-  position:absolute;z-index:65;width:min(660px,96vw);background:#000;border:1px solid #cfcfcf;
+  position:absolute;z-index:65;width:min(740px,96vw);background:#000;border:1px solid #cfcfcf;
   font-family:'ERAM','EDST','EDSTv2',Consolas,monospace;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.85);color:#f0f0ec;
 }
 #dsidemenu .edst-pop-hdr{display:flex;justify-content:space-between;align-items:center;background:#5a5a5a;color:#fff;
@@ -845,6 +845,16 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu button:hover{border-color:#fff;color:#fff}
 #dsidemenu .ds-cats button.on{background:#4a4a4a;color:#fff;border-color:#aaa}
 #dsidemenu .ds-scope{padding:3px 8px;background:#2a2a2a;color:#aeb6af;border-bottom:1px solid #444;font-size:11px}
+#dsidemenu .ds-scope{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#dsidemenu .ds-view{white-space:nowrap}
+#dsidemenu #dsCtr{width:52px}
+#dsidemenu .ds-row .x3{grid-column:2/4;color:#d2d2cd;font-size:12px;padding-top:2px}
+#dsidemenu .ds-ac{display:grid;grid-template-columns:54px 92px 48px 116px 92px 1fr;gap:0 8px;padding:2px 8px;border-bottom:1px solid #1a1a1a;color:#8a9088}
+#dsidemenu .ds-ac.has{color:#f0f0ec;cursor:pointer}
+#dsidemenu .ds-ac.has:hover{background:#151515}
+#dsidemenu .ds-ac.due span:last-child{color:#d8d63f}
+#dsidemenu .ds-ac.hd{color:#aeb6af;position:sticky;top:0;background:#000;font-size:11px}
+@media(max-width:520px){#dsidemenu .ds-ac{grid-template-columns:48px 88px 1fr}#dsidemenu .ds-ac span:nth-child(3),#dsidemenu .ds-ac span:nth-child(4),#dsidemenu .ds-ac span:nth-child(5){display:none}}
 #dsidemenu .ds-scope b{color:#d8d63f;font-weight:normal}
 #dsidemenu .ds-list{max-height:min(340px,46vh);min-height:72px;overflow:auto}
 #dsidemenu .ds-empty{padding:20px 10px;color:#8a9088;text-align:center}
@@ -2542,6 +2552,7 @@ html.list-mode #cpdlcListWin{
     <span class="x" data-close="dsidemenu" title="Close">X</span>
   </div>
   <div class="ds-bar">
+    <label title="Blank: the center you're working. Type one (ZJX) to watch all of its traffic with no position">CENTER <input id="dsCtr" maxlength="4" autocomplete="off" spellcheck="false" placeholder="MINE"></label>
     <label title="AUTO: your vNAS sectors, or the whole center when you are its only controller. Or type them: 66 68">SECTORS <input id="dsSec" maxlength="40" autocomplete="off" spellcheck="false" value="AUTO"></label>
     <label title="How far ahead to look">AHEAD <select id="dsAhead"><option>10</option><option>15</option><option>20</option><option>30</option></select> MIN</label>
     <span class="ds-cats">
@@ -2551,7 +2562,7 @@ html.list-mode #cpdlcListWin{
       <button type="button" data-dscat="CFR" title="Departures that need a release">CFR</button>
     </span>
   </div>
-  <div class="ds-scope" id="dsScope"></div>
+  <div class="ds-scope"><span id="dsScope"></span><span class="ds-cats ds-view"><button type="button" data-dsview="alerts">ALERTS</button> <button type="button" data-dsview="all" title="Every IFR aircraft in the center, or entering it in time, with or without an alert">ALL A/C</button></span></div>
   <div class="ds-list" id="dsList"></div>
   <div class="ds-ntml-h" id="dsNtmlH" role="button" tabindex="0"></div>
   <div class="ds-ntml hidden" id="dsNtml"></div>
@@ -12141,16 +12152,23 @@ window.addEventListener('vatflow-auth-changed',updateAuthChip);
 // opens the normal altitude menu. Logic in shared/dside-core.js, feeds in shared/dside-live.js (tests
 // node scripts/test-dside.mjs). Off unless the page was once opened with ?dside (?dside=0 turns it off again).
 // dsideByCs and dsideAck are declared with the board state: rows read them during start-up.
-const dsCfg=Object.assign({sectors:'AUTO',ahead:20,cats:{LOA:true,DV:false,MIT:true,CFR:true},ntml:false},LS.get('vedst_dside',{})||{});
+// ?dside=ZJX also sets CENTER: that center's traffic, whole, with no position or sign-in needed (for testing and watching).
+const DS_NONE={alerts:[],streams:[],traffic:[],watched:0};
+const dsCfg=Object.assign({center:'',view:'alerts',sectors:'AUTO',ahead:20,cats:{LOA:true,DV:false,MIT:true,CFR:true},ntml:false},LS.get('vedst_dside',{})||{});
 const dsideOn=(()=>{
   const q=new URLSearchParams(location.search);
-  if(q.has('dside'))LS.set('vedst_dside_on',!/^(0|off)$/i.test(q.get('dside')));
+  if(q.has('dside')){
+    LS.set('vedst_dside_on',!/^(0|off)$/i.test(q.get('dside')));
+    const c=dsCenterId(q.get('dside'));if(c){dsCfg.center=c;dsSave();}
+  }
   return !!LS.get('vedst_dside_on',false)&&!listMode();
 })();
-let dsMods=null,dsEng=null,dsRes={alerts:[],streams:[],watched:0},dsMsg='',dsBusy=false,dsFocusCs='';
+let dsMods=null,dsEng=null,dsRes=DS_NONE,dsMsg='',dsBusy=false,dsAgain=false,dsFocusCs='';
+// "ZJX", "KZJX" -> "ZJX"; anything else ''.
+function dsCenterId(t){const m=String(t||'').toUpperCase().trim().match(/^K?(Z[A-Z]{2})$/);return m?m[1]:'';}
 function dsSave(){LS.set('vedst_dside',dsCfg);}
 function dsArtcc(){
-  const raw=airspaceId()||monitorArtcc()||hubArtcc||'';
+  const raw=dsCenterId(dsCfg.center)||airspaceId()||monitorArtcc()||hubArtcc||'';
   return raw&&scopeMod?scopeMod.normArtccId(raw):'';
 }
 // Which sectors are ours: {list: [..] | null (whole center), label, bad}
@@ -12164,6 +12182,7 @@ function dsSectors(art){
     if(bad.length||!ok.length)return {list:ok.length?ok:null,label:(ok.length?'SECTORS '+ok.join(' '):'WHOLE CENTER'),bad:(bad.join(' ')||'?')+' UNKNOWN'};
     return {list:ok,label:'SECTORS '+ok.join(' ')};
   }
+  if(dsCenterId(dsCfg.center))return {list:null,label:'WHOLE CENTER'};   // typed: not about our position
   const me=(myPosition.callsign||'').toUpperCase();
   const others=(vnasFeed.controllers||[]).filter(c=>normArtccId(c.artccId)===normArtccId(art)
     &&((c.vatsimData&&c.vatsimData.callsign)||'').toUpperCase()!==me
@@ -12173,29 +12192,30 @@ function dsSectors(art){
   return l.length?{list:l,label:'AUTO: SECTORS '+l.join(' ')}:{list:null,label:'AUTO: WHOLE CENTER',bad:'YOUR SECTOR ISN\u2019T KNOWN, TYPE IT'};
 }
 async function dsideTick(){
-  if(!dsideOn||dsBusy)return;
-  if(testMode()){dsideSet({alerts:[],streams:[],watched:0},'NOT AVAILABLE IN TEST MODE');return;}
+  if(!dsideOn)return;
+  if(dsBusy){dsAgain=true;return;}                // a setting changed during a pass: run once more after it
+  if(testMode()&&!dsCenterId(dsCfg.center)){dsideSet(DS_NONE,'TEST MODE: TYPE A CENTER TO WATCH REAL TRAFFIC');return;}
   const art=dsArtcc();
-  if(!art){dsideSet({alerts:[],streams:[],watched:0},'NO CENTER YET: SIGN IN, OR TYPE ONE IN VIEW ARTCC');return;}
+  if(!art){dsideSet(DS_NONE,'TYPE A CENTER ABOVE, SUCH AS ZJX');return;}
   if(!plansMod)return;
   dsBusy=true;
   try{
     if(!dsMods)dsMods={live:await import('../../shared/dside-live.js'),core:await import('../../shared/dside-core.js')};
-    if(!dsEng||dsEng.artcc!==art){dsEng=dsMods.live.createDsideLive({artcc:art,base:'../../'});dsideSet({alerts:[],streams:[],watched:0},'LOADING '+art);}
+    if(!dsEng||dsEng.artcc!==art){dsEng=dsMods.live.createDsideLive({artcc:art,base:'../../'});dsideSet(DS_NONE,'LOADING '+art);}
     await dsEng.load();
     await Promise.all([plansMod.fetchFlightPlans(false).catch(()=>{}),dsEng.refreshNtml(),loadVnasFeed(false)]);
     if((myPosition.callsign||'')&&vnasFeed.controllers.length)refreshMySectors();
     const f=plansMod.lastFeed();
-    if(!f.raw||Date.now()-f.at>90000){dsideSet({alerts:[],streams:[],watched:0},'NO TRAFFIC DATA: VATSIM FEED NOT REACHABLE');return;}
+    if(!f.raw||Date.now()-f.at>90000){dsideSet(DS_NONE,'NO TRAFFIC DATA: VATSIM FEED NOT REACHABLE');return;}
     const res=dsEng.run(f.raw,{mine:dsSectors(art).list,horizonMin:+dsCfg.ahead||20,cats:dsCfg.cats,
       cleared:cs=>blockAlt[cs]?blockAlt[cs][1]:clearedAlt(cs),
       routeOf:cs=>routeAmends[cs]?planFp(cs).route:'',
       acked:(cs,k)=>dsMods.core.isAcked(dsideAck,cs,k)});
-    dsideSet(res,'');
+    if(art===dsArtcc())dsideSet(res,'');
   }catch(e){
     console.warn('D-SIDE',e);
-    dsideSet({alerts:[],streams:[],watched:0},'COULD NOT LOAD: '+String((e&&e.message)||e).toUpperCase());
-  }finally{dsBusy=false;}
+    dsideSet(DS_NONE,'COULD NOT LOAD: '+String((e&&e.message)||e).toUpperCase());
+  }finally{dsBusy=false;if(dsAgain){dsAgain=false;setTimeout(dsideTick,50);}}
 }
 function dsideSet(res,msg){
   dsRes=res;dsMsg=msg;
@@ -12218,17 +12238,27 @@ function renderDside(){
   const art=dsArtcc(),sec=dsSectors(art),hasLoa=dsMods&&dsMods.live.hasLoaData(art);
   document.getElementById('dsSec').classList.toggle('bad',!!sec.bad);
   document.getElementById('dsScope').innerHTML=[art?dsEsc(art):'',dsEsc(sec.label)].filter(Boolean).join(' \u00b7 ')
-    +(sec.bad?' \u00b7 <b>'+dsEsc(sec.bad)+'</b>':'')+(dsRes.watched?' \u00b7 '+dsRes.watched+' A/C WATCHED':'')
+    +(sec.bad?' \u00b7 <b>'+dsEsc(sec.bad)+'</b>':'')
     +(dsMods&&art&&!hasLoa?' \u00b7 <b>NO SOP / LOA DATA FOR '+dsEsc(art)+' YET: MIT AND CFR ONLY</b>':'');
   document.querySelectorAll('#dsidemenu [data-dscat]').forEach(b=>{const on=dsCfg.cats[b.dataset.dscat]!==false;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  const all=dsCfg.view==='all',ac=dsRes.traffic||[];
+  document.querySelectorAll('#dsidemenu [data-dsview]').forEach(b=>{const on=(b.dataset.dsview==='all')===all;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);
+    b.textContent=b.dataset.dsview==='all'?'ALL A/C '+ac.length:'ALERTS '+n;});
   const list=document.getElementById('dsList');
-  list.innerHTML=dsMsg?`<div class="ds-empty">${dsEsc(dsMsg)}</div>`:!n?'<div class="ds-empty">NOTHING COMING UP</div>'
+  if(all&&!dsMsg){
+    list.innerHTML=!ac.length?'<div class="ds-empty">NO IFR TRAFFIC IN '+dsEsc(art)+'</div>':'<div class="ds-ac hd"><span>IN</span><span>ACID</span><span>TYPE</span><span>FROM-TO</span><span>ALT/FILED</span><span>D-SIDE</span></div>'
+      +ac.slice().sort((x,y)=>dsideByCs.has(y.cs)-dsideByCs.has(x.cs)).map(x=>{
+        const l=dsideByCs.get(x.cs)||[],st=l.some(a=>a.status==='due')?' due':'';
+        return `<div class="ds-ac${l.length?' has'+st:''}" data-dsac="${dsEsc(x.cs)}"><span>${x.entry<0.5?'NOW':Math.round(x.entry)+' MIN'}</span><span>${dsEsc(x.cs)}</span><span>${dsEsc(x.type)}</span><span>${dsEsc(x.dep.replace(/^K/,'')+'-'+x.arr.replace(/^K/,''))}</span><span>${pad3(x.alt)}/${x.filed!=null?pad3(x.filed):'---'}</span>`
+          +`<span>${l.length?dsEsc(l.map(a=>a.text).join(' \u00b7 ')):x.noRoute?'ROUTE NOT READ: NOT CHECKED':'\u2014'}</span></div>`;
+      }).join('');
+  }else list.innerHTML=dsMsg?`<div class="ds-empty">${dsEsc(dsMsg)}</div>`:!n?'<div class="ds-empty">NOTHING COMING UP</div>'
     :dsRes.alerts.map((a,i)=>{
       const sub=[a.off?a.off+' IS OFFLINE: YOURS TO ISSUE':'',dsAltNote(a),a.at!=null&&a.cat!=='CFR'?'AT FIX IN '+Math.max(0,Math.round(a.at)):'',a.src.join(', '),a.more?'+'+a.more+' LATER':''].filter(Boolean).join(' \u00b7 ').replace('AT FIX IN',a.text.startsWith('BDRY')?'BDRY IN':a.cat==='DV'?'SECTOR EXIT IN':'AT FIX IN');
       return `<div class="ds-row${a.status==='due'?' due':''}${a.cs===dsFocusCs?' sel':''}" data-dsrow="${i}" title="${dsEsc(a.full)}">`
         +`<span class="t">${a.act<1?'NOW':Math.round(a.act)}</span><span>${dsEsc(a.cs)}</span><span class="x1">${dsEsc(a.text)}${a.unsure?' <span title="The rule has a condition this can\u2019t check. Hover the row for its text">?</span>':''}</span>`
         +`<span class="b"><button type="button" data-dsdo="ack" title="Acknowledge: don\u2019t show this again for this flight">ACK</button><button type="button" data-dsdo="snz" title="Hide for 5 minutes">5M</button></span>`
-        +`<span class="x2">${dsEsc(sub)}</span></div>`;
+        +`<span class="x2">${dsEsc(sub)}</span>${a.cs===dsFocusCs&&a.full?`<span class="x3">${dsEsc(a.full)}</span>`:''}</div>`;
     }).join('');
   const err=dsEng&&dsEng.state.ntml.err,raw=dsRes.streams.filter(s=>s.kind==='raw').length;
   document.getElementById('dsNtmlH').innerHTML=(dsCfg.ntml?'\u25bc':'\u25b6')+' NTML FOR '+dsEsc(art||'---')+' TO PROVIDE: '+dsRes.streams.length+(raw?' \u00b7 '+raw+' NOT CHECKED':'')+(err?' \u00b7 <b>'+dsEsc(err)+'</b>':'');
@@ -12246,7 +12276,7 @@ function openDside(){
 }
 // Row marker: the window, with this aircraft's alerts highlighted.
 function dsideFocus(cs){
-  dsFocusCs=cs;
+  dsFocusCs=cs;dsCfg.view='alerts';
   const m=document.getElementById('dsidemenu');
   if(m.classList.contains('hidden'))openDside();else{raiseWin('dsidemenu');renderDside();}
   const el=m.querySelector('.ds-row.sel');if(el)el.scrollIntoView({block:'nearest'});
@@ -12262,6 +12292,14 @@ function dsidePut(a,until){
   $d('btnDside').classList.remove('hidden');
   $d('crcBtnDside').classList.remove('hidden');
   $d('btnDside').addEventListener('click',e=>{e.preventDefault();if(menu.classList.contains('hidden'))openDside();else close('dsidemenu');});
+  $d('dsCtr').value=dsCenterId(dsCfg.center);
+  $d('dsCtr').addEventListener('change',()=>{
+    const t=$d('dsCtr').value.trim(),c=dsCenterId(t);
+    $d('dsCtr').classList.toggle('bad',!!t&&!c);
+    if(t&&!c)return;                               // half typed: keep the last one
+    $d('dsCtr').value=c;dsCfg.center=c;dsFocusCs='';dsSave();renderDside();dsideTick();
+  });
+  $d('dsCtr').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$d('dsCtr').blur();});
   $d('dsSec').value=dsCfg.sectors;$d('dsAhead').value=String(dsCfg.ahead);
   $d('dsSec').addEventListener('change',()=>{dsCfg.sectors=$d('dsSec').value.toUpperCase().trim()||'AUTO';$d('dsSec').value=dsCfg.sectors;dsSave();renderDside();dsideTick();});
   $d('dsSec').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$d('dsSec').blur();});
@@ -12272,13 +12310,17 @@ function dsidePut(a,until){
   menu.addEventListener('click',e=>{
     const c=e.target.closest('[data-dscat]');
     if(c){dsCfg.cats={...dsCfg.cats,[c.dataset.dscat]:dsCfg.cats[c.dataset.dscat]===false};dsSave();renderDside();dsideTick();return;}
+    const v=e.target.closest('[data-dsview]');
+    if(v){dsCfg.view=v.dataset.dsview;dsSave();renderDside();return;}
+    const ac=e.target.closest('.ds-ac.has');
+    if(ac){dsideFocus(ac.dataset.dsac);return;}
     const row=e.target.closest('[data-dsrow]');if(!row)return;
     const a=dsRes.alerts[+row.dataset.dsrow];if(!a)return;
     const b=e.target.closest('[data-dsdo]');
     if(b){dsidePut(a,b.dataset.dsdo==='ack'?-1:Date.now()+5*60000);return;}
     dsFocusCs=a.cs;renderDside();
     const idx=rowIdx(a.cs);
-    if(idx<0){flashStatus(a.cs+' is not on your list yet');return;}
+    if(idx<0){if(!dsCenterId(dsCfg.center))flashStatus(a.cs+' is not on your list yet');return;}
     if(selectedCs!==a.cs)selectAircraftRow(a.cs);
     if(a.cat==='LOA'&&canControl())openAltMenu(idx,e.clientX,e.clientY+6);
   });

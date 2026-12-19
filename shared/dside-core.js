@@ -362,14 +362,18 @@ export function cfrAlerts(ground, items, env) {
 /**
  * flights: airborne [{callsign, dep, arr, type, altitude (filed text), filed, alt, cleared, trend, gs, lat, lon,
  * ahead, all, passes}]; env.cats: {LOA, DV, MIT, CFR} false hides one; ground: on the ground; items: NTML [{id, requesting, providing, startAt, stopAt, p}].
- * Returns {alerts (soonest first), streams}. Each flight gets its next LOA restriction only; `more` counts the later ones.
+ * Returns {alerts (soonest first), streams, traffic: every flight in the center or entering it within the horizon
+ * [{cs, type, dep, arr, alt, filed, entry (minutes, 0 = inside), noRoute}]}. Each flight gets its next LOA restriction only; `more` counts the later ones.
  */
 export function buildDside({ flights = [], ground = [], items = [] }, env) {
-  const alerts = [], ships = [];
+  const alerts = [], ships = [], traffic = [];
   const want = (a) => !(env.cats && env.cats[a.cat] === false) && !(env.acked && env.acked(a.cs, a.key));
   for (const f of flights) {
     const pr = project(f, env.inside);
     ships.push({ f, pr, passes: f.passes !== false });
+    const entry = pr.entry == null ? null : pr.entry / speedOf(f) * 60;
+    if (entry != null && entry <= env.horizonMin) traffic.push({ cs: f.callsign, type: String(f.type || "").replace(/^[HJ]\//, "").split("/")[0], dep: f.dep, arr: f.arr,
+      alt: f.alt, filed: f.filed, entry, noRoute: !(f.ahead && f.ahead.length) });
     const l = loaAlerts(f, pr, env).filter(want);
     if (l.length) alerts.push({ ...l[0], more: l.length - 1 });
   }
@@ -380,7 +384,8 @@ export function buildDside({ flights = [], ground = [], items = [] }, env) {
   }
   alerts.push(...byCs.values(), ...cfrAlerts(ground, items, env).filter(want));
   alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs));
-  return { alerts, streams: m.streams };
+  traffic.sort((a, b) => a.entry - b.entry || a.cs.localeCompare(b.cs));
+  return { alerts, streams: m.streams, traffic };
 }
 
 /* ---------------------------------------------------------------- acknowledge / snooze */
