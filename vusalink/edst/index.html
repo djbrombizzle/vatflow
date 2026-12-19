@@ -2677,6 +2677,8 @@ html.list-mode #cpdlcListWin{
   <div class="ds-scope"><span id="dsScope"></span><span class="ds-cats ds-view"><button type="button" data-dsview="alerts">ALERTS</button> <button type="button" data-dsview="all" title="Every IFR aircraft in the center, or entering it in time, with or without an alert">ALL A/C</button> <button type="button" data-dsview="load" title="Aircraft per sector, now and over the next hour">LOAD</button> <button type="button" data-dsview="brief" title="Everything the next controller needs, ready to copy">BRIEFING</button></span></div>
   <div class="ds-notes hidden" id="dsNotes"></div>
   <div class="ds-list" id="dsList"></div>
+  <div class="ds-ntml-h hidden" id="dsVnasH" role="button" tabindex="0"></div>
+  <div class="ds-ntml hidden" id="dsVnas"></div>
   <div class="ds-ntml-h" id="dsNtmlH" role="button" tabindex="0"></div>
   <div class="ds-ntml hidden" id="dsNtml"></div>
   <div class="ds-foot">Advisory only. The SOP, LOA and NTML govern. <span class="ds-btn" id="dsClear" role="button" tabindex="0" title="Bring back everything you acknowledged or snoozed">RESTORE ACK</span></div>
@@ -12843,6 +12845,7 @@ const DS_OPTS=[
   ['deps','tool','LOAD: DEPARTURES','Count aircraft still on the ground too, with the sectors they will fly through'],
   ['prefiles','tool','LOAD: PREFILES','Count flight plans filed by pilots who haven\u2019t connected yet. Many never do'],
   ['split','tool','LOAD: ZDC SPLIT','ZDC only: whether one controller is enough, or the standard 2-way or 3-way split is needed'],
+  ['vnas','tool','VNAS RESTRICTIONS','ZTL test: altitude restrictions from the vNAS Airspace Manager, for centers without uploaded SOP / LOA data'],
   ['staff','tool','NEIGHBOR CHANGES','Controllers around you opening, closing or changing sectors'],
   ['brief','tool','RELIEF BRIEFING','A briefing for the next controller, ready to copy'],
   ['ODD','cat','EMERGENCY / DISCONNECT','7500, 7600, 7700 and aircraft that vanish in your airspace'],
@@ -12909,7 +12912,7 @@ async function dsideTick(){
     if(!dsMods)dsMods={live:await import('../../shared/dside-live.js'),core:await import('../../shared/dside-core.js'),help:await import('../../shared/dside-helpers.js')};
     if(!dsEng||dsEng.artcc!==art){dsEng=dsMods.live.createDsideLive({artcc:art,base:'../../'});dsideSet(DS_NONE,'LOADING '+art);}
     await dsEng.load();
-    await Promise.all([plansMod.fetchFlightPlans(false).catch(()=>{}),dsEng.refreshNtml(),loadVnasFeed(false)]);
+    await Promise.all([plansMod.fetchFlightPlans(false).catch(()=>{}),dsEng.refreshNtml(),dsOpt('vnas')?dsEng.refreshVnas():null,loadVnasFeed(false)]);
     if((myPosition.callsign||'')&&vnasFeed.controllers.length)refreshMySectors();
     const f=plansMod.lastFeed();
     if(!f.raw||Date.now()-f.at>90000){dsideSet(DS_NONE,'NO TRAFFIC DATA: VATSIM FEED NOT REACHABLE');return;}
@@ -12917,7 +12920,7 @@ async function dsideTick(){
     if(cfg!==dsCfgRun){dsCfgRun=cfg;dsEng.forget();}          // a changed setting shows at once
     const res=dsEng.run(f.raw,{mine:dsSectors(art).list,inner:!!dsCenterId(dsCfg.center)&&dsOpt('inner'),horizonMin:+dsCfg.ahead||20,cats:dsCats(),vnas:vnasFeed.controllers,me:myPosition.callsign,
       freqs:!dsCenterId(dsCfg.center)&&myPosition.freqMhz!=null&&Number.isFinite(myPosition.freqMhz)?{mine:myPosition.freqMhz,of:cs=>pilotFreqs.get(cs)||null}:null,
-      tools:{load:dsOpt('load'),deps:dsOpt('deps'),prefiles:dsOpt('prefiles'),split:dsOpt('split'),loadAt:+dsCfg.loadAt||15,splitAt:+dsCfg.splitAt||30,staff:dsOpt('staff'),rank:dsOpt('rank')},
+      tools:{load:dsOpt('load'),deps:dsOpt('deps'),prefiles:dsOpt('prefiles'),split:dsOpt('split'),loadAt:+dsCfg.loadAt||15,splitAt:+dsCfg.splitAt||30,staff:dsOpt('staff'),vnas:dsOpt('vnas'),rank:dsOpt('rank')},
       cleared:cs=>blockAlt[cs]?blockAlt[cs][1]:clearedAlt(cs),
       routeOf:cs=>routeAmends[cs]?planFp(cs).route:'',
       acked:(cs,k)=>dsMods.core.isAcked(dsideAck,cs,k)});
@@ -12985,7 +12988,7 @@ function renderDside(){
   document.getElementById('dsSec').classList.toggle('bad',!!sec.bad);
   document.getElementById('dsScope').innerHTML=[art?dsEsc(art):'',dsEsc(sec.label)].filter(Boolean).join(' \u00b7 ')
     +(sec.bad?' \u00b7 <b>'+dsEsc(sec.bad)+'</b>':'')
-    +(dsMods&&art&&!hasLoa?' \u00b7 <b>NO SOP / LOA DATA FOR '+dsEsc(art)+' YET: NTML CHECKS ONLY</b>':'');
+    +(dsMods&&art&&!hasLoa&&!(dsMods.live.hasVnas(art)&&dsOpt('vnas'))?' \u00b7 <b>NO SOP / LOA DATA FOR '+dsEsc(art)+' YET: NTML CHECKS ONLY</b>':'');
   document.querySelectorAll('#dsidemenu [data-dscat]').forEach(b=>{const on=dsCfg.cats[b.dataset.dscat]!==false;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
   const view=(dsCfg.view==='load'&&!dsOpt('load'))||(dsCfg.view==='brief'&&!dsOpt('brief'))?'alerts':dsCfg.view;
   const all=view==='all',ac=dsRes.traffic||[];
@@ -13030,6 +13033,15 @@ function renderDside(){
     }).join('');
   const err=dsEng&&dsEng.state.ntml.err,raw=dsRes.streams.filter(s=>s.kind==='raw').length;
   document.getElementById('dsNtmlH').innerHTML=(dsCfg.ntml?'\u25bc':'\u25b6')+' NTML FOR '+dsEsc(art||'---')+' TO PROVIDE: '+dsRes.streams.length+(raw?' \u00b7 '+raw+' NOT CHECKED':'')+(err?' \u00b7 <b>'+dsEsc(err)+'</b>':'');
+  // vNAS restrictions: how many are checked, and the ones that aren't, so nobody takes the list as complete.
+  const vh=document.getElementById('dsVnasH'),vb=document.getElementById('dsVnas'),vn=!!(dsMods&&art&&dsMods.live.hasVnas(art)&&dsOpt('vnas')),v=vn&&dsEng&&dsEng.artcc===art&&dsEng.state.vnas;
+  vh.classList.toggle('hidden',!vn);vb.classList.toggle('hidden',!vn||!dsCfg.vnasOpen);
+  if(vn){
+    const d=v&&v.data;
+    vh.innerHTML=(dsCfg.vnasOpen?'\u25bc':'\u25b6')+' VNAS RESTRICTIONS FOR '+dsEsc(art)+' (TEST): '+(d?d.rules.length+' CHECKED \u00b7 '+d.skipped.length+' NOT CHECKED':v&&v.err?'':'LOADING')+(v&&v.err?' <b>'+dsEsc(v.err)+(d?', USING THE LAST COPY':'')+'</b>':d&&d.stale?' \u00b7 <b>OLD COPY, VNAS NOT REACHABLE</b>':'');
+    if(dsCfg.vnasOpen)vb.innerHTML=!d?'<div class="off">NONE YET</div>':`<div class="off">UPDATED IN VNAS ${dsEsc(String(d.at||'').slice(0,10))}. ${d.noAlt} MORE HAVE NO ALTITUDE (ROUTES, NOTES)</div>`
+      +(d.skipped.map(x=>`<div>${dsEsc(x.from.join('/')+'>'+x.to+' '+x.text)} <i>NOT CHECKED: ${dsEsc(x.why.toUpperCase())}</i></div>`).join('')||'<div class="off">EVERYTHING IS CHECKED</div>');
+  }
   const z=t=>new Date(t).toISOString().slice(11,16).replace(':','');
   const box=document.getElementById('dsNtml');
   box.classList.toggle('hidden',!dsCfg.ntml);
@@ -13073,6 +13085,7 @@ function dsidePut(a,until){
   $d('dsSec').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$d('dsSec').blur();});
   $d('dsAhead').addEventListener('change',()=>{dsCfg.ahead=+$d('dsAhead').value;dsSave();dsideTick();});
   const keyed=(el,fn)=>{el.addEventListener('click',fn);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn();}});};
+  keyed($d('dsVnasH'),()=>{dsCfg.vnasOpen=!dsCfg.vnasOpen;dsSave();renderDside();});
   keyed($d('dsNtmlH'),()=>{dsCfg.ntml=!dsCfg.ntml;dsSave();renderDside();});
   keyed($d('dsClear'),()=>{dsideAck={};LS.set('vedst_dside_ack',dsideAck);dsideTick();});
   menu.addEventListener('click',e=>{

@@ -2,7 +2,7 @@
 // feed plus the hub's NTML into dside-core.js alerts. The EDST page passes in the feed it already has.
 // LOA altitude checks exist for the centers in PACKS; every center gets MIT and CFR.
 
-import { bindAirports, loadNavData, isNavReady, buildRouteAnchors, trimAnchorsAhead } from "./route-engine.js";
+import { bindAirports, loadNavData, isNavReady, buildRouteAnchors, trimAnchorsAhead, resolveToken } from "./route-engine.js";
 import { loadAirports, getAirport, hasAirport, isAirportsReady } from "./fca-metering.js";
 import { fetchArtccBoundaries, pointInArtcc, artccForPoint, getArtccBounds } from "./artcc-scope.js";
 import { onlineFacilities, primaryAirports, satellitePrimaries, matchFlight } from "./zdc-sop-match.js";
@@ -12,8 +12,13 @@ import { hhmmToMs } from "./command-center.js";
 import { buildDside, project, inRings, sectorSet, distNm, speedOf } from "./dside-core.js";
 import { wheelsUp, departureAt, sectorPlan, loadForecast, splitPlan, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, rank } from "./dside-helpers.js";
 import { parseRestriction, destCovers } from "./dside-ntml.js";
+import { vnasRules, matchVnas } from "./dside-vnas.js";
 
 export const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
+export const VNAS_URL = "https://vatflow-hub-production.up.railway.app/hub/vnas-restrictions?artcc=";
+// Centers whose restrictions come from vNAS (no tables of our own). ZTL first, as a test (Matt, Dec 2026): add one here to turn it on.
+export const VNAS_CENTERS = new Set(["ZTL"]);
+const VNAS_MS = 60 * 60000;
 const NTML_MS = 60000;
 const NEAR_DEG = 8;                 // routes are only expanded this close to the center (about an hour out, for LOAD)
 
@@ -26,6 +31,7 @@ const PACKS = {
       return { rows: s.ROWS, items: r.REF_ITEMS, fallback: {}, sectors: s.SECTORS }; } },
 };
 export const hasLoaData = (artcc) => artcc in PACKS;
+export const hasVnas = (artcc) => !hasLoaData(artcc) && VNAS_CENTERS.has(artcc);
 
 /** Sector GeoJSON -> {rings: Map(sector -> rings), areas: [{num, rings, floor, ceiling}]}. */
 export function sectorShapes(geo, fallback = {}) {
@@ -93,7 +99,7 @@ const onPath = (a) => ({ name: a.name, lat: a.ll[0], lon: a.ll[1] });
 export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
   const getJson = fetchJson || ((u) => fetch(u).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }));
   const pack = PACKS[artcc] || null;
-  const st = { ready: false, err: "", data: null, shapes: null, low: [], ntml: { at: 0, items: [], err: "", lastPollAt: null } };
+  const st = { ready: false, err: "", data: null, shapes: null, low: [], ntml: { at: 0, items: [], err: "", lastPollAt: null }, vnas: { at: 0, err: "", data: null } };
   const next = new Map();           // another center -> its sector areas ("via ZJX78COMBINED"), for the centers in PACKS
   const routes = new Map();         // dep|arr|route -> anchors
   const lastAlt = new Map();        // callsign -> {alt, at, trend}
@@ -122,6 +128,10 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
           st.low.push(...polys.map((poly) => poly[0].map(([lon, lat]) => [lat, lon])));
         }
       }
+      if (hasVnas(artcc)) {                        // outlines only: these files have no altitudes, so LOAD by sector stays off
+        const geo = await Promise.all(["high", "low", "uta"].map((x) => getJson(base + `data/artcc-sectors-${x}.geojson`)));
+        st.shapes = sectorShapes({ features: geo.flatMap((g) => g.features || []).filter((ft) => (ft.properties || {}).artcc === artcc) });
+      }
       try { const n = await getJson(base + "data/artcc-neighbors.json"); nbrs = new Set([artcc, ...((n.neighbors || n)[artcc] || [])]); } catch (_) { /* own center only */ }
       st.ready = true; st.err = "";
     })().catch((e) => { loading = null; st.err = (e && e.message) || "load failed"; throw e; });
@@ -144,6 +154,17 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     } catch (e) { st.ntml.err = "NTML NOT REACHABLE"; }        // keeps the last list
   }
 
+  /** The center's vNAS restrictions, through the hub, once an hour (5 minutes after a failure). Keeps the last list. */
+  async function refreshVnas(now = Date.now()) {
+    if (!hasVnas(artcc) || now - st.vnas.at < VNAS_MS) return;
+    st.vnas.at = now;
+    try {
+      const j = await getJson(VNAS_URL + artcc);
+      if (!j || !j.ok) throw new Error((j && j.error) || "no data");
+      st.vnas.data = vnasRules(j); st.vnas.err = "";
+    } catch (e) { st.vnas.err = "NOT REACHABLE"; st.vnas.at = now - VNAS_MS + 5 * 60000; }
+  }
+
   const inside = (la, lo) => pointInArtcc(artcc, la, lo) === true || inRings(la, lo, st.low);
   function anchors(dep, arr, route) {
     const k = `${dep}|${arr}|${route}`;
@@ -161,7 +182,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
    * routeOf(cs) -> amended route | "", acked(cs, key), now,
    * inner: rows between the center's own sectors too (watching it, not working it),
    * vnas: the vNAS feed's controllers, me: our callsign, freqs: see freqAlerts (null: not on a position),
-   * tools: {load, loadAt, deps, split, splitAt, staff, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
+   * tools: {load, loadAt, deps, split, splitAt, staff, vnas, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
    */
   function run(feed, opts = {}) {
     if (!st.ready) return { alerts: [], streams: [], traffic: [], notices: [], load: [], departures: [], staff: new Map(), watched: 0 };
@@ -229,7 +250,14 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       env.hit = (f, pr) => sectorsAtAltitude(pr.pts.map((p) => [p.lat, p.lon]), st.shapes.areas,
         Math.max(f.cleared || 0, f.filed || 0, f.alt) * 100, null, ll(f.arr));
     }
-    const res = buildDside({ flights, ground, items: st.ntml.items }, env), ships = res.ships, tools = opts.tools || {}, cats = opts.cats || {};
+    const tools = opts.tools || {}, vn = tools.vnas !== false && st.vnas.data;
+    if (vn) {
+      const spot = (name) => { const x = resolveToken(name, { refLL: [(s + n) / 2, (w + e) / 2] }); return (x && x.ll) || null; };
+      env.vnas = (f, pr) => matchVnas(f, pr, vn.rules, { artcc, mine: env.mine, inner: env.inner, shapes: env.shapes, artccAt: env.artccAt, resolve: spot,
+        dest: ll(f.arr), ends: (id) => { const q = ll(id); return q ? inside(q[0], q[1]) : null; },
+        path: densify(f.all.map((a) => [a.lat, a.lon]), 0.1).map(([lat, lon]) => ({ lat, lon })) });
+    }
+    const res = buildDside({ flights, ground, items: st.ntml.items }, env), ships = res.ships, cats = opts.cats || {};
     delete res.ships;
     const want = (a) => cats[a.cat] !== false && !(opts.acked && opts.acked(a.cs, a.key));
     const ours = (f) => (env.mine && env.shapes ? [...env.mine].some((x) => inRings(f.lat, f.lon, env.shapes.get(x))) : inside(f.lat, f.lon));
@@ -317,5 +345,5 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     return out;
   }
 
-  return { artcc, load, refreshNtml, run, forget: () => shown.clear(), state: st, sectors: () => (st.data ? st.data.sectors : null) };
+  return { artcc, load, refreshNtml, refreshVnas, run, forget: () => shown.clear(), state: st, sectors: () => (st.data ? st.data.sectors : null) };
 }
