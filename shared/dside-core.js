@@ -1,7 +1,9 @@
 // Virtual D-Side: what a radar associate would point out, worked out from data VATFLOW already has.
 //   LOA  altitude restrictions of the SOP tables and LOAs coming up on an aircraft's route
+//   CONF aircraft assigned an altitude that meets the restriction, still level when they should be on the way down
 //   DV   descend-via clearances the SOP gives to one of our sectors (a reminder, so off by default)
 //   MIT  in-trail pairs projected to be closer than an active NTML restriction at its fix
+//   RTE  flights filed over a route an active NTML restriction stopped ("via ALYNA STOP RRTE SNFLD")
 //   CFR  departures an active NTML restriction needs released
 // It only advises: nothing here sends, amends or uplinks. The EDST window is in vusalink/edst/index.html (D-SIDE),
 // the feeds are in dside-live.js. Pure functions. Tests: node scripts/test-dside.mjs, replay: scripts/replay-dside.mjs
@@ -202,15 +204,21 @@ export function loaAlerts(f, pr, env) {
   if (min(pr.entry) > env.horizonMin) return [];
   const out = new Map();
   const add = (rule, d, where, src, extra = {}) => {
-    const st = altStatus(rule, f);
-    if (st === "met") return;
-    const act = min(actNm(rule, f, d));
+    const st = altStatus(rule, f), act = min(actNm(rule, f, d));
+    if (st === "met") {
+      // Assigned, but should have started down by now and hasn't: the pilot missed it, or it was never sent.
+      if (f.cleared != null && rule.op !== "via" && rule.op !== "aoa" && f.alt > rule.fl + 3 && f.trend === 0 && act <= 0 && !out.has("conf")) {
+        out.set("conf", { key: `conf|${where}|${rule.fl}`, cat: "CONF", cs: f.callsign, act: 0, at: min(d), status: "due", src: [src], cleared: f.cleared, alt: f.alt,
+          text: `NOT DESCENDING: ASSIGNED ${fmtFl(f.cleared)}, STILL ${fmtFl(f.alt)}`, unsure: false, off: "", full: `For ${loaText(rule, where)}. ${extra.full || ""}` });
+      }
+      return;
+    }
     if (act > env.horizonMin) return;
     const key = rule.op === "via" ? "loa|via" : `loa|${where}|${rule.op}|${rule.fl}${extra.off ? "|" + extra.off : ""}`;
     const prev = out.get(key);
     if (prev) { if (!prev.src.includes(src)) prev.src.push(src); prev.unsure = prev.unsure && !!extra.unsure; return; }
     out.set(key, { key, cat: rule.op === "via" ? "DV" : "LOA", cs: f.callsign, act, at: min(d), status: st, text: loaText(rule, where),
-      src: [src], cleared: f.cleared, alt: f.alt, unsure: !!extra.unsure, off: extra.off || "", full: extra.full || "" });
+      src: [src], cleared: f.cleared, alt: f.alt, unsure: !!extra.unsure, off: extra.off || "", to: extra.to || "", full: extra.full || "" });
   };
   const fixPoint = (fix) => {
     if (!fix) return null;
@@ -235,7 +243,7 @@ export function loaAlerts(f, pr, env) {
       if (d == null) continue;
     }
     add(rule, d, where, `${env.sopId || "SOP"} ${from}${row[5] ? ">" + row[5] : ""}`,
-      { unsure: m.quality !== "full" || m.typeUnknown, full: `${row[0]} ${row[1]} ${row[3]}: ${row[4]}${[row[6], row[7]].filter(Boolean).map((x) => ` (${x})`).join("")}` });
+      { unsure: m.quality !== "full" || m.typeUnknown, to: row[5], full: `${row[0]} ${row[1]} ${row[3]}: ${row[4]}${[row[6], row[7]].filter(Boolean).map((x) => ` (${x})`).join("")}` });
   }
 
   for (const m of env.loa ? env.loa(f) : []) {
@@ -261,7 +269,7 @@ export function loaAlerts(f, pr, env) {
         const p = near(pr, pr.exitI >= 0 ? pr.exitI : pr.pts.length - 1, -8);
         if (![...env.mine].some((s) => inRings(p.lat, p.lon, env.shapes.get(s)))) continue;
       }
-      add(rule, d, fp ? fp.where : "BDRY", src, { unsure, full });
+      add(rule, d, fp ? fp.where : "BDRY", src, { unsure, to, full });
     } else if (to === env.artcc && /^Z[A-Z]{2}$/.test(from)) {
       // In: ours to issue only when nobody is there to give it.
       if (pr.inNow || env.open(from)) continue;
@@ -278,6 +286,39 @@ export function loaAlerts(f, pr, env) {
 }
 
 /* ---------------------------------------------------------------- MIT */
+
+const fromCovers = (p, f, env) => !p.from || destCovers(p.from.airports, f.dep) || p.from.artccs.includes(env.depArtcc(f.dep));
+
+/** Along the whole filed route: where it leaves our center (a point), and the samples after that. null: it doesn't. */
+export function handover(f, inside) {
+  const pts = [];
+  let prev = null;
+  for (const a of f.all || []) {
+    const n = prev ? Math.max(1, Math.ceil(distNm(prev.lat, prev.lon, a.lat, a.lon) / STEP_NM)) : 1;
+    for (let i = 1; i <= n; i++) pts.push(prev ? { lat: prev.lat + (a.lat - prev.lat) * i / n, lon: prev.lon + (a.lon - prev.lon) * i / n } : { lat: a.lat, lon: a.lon });
+    prev = a;
+  }
+  const i = pts.findIndex((p) => inside(p.lat, p.lon) === true);
+  const j = i < 0 ? -1 : pts.findIndex((p, k) => k > i && inside(p.lat, p.lon) !== true);
+  return j < 0 ? null : { at: pts[j], after: pts.slice(j) };
+}
+
+/**
+ * The controller of the next center who gets the flight: the first sector after the line that somebody is known to work.
+ * areas: [{num, rings, floor, ceiling}]; owners: Map(sector -> who). Sectors combined onto a position share its owner, and a
+ * sector nobody is known to work is passed over. At the cruise altitude first, then whatever lies there at any altitude.
+ */
+export function receiver(after, areas, owners, fl) {
+  for (const banded of [true, false]) {
+    for (const p of after) {
+      for (const a of areas) {
+        if (!owners.has(a.num) || (banded && !((a.floor ?? 0) <= fl && fl <= (a.ceiling ?? 600)))) continue;
+        if (inRings(p.lat, p.lon, a.rings)) return owners.get(a.num);
+      }
+    }
+  }
+  return null;
+}
 
 /** Is the restriction in force at time t, or (soon) about to start? */
 export function inForce(r, t) { return t >= (r.startAt || 0) && t < (r.stopAt || Infinity); }
@@ -299,12 +340,26 @@ export function mitAlerts(ships, items, env) {
       startAt: it.startAt, stopAt: it.stopAt, active: it.startAt <= env.now };
     streams.push(st);
     if (it.p.kind !== "mit") continue;
+    const secs = it.p.sectors || [], nx = secs.length ? env.nextCenter && env.nextCenter(secs[0].artcc) : null;
+    if (secs.length && !nx) { st.kind = "raw"; continue; }         // no sector shapes for that center
     const groups = new Map(), worst = new Map();
     for (const s of ships) {
       const { f, pr } = s;
-      if (!s.passes || !destCovers(it.p.dests, f.arr)) continue;
+      if (!s.passes || !destCovers(it.p.dests, f.arr) || !fromCovers(it.p, f, env)) continue;
       const c = classCovered(it.p, engineClass(f.type));
       if (c === false) continue;
+      if (secs.length) {                                            // "to the controller working ZJX 78": spacing at our line
+        const ho = handover(f, env.inside);
+        const who = ho && receiver(ho.after, nx.areas, nx.owners, f.filed || f.alt);
+        const sec = who != null && secs.find((x) => nx.owners.get(x.sector) === who);
+        if (!sec) continue;
+        const left = pr.entry == null, d = left ? -distNm(f.lat, f.lon, ho.at.lat, ho.at.lon) : pr.exit;
+        if (d == null || d < -MIT_LEAD_PAST_NM) continue;
+        const kt = speedOf(f), g = it.p.asOne ? "*" : who, th = Math.max(0, d) / kt * 60;
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push({ s, f, pr, where: `TO ${sec.artcc}${sec.sector}`, d, kt, t: d / kt * 60, th, unsure: c == null });
+        continue;
+      }
       for (const pt of it.p.points) {
         const on = (f.all || []).find((a) => a.name === pt);
         if (!on) continue;
@@ -336,7 +391,7 @@ export function mitAlerts(ships, items, env) {
         if (worst.has(x.f.callsign) && worst.get(x.f.callsign) <= x.th) continue;
         worst.set(x.f.callsign, x.th);
         alerts.push({ key: `mit|${it.id}`, cat: "MIT", cs: x.f.callsign, lead: lead.f.callsign,
-          act: Math.max(0, x.pr.entry / x.kt * 60), at: x.th, sep: Math.round(sep), need: it.p.nm,
+          act: Math.max(0, x.pr.entry / x.kt * 60), at: x.th, left: lead.th, to: it.requesting, sep: Math.round(sep), need: it.p.nm,
           status: lead.th < MIT_FIRM_MIN ? "due" : "verify",
           text: `${x.where}: ${Math.round(sep)} NM BEHIND ${lead.f.callsign}, NEED ${it.p.nm}`,
           src: [`NTML ${it.requesting}:${it.providing}`], unsure: x.unsure || lead.unsure || !!it.p.note, full: it.p.text });
@@ -344,6 +399,52 @@ export function mitAlerts(ships, items, env) {
     }
   }
   return { alerts, streams };
+}
+
+const base = (w) => String(w).replace(/^([A-Z]{3,5})\d$/, "$1");
+/** Is every word of `words` (fixes, airways, a STAR whatever its number) on the flight's route? */
+export function onRoute(f, words) {
+  const toks = new Set(String(f.route || "").toUpperCase().split(/[\s.]+/).map((t) => base(t.split("/")[0])));
+  for (const a of f.all || []) toks.add(a.name);
+  return words.every((w) => toks.has(base(w)));
+}
+
+/**
+ * Flights on a stopped route: {alerts, found: Map(item id -> count)}. ships: airborne; ground: departures of our center.
+ * Not for one that has the new route too, or that is already past the first stopped fix.
+ */
+export function rerouteAlerts(ships, ground, items, env) {
+  const alerts = [], found = new Map();
+  for (const it of items) {
+    if (it.p.kind !== "reroute" || it.providing !== env.artcc || it.stopAt <= env.now) continue;
+    found.set(it.id, 0);
+    const onto = it.p.onto.map((w) => w.join(" ")).join(" OR ");
+    const check = (f, pr) => {
+      if (!destCovers(it.p.dests, f.arr) || !fromCovers(it.p, f, env)) return;
+      const c = classCovered(it.p, engineClass(f.type));
+      if (c === false) return;
+      const off = it.p.off.find((w) => onRoute(f, w));
+      if (!off || it.p.onto.some((w) => onRoute(f, w))) return;
+      const kt = speedOf(f), fix = off.find((w) => (f.all || []).some((a) => a.name === w));
+      let act = 0, at = null;
+      if (pr) {
+        if (pr.entry == null || (fix && !pr.fixD.has(fix))) return;
+        const d = Math.min(fix ? pr.fixD.get(fix) : Infinity, pr.exit ?? Infinity);
+        act = pr.entry / kt * 60; at = Number.isFinite(d) ? d / kt * 60 : null;
+        if (act > env.horizonMin) return;
+        if (env.mine && env.shapes && !pr.pts.some((p) => p.in && [...env.mine].some((s) => inRings(p.lat, p.lon, env.shapes.get(s))))) return;
+      } else if (env.mine && env.shapes && ![...env.mine].some((s) => inRings(f.lat, f.lon, env.shapes.get(s)))) return;
+      // In force when it gets there; a departure: now, or about to start.
+      if (pr ? !inForce(it, env.now + (at || 0) * 60000) : it.startAt > env.now + CFR_LEAD_MS) return;
+      found.set(it.id, found.get(it.id) + 1);
+      alerts.push({ key: `rte|${it.id}`, cat: "RTE", cs: f.callsign, act, at, ground: !pr, status: "due", to: it.requesting, via: off.join(" "),
+        text: `${off.join(" ")} STOPPED: REROUTE ${onto}`, src: [`NTML ${it.requesting}:${it.providing}`],
+        unsure: c == null || !!it.p.note, full: it.p.text });
+    };
+    for (const s of ships) if (s.passes) check(s.f, s.pr);
+    for (const f of ground) if (env.depArtcc(f.dep) === env.artcc) check(f, null);
+  }
+  return { alerts, found };
 }
 
 /** Departures that need a release. ground: [{callsign, dep, arr, type, lat, lon}]; env.depArtcc(icao). */
@@ -358,7 +459,7 @@ export function cfrAlerts(ground, items, env) {
       if (c === false) continue;
       if (!(destCovers(it.p.from.airports, f.dep) || it.p.from.artccs.includes(env.depArtcc(f.dep)))) continue;
       if (env.mine && env.shapes && ![...env.mine].some((s) => inRings(f.lat, f.lon, env.shapes.get(s)))) continue;
-      out.push({ key: `cfr|${it.id}`, cat: "CFR", cs: f.callsign, act: Math.max(0, (it.startAt - env.now) / 60000), at: null,
+      out.push({ key: `cfr|${it.id}`, cat: "CFR", cs: f.callsign, act: Math.max(0, (it.startAt - env.now) / 60000), at: null, to: it.requesting,
         status: "verify", text: `${f.dep} TO ${f.arr} CALL FOR RELEASE`, src: [`NTML ${it.requesting}:${it.providing}`],
         unsure: c == null || !!it.p.note, full: it.p.text });
     }
@@ -370,7 +471,7 @@ export function cfrAlerts(ground, items, env) {
 
 /**
  * flights: airborne [{callsign, dep, arr, type, altitude (filed text), filed, alt, cleared, trend, gs, lat, lon,
- * ahead, all, passes}]; env.cats: {LOA, DV, MIT, CFR} false hides one; ground: on the ground; items: NTML [{id, requesting, providing, startAt, stopAt, p}].
+ * ahead, all, passes}]; env.cats: {LOA, DV, CONF, MIT, RTE, CFR} false hides one; ground: on the ground; items: NTML [{id, requesting, providing, startAt, stopAt, p}].
  * Returns {alerts (soonest first), streams, traffic: every flight in the center or entering it within the horizon
  * [{cs, type, dep, arr, alt, filed, entry (minutes, 0 = inside), noRoute}]}. Each flight gets its next LOA restriction only; `more` counts the later ones.
  */
@@ -383,7 +484,8 @@ export function buildDside({ flights = [], ground = [], items = [] }, env) {
     const entry = pr.entry == null ? null : pr.entry / speedOf(f) * 60;
     if (entry != null && entry <= env.horizonMin) traffic.push({ cs: f.callsign, type: String(f.type || "").replace(/^[HJ]\//, "").split("/")[0], dep: f.dep, arr: f.arr,
       alt: f.alt, filed: f.filed, entry, noRoute: !(f.ahead && f.ahead.length) });
-    const l = loaAlerts(f, pr, env).filter(want);
+    const la = loaAlerts(f, pr, env).filter(want), l = la.filter((a) => a.cat !== "CONF");
+    alerts.push(...la.filter((a) => a.cat === "CONF"));
     if (l.length) alerts.push({ ...l[0], more: l.length - 1 });
   }
   const m = mitAlerts(ships, items, env), byCs = new Map();
@@ -391,10 +493,12 @@ export function buildDside({ flights = [], ground = [], items = [] }, env) {
     const b = byCs.get(a.cs);
     if (!b || a.at < b.at) byCs.set(a.cs, a);
   }
-  alerts.push(...byCs.values(), ...cfrAlerts(ground, items, env).filter(want));
+  const rr = rerouteAlerts(ships, ground, items, env);
+  for (const s of m.streams) if (rr.found.has(s.id)) s.flights = rr.found.get(s.id);
+  alerts.push(...byCs.values(), ...rr.alerts.filter(want), ...cfrAlerts(ground, items, env).filter(want));
   alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs));
   traffic.sort((a, b) => a.entry - b.entry || a.cs.localeCompare(b.cs));
-  return { alerts, streams: m.streams, traffic };
+  return { alerts, streams: m.streams, traffic, ships };
 }
 
 /* ---------------------------------------------------------------- acknowledge / snooze */
