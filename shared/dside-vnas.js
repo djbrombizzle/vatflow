@@ -178,7 +178,7 @@ export function matchVnas(f, pr, rules, env) {
     if (r.dir === "over" && env.ends && !r.airports.size && (env.ends(f.arr) === true)) continue;     // lands here: not an overflight
     const own = r.to === env.artcc;
     if (own) { if (!env.inner && !env.mine) continue; if (env.mine && r.toSectors.length && r.toSectors.every((s) => env.mine.has(s))) continue; }
-    if (env.mine && !r.from.some((s) => env.mine.has(s))) continue;
+    if (env.mine && r.from.length && !r.from.some((s) => env.mine.has(s))) continue;
     const cls = vnasClass(r.types, f.type);
     if (cls === false) continue;
     if (r.cond.any.length && !r.cond.any.some((alt) => alt.every(has))) continue;
@@ -222,7 +222,7 @@ export function matchVnas(f, pr, rules, env) {
     } else unsure = true;
     out.push({ r, d, where, about, unsure });
   }
-  return settle(out);
+  return settle(out, env);
 }
 
 /** Where the path leaves an outline after being in it. */
@@ -236,7 +236,7 @@ function leaving(pr, rings) {
  * One answer per place: a rule we are sure of beats the ones with a condition we can't read; of several unsure ones the least demanding is
  * listed, with the others named. Rules that only differ by the runway flow (ATL EAST / WEST) become one: "AT 120 (ATL WEST) OR 140 (ATL EAST)".
  */
-function settle(hits) {
+function settle(hits, env) {
   const by = new Map();
   for (const h of hits) {
     const k = `${h.r.to}|${h.where}|${h.r.alt.op === "via"}`;
@@ -254,7 +254,7 @@ function settle(hits) {
       const alt = levels.length < 2 ? h.r.alt : { ...h.r.alt, any: uniq(g.flatMap((x) => x.r.alt.any || [x.r.alt.fl])),
         say: uniq(g.map((x) => `${x.r.alt.say || (x.r.alt.op === "at" ? "AT " : x.r.alt.op.toUpperCase() + " ") + f3(x.r.alt.fl)}${x.r.flows.length ? ` (${x.r.flows.join("/")})` : ""}`)).join(" OR ") };
       const unsure = h.unsure || levels.length > 1, cond = uniq(g.map((x) => x.r.cond.rest).filter(Boolean));
-      out.push({ rule: alt, d: h.d, where: h.where, src: `vNAS ${h.r.from.slice(0, 4).join("/")}>${h.r.to}${h.r.toSectors.length && h.r.toSectors.length < 4 ? " " + h.r.toSectors.join("/") : ""}`,
+      out.push({ rule: alt, d: h.d, where: h.where, src: `vNAS ${h.r.from.slice(0, 4).join("/") || env.artcc}>${h.r.to}${h.r.toSectors.length && h.r.toSectors.length < 4 ? " " + h.r.toSectors.join("/") : ""}`,
         extra: { unsure: unsure || h.about, to: h.r.to, full: [cond.length ? "Only if: " + cond.join("; ") : "", h.about ? `Boundary estimated ${APPROACH_NM} NM from the airport` : "",
           ...uniq(g.map((x) => x.r.text)).slice(0, 4)].filter(Boolean).join(". ") } });
     }
