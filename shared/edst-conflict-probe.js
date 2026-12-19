@@ -6,15 +6,22 @@
  * A (orange): within 3 NM of an ACTIVE Special Activity Airspace (SAA). SAAs are
  *             closed unless the controller activates them (ctx.activeSaa).
  *
- * Altitude: each aircraft climbs or descends from its present altitude toward its
- * assigned altitude (else filed/cruise) at CLIMB_FPM, so two aircraft that will be
- * thousands of feet apart where their routes cross don't alert.
+ * Altitude: from the present altitude to the cleared one (assigned, else filed), at the aircraft's own climb or
+ * descent rate when it is known (createTrackLog), else CLIMB_FPM. With nothing assigned it also flies the way
+ * traffic really does: one that is descending keeps descending, one level below its filed altitude stays there,
+ * and every aircraft comes down 1,000 ft each 3 NM to its destination.
  *
  * Bright = on the altitudes the aircraft is cleared for: present to the assigned altitude (else filed),
  * or only as far as the interim altitude while it has one.
  * Muted = only if it goes on past an interim altitude, a change it isn't cleared for yet.
  *
- * Route: the fixes ahead of the aircraft. The hub sends the whole filed route, so passed fixes are dropped.
+ * Route: the fixes ahead of the aircraft. The hub sends the whole filed route, so passed fixes are dropped. An
+ * aircraft off its route and not heading back to it (vectors) is flown on its present track.
+ *
+ * Time: LOOKAHEAD_MIN ahead. The closest approach is worked out exactly between route points, so a fast crossing
+ * can't fall between two time steps.
+ *
+ * Terminal areas: two aircraft low and near the same airport are approach control's, and aren't probed.
  *
  * Airport stream filters (ctx.streams): two aircraft to (or from) the same filtered airport aren't a conflict unless
  * they're within 5 NM now.
@@ -27,15 +34,19 @@
 import { fixEntriesAheadOfAircraft } from "./route-engine.js";
 
 const RED_NM = 5;
-const YELLOW_NM = RED_NM;      // no yellow band: a conflict is 5 NM / 1,000 ft only
 const SAA_NM = 3;
 // Conflict only if |Δalt| < 1,000 ft: RVSM (1,000 ft) must not alert.
-const VERT_FT = 1000;
-const CLIMB_FPM = 2000;        // modeled climb / descent rate toward the probe altitude
+const VERT_FL = 10;
+const CLIMB_FPM = 2000;        // climb / descent rate when the aircraft's own isn't known
 const SAMPLE_NM = 8;           // route sample spacing
-const LOOKAHEAD_NM = 120;      // max route look-ahead
-const TIME_STEP_MIN = 0.5;     // synchronized probe time step (minutes)
+const LOOKAHEAD_MIN = 20;      // how far ahead the probe looks (minutes)
+const DR_MIN = 5;              // an aircraft with no route, or off it, is flown this long on its track
+const LEVEL_FL = 3;            // within 300 ft of an altitude: level there (altimeter differences)
+const VS_LEVEL = 400;          // ft/min: less than this is level
+const OFF_ROUTE_NM = 8, OFF_ROUTE_DEG = 30;      // off the route by this much and not heading back to it
+const TERM_NM = 35, TERM_FL = 110;               // approach control: near the airport and low
 const SEG_PAD_MIN = 1.5;       // pad conflict segments along-track (minutes)
+const DRAW_STEP_MIN = 0.5;
 
 function haversineNm(lat1, lon1, lat2, lon2) {
   const R = 3440.065;
@@ -143,12 +154,65 @@ export function resolveProbeFl(ac, opts = {}) {
   return 0;
 }
 
+/** Distance (NM) from the aircraft to the route legs a-b. */
+function offRouteNm(lat, lon, pts) {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    best = Math.min(best, distToSegmentNm(lat, lon, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]));
+  }
+  return best;
+}
+
+const llOf = (x) => {
+  const la = x.lat != null ? +x.lat : (x.latitude != null ? +x.latitude : NaN);
+  const lo = x.lon != null ? +x.lon : (x.longitude != null ? +x.longitude : NaN);
+  return Number.isFinite(la) && Number.isFinite(lo) ? [la, lo] : null;
+};
+
+/** Is the aircraft off its route and not heading back to it (vectors, deviating)? */
+export function isOffRoute(ac, trk = null) {
+  if (!ac || ac.routeFromHere || ac.lat == null || ac.lon == null) return false;
+  const all = (ac.routeFixes || ac.route_fixes || []).map(llOf).filter(Boolean);
+  const dir = trk != null ? +trk : (ac.hdg != null ? +ac.hdg : null);
+  if (all.length < 2 || dir == null) return false;
+  const lat = +ac.lat, lon = +ac.lon;
+  if (offRouteNm(lat, lon, all) < OFF_ROUTE_NM) return false;
+  // Pointing at any fix ahead (a shortcut direct) is on its way back.
+  const ahead = fixEntriesAheadOfAircraft(ac.routeFixes || ac.route_fixes, lat, lon, ac.hdg != null ? +ac.hdg : null);
+  return !ahead.map(llOf).filter(Boolean).some((f) => {
+    const d = Math.abs(((bearingDeg(lat, lon, f[0], f[1]) - dir + 540) % 360) - 180);
+    return d <= OFF_ROUTE_DEG;
+  });
+}
+
+/**
+ * Altitude (FL) at t minutes with `togo` NM left to the destination (null: not known).
+ * target: the altitude it is cleared to. free: nothing is assigned, so it descends for its destination by itself.
+ */
+function altitudeProfile(startFl, target, { vs, free, rate }) {
+  const r = rate / 100;
+  const down = free && vs != null && vs < -VS_LEVEL;
+  return (t, togo) => {
+    let alt;
+    if (down) alt = startFl - r * t;                                   // already on its way down
+    else {
+      const d = target - startFl;
+      alt = Math.abs(d) <= r * t ? target : startFl + Math.sign(d) * r * t;
+    }
+    if (!free || togo == null) return Math.max(0, alt);
+    const path = (togo / 3) * 10;                                      // 1,000 ft each 3 NM
+    return Math.max(0, down ? Math.max(alt, Math.min(startFl, path)) : Math.min(alt, Math.max(path, startFl - 25 * t)));
+  };
+}
+
 /**
  * Build time-tagged samples along the remaining route.
  * opts: assignedFl; interimFl (the aircraft levels off there); beyondInterim: true for the flight it would
- * make if it didn't stop at the interim (every sample is then projected, i.e. not cleared).
+ * make if it didn't stop at the interim (every sample is then projected, i.e. not cleared); vs (ft/min) and
+ * trk (degrees true) measured from its last positions, when known; airport(icao) -> [lat, lon] (the hub's routeFixes leave
+ * the airports out, and without the destination there is no descent to it and no approach control area).
  * ac.routeFromHere: routeFixes already start at the aircraft (a trial route), so none are dropped.
- * @returns {{lat,lon,tMin,altFl,projected}[]}
+ * @returns {{lat,lon,tMin,altFl,projected,term}[]}  term: the airport whose approach control has it there
  */
 export function buildProbeSamples(ac, opts = {}) {
   const lat = ac.lat != null ? +ac.lat : null;
@@ -157,71 +221,87 @@ export function buildProbeSamples(ac, opts = {}) {
 
   const curFl = ac.alt != null ? +ac.alt : (ac.fl != null ? +ac.fl : 0);
   const projected = !!opts.beyondInterim;
-  const probeFl = opts.interimFl != null && !projected ? +opts.interimFl : resolveProbeFl(ac, opts);
+  const vs = opts.vs != null && Number.isFinite(+opts.vs) ? +opts.vs : null;
+  const trk = opts.trk != null ? +opts.trk : (ac.hdg != null ? +ac.hdg : null);
+  const free = opts.assignedFl == null && opts.interimFl == null;
+  let probeFl = opts.interimFl != null && !projected ? +opts.interimFl : resolveProbeFl(ac, opts);
+  // Nothing assigned, and level somewhere below its filed altitude: it stays there.
+  if (free && vs != null && Math.abs(vs) <= VS_LEVEL && curFl > 0) probeFl = Math.round(curFl / 10) * 10;
   const gs = Math.max(120, +(ac.gs || 0) || 400); // kt
   const nmPerMin = gs / 60;
-  // Altitude at t minutes: from present toward the probe altitude at CLIMB_FPM (unknown present: level at probe).
-  const startFl = curFl > 0 ? curFl : probeFl;
-  const rate = CLIMB_FPM / 100;
-  const altAt = (t) => {
-    const d = probeFl - startFl;
-    return Math.abs(d) <= rate * t ? probeFl : startFl + Math.sign(d) * rate * t;
-  };
+  const maxNm = nmPerMin * LOOKAHEAD_MIN;
+  // Unknown present altitude, or level at the target give or take the altimeter: level at the target.
+  const startFl = curFl > 0 && Math.abs(curFl - probeFl) > LEVEL_FL ? curFl : probeFl;
+  const toward = vs != null && Math.sign(vs) === Math.sign(probeFl - startFl) && Math.abs(vs) > VS_LEVEL;
+  const down = free && vs != null && vs < -VS_LEVEL;
+  const rate = toward || down ? Math.min(4000, Math.max(700, Math.abs(vs))) : CLIMB_FPM;
+  const altAt = altitudeProfile(startFl, probeFl, { vs, free, rate });
 
   const pts = [[lat, lon]];
   let fixes = ac.routeFixes || ac.route_fixes || [];
-  if (Array.isArray(fixes) && !ac.routeFromHere) {
-    fixes = fixEntriesAheadOfAircraft(fixes, lat, lon, ac.hdg != null ? +ac.hdg : null);
+  if (!Array.isArray(fixes)) fixes = [];
+  const last = fixes.length ? fixes[fixes.length - 1] : null, first = fixes[0];
+  const airport = (id, fix) => {
+    if (!id) return null;
+    if (fix && String(fix.name || "").toUpperCase() === String(id).toUpperCase() && llOf(fix)) return llOf(fix);
+    const p = opts.airport ? opts.airport(String(id).toUpperCase()) : null;
+    return Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1]) ? [+p[0], +p[1]] : null;
+  };
+  const arrLL = airport(ac.arr, last), depLL = airport(ac.dep, first), routed = fixes.some(llOf);
+  const lost = isOffRoute(ac, trk);
+  if (lost) fixes = [];
+  else if (!ac.routeFromHere) fixes = fixEntriesAheadOfAircraft(fixes, lat, lon, ac.hdg != null ? +ac.hdg : null);
+  for (const x of fixes) {
+    const ll = llOf(x);
+    if (!ll) continue;
+    const prev = pts[pts.length - 1];
+    if (haversineNm(prev[0], prev[1], ll[0], ll[1]) < 0.5) continue;
+    pts.push(ll);
   }
-  if (Array.isArray(fixes)) {
-    for (const x of fixes) {
-      const la = x.lat != null ? +x.lat : (x.latitude != null ? +x.latitude : null);
-      const lo = x.lon != null ? +x.lon : (x.longitude != null ? +x.longitude : null);
-      if (la == null || lo == null || !Number.isFinite(la) || !Number.isFinite(lo)) continue;
-      const prev = pts[pts.length - 1];
-      if (haversineNm(prev[0], prev[1], la, lo) < 0.5) continue;
-      pts.push([la, lo]);
+  // From the last fix on to the airport.
+  if (arrLL && routed && !lost && haversineNm(...pts[pts.length - 1], ...arrLL) >= 0.5) pts.push(arrLL);
+  if (pts.length < 2 && trk != null) pts.push(destPoint(lat, lon, trk, nmPerMin * DR_MIN));
+
+  let total = null;                                // NM left to the destination
+  if (arrLL && !lost) {
+    total = 0;
+    for (let i = 0; i < pts.length - 1; i++) total += haversineNm(...pts[i], ...pts[i + 1]);
+  }
+  const at = (la, lo, nm) => {
+    const tMin = nm / nmPerMin, altFl = altAt(tMin, total != null ? total - nm : null);
+    let term = "";
+    if (altFl < TERM_FL) {
+      if (arrLL && haversineNm(la, lo, ...arrLL) < TERM_NM) term = String(ac.arr).toUpperCase();
+      else if (depLL && haversineNm(la, lo, ...depLL) < TERM_NM) term = String(ac.dep).toUpperCase();
     }
-  }
-  if (pts.length < 2 && ac.hdg != null) {
-    pts.push(destPoint(lat, lon, +ac.hdg, Math.min(LOOKAHEAD_NM, 40)));
-  }
+    return { lat: la, lon: lo, tMin, altFl, projected, term };
+  };
+  // Where the altitude profile bends, so altitudes in between are exact.
+  const bends = [(Math.abs(probeFl - startFl) / (rate / 100)) * nmPerMin];
+  if (free && total != null) bends.push(total - (Math.max(startFl, probeFl) / 10) * 3);
 
-  const samples = [];
-  let traveled = 0;
-  let tMin = 0;
-  samples.push({ lat, lon, tMin: 0, altFl: altAt(0), projected });
-
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [aLat, aLon] = pts[i];
-    const [bLat, bLon] = pts[i + 1];
+  const samples = [at(lat, lon, 0)];
+  let done = 0;
+  for (let i = 0; i < pts.length - 1 && done < maxNm; i++) {
+    const [aLat, aLon] = pts[i], [bLat, bLon] = pts[i + 1];
     const segNm = haversineNm(aLat, aLon, bLat, bLon);
     if (segNm < 0.1) continue;
     const brg = bearingDeg(aLat, aLon, bLat, bLon);
-    let along = 0;
-    while (along + SAMPLE_NM < segNm && traveled < LOOKAHEAD_NM) {
-      along += SAMPLE_NM;
-      traveled += SAMPLE_NM;
-      tMin = traveled / nmPerMin;
-      const [sLat, sLon] = destPoint(aLat, aLon, brg, along);
-      samples.push({ lat: sLat, lon: sLon, tMin, altFl: altAt(tMin), projected });
-      if (traveled >= LOOKAHEAD_NM) break;
+    const marks = [];
+    for (let d = SAMPLE_NM; d < segNm; d += SAMPLE_NM) marks.push(d);
+    for (const b of bends) if (b - done > 0.2 && b - done < segNm - 0.2) marks.push(b - done);
+    marks.sort((x, y) => x - y);
+    for (const d of marks) {
+      if (done + d >= maxNm) break;
+      const [la, lo] = destPoint(aLat, aLon, brg, d);
+      samples.push(at(la, lo, done + d));
     }
-    traveled += segNm - along;
-    tMin = traveled / nmPerMin;
-    if (traveled <= LOOKAHEAD_NM) {
-      samples.push({ lat: bLat, lon: bLon, tMin, altFl: altAt(tMin), projected });
+    if (done + segNm <= maxNm) samples.push(at(bLat, bLon, done + segNm));
+    else {
+      const [la, lo] = destPoint(aLat, aLon, brg, maxNm - done);
+      samples.push(at(la, lo, maxNm));
     }
-    if (traveled >= LOOKAHEAD_NM) break;
-  }
-  // Insert the level-off point so interpolated altitudes are exact.
-  const tLevel = Math.abs(probeFl - startFl) / rate;
-  const k = samples.findIndex((x) => x.tMin > tLevel);
-  if (tLevel > 0 && k > 0) {
-    const a = samples[k - 1], b = samples[k], u = (tLevel - a.tMin) / (b.tMin - a.tMin);
-    samples.splice(k, 0, {
-      lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u, tMin: tLevel, altFl: probeFl, projected,
-    });
+    done += segNm;
   }
   return samples;
 }
@@ -243,6 +323,7 @@ function sampleAtTime(samples, tMin) {
       tMin,
       altFl: a.altFl + (b.altFl - a.altFl) * u,
       projected: !!(a.projected || b.projected),
+      term: a.term && a.term === b.term ? a.term : "",
     };
   }
   return last;
@@ -262,7 +343,7 @@ export function segmentCoords(samples, tStart, tEnd, padMin = SEG_PAD_MIN) {
     }
   };
   // Dense-ish samples along the conflict window for a smooth highlight.
-  for (let t = t0; t <= t1 + 1e-9; t += TIME_STEP_MIN) {
+  for (let t = t0; t <= t1 + 1e-9; t += DRAW_STEP_MIN) {
     const s = sampleAtTime(samples, t);
     if (s) push(s.lat, s.lon);
   }
@@ -273,7 +354,7 @@ export function segmentCoords(samples, tStart, tEnd, padMin = SEG_PAD_MIN) {
   return coords;
 }
 
-function mergeSeg(entry, sev, muted, coords) {
+function mergeSeg(entry, sev, muted, coords, other) {
   if (!coords || coords.length < 2) return;
   if (!entry.segments) entry.segments = [];
   // Prefer bright if overlapping same severity already muted
@@ -283,67 +364,68 @@ function mergeSeg(entry, sev, muted, coords) {
   if (existing) {
     if (existing.muted && !muted) existing.muted = false;
     if (coords.length > existing.coords.length) existing.coords = coords;
+    if (!existing.with.includes(other)) existing.with.push(other);
     return;
   }
-  entry.segments.push({ sev, muted: !!muted, coords });
+  entry.segments.push({ sev, muted: !!muted, coords, with: [other] });
 }
 
-function considerHit(bestRed, bestYel, d, muted, t, a, b) {
-  function better(best, dist, isMuted, time, pa, pb) {
-    const hit = {
-      dist, muted: isMuted, tStart: time, tEnd: time,
-      latA: pa.lat, lonA: pa.lon, latB: pb.lat, lonB: pb.lon,
-    };
-    if (!best) return hit;
-    // Prefer bright over muted
-    if (best.muted && !isMuted) return hit;
-    if (!best.muted && isMuted) {
-      // still extend time window if this muted hit is contiguous? skip for best
-      return best;
-    }
-    if (dist < best.dist) {
-      return { ...hit, tStart: Math.min(best.tStart, time), tEnd: Math.max(best.tEnd, time) };
-    }
-    // Same severity band — expand the conflict time window
-    best.tStart = Math.min(best.tStart, time);
-    best.tEnd = Math.max(best.tEnd, time);
-    return best;
-  }
-  if (d <= RED_NM) return [better(bestRed, d, muted, t, a, b), bestYel];
-  if (d <= YELLOW_NM) return [bestRed, better(bestYel, d, muted, t, a, b)];
-  return [bestRed, bestYel];
+/** Times u in [0,1] where |r + u*v| <= lim (2-D, NM), or null. */
+function within(rx, ry, vx, vy, lim) {
+  const A = vx * vx + vy * vy, B = rx * vx + ry * vy, C = rx * rx + ry * ry - lim * lim;
+  if (A < 1e-9) return C <= 0 ? [0, 1] : null;
+  const disc = B * B - A * C;
+  if (disc < 0) return null;
+  const q = Math.sqrt(disc), lo = Math.max(0, (-B - q) / A), hi = Math.min(1, (-B + q) / A);
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/** Times u in [0,1] where |z + u*w| < lim, or null. */
+function withinVert(z, w, lim) {
+  if (Math.abs(w) < 1e-9) return Math.abs(z) < lim - 1e-6 ? [0, 1] : null;
+  const a = (-lim - z) / w, b = (lim - z) / w;
+  const lo = Math.max(0, Math.min(a, b)), hi = Math.min(1, Math.max(a, b));
+  return lo < hi - 1e-9 ? [lo, hi] : null;
 }
 
 /**
- * Pair two aircraft by comparing positions at the same clock times.
- * Returns best red/yellow hits with conflict time windows for segment highlight.
+ * Pair two aircraft by their positions at the same clock times: less than 5 NM and 1,000 ft apart.
+ * Returns null or {tMin, dist (closest, NM), muted, runs: [{tStart, tEnd, muted}]}.
  */
 function pairConflicts(sa, sb) {
-  let bestRed = null;
-  let bestYel = null;
-  // All conflict time hits for contiguous segment ranges (per severity)
-  const redTimes = [];
-  const yelTimes = [];
-  if (!sa.length || !sb.length) return { red: null, yellow: null, redTimes, yelTimes };
-
+  if (!sa.length || !sb.length) return null;
   const tMax = Math.min(sa[sa.length - 1].tMin, sb[sb.length - 1].tMin);
-  for (let t = 0; t <= tMax + 1e-9; t += TIME_STEP_MIN) {
-    const a = sampleAtTime(sa, t);
-    const b = sampleAtTime(sb, t);
-    if (!a || !b) continue;
-    const vert = Math.abs(flToFt(a.altFl) - flToFt(b.altFl));
-    if (vert >= VERT_FT) continue;
-    const d = haversineNm(a.lat, a.lon, b.lat, b.lon);
-    const muted = !!(a.projected || b.projected);
-    if (d <= RED_NM) {
-      redTimes.push({ t, muted, a, b, d });
-      [bestRed, bestYel] = considerHit(bestRed, bestYel, d, muted, t, a, b);
-    } else if (d <= YELLOW_NM) {
-      yelTimes.push({ t, muted, a, b, d });
-      [bestRed, bestYel] = considerHit(bestRed, bestYel, d, muted, t, a, b);
+  const gap = haversineNm(sa[0].lat, sa[0].lon, sb[0].lat, sb[0].lon);
+  const speed = (s) => { const l = s[s.length - 1], k = s.length > 1 ? s[1] : l; return k.tMin > 0 ? haversineNm(s[0].lat, s[0].lon, k.lat, k.lon) / k.tMin : 0; };
+  if (gap > RED_NM + 1 + (speed(sa) + speed(sb)) * tMax) return null;      // can't meet in time
+  const times = [...new Set([0, tMax, ...sa.map((x) => x.tMin), ...sb.map((x) => x.tMin)])]
+    .filter((t) => t <= tMax).sort((x, y) => x - y);
+  const runs = [];
+  let dist = Infinity, muted = true;
+  const note = (t0, t1, d, m) => {
+    dist = Math.min(dist, d);
+    if (!m) muted = false;
+    const r = runs[runs.length - 1];
+    if (r && t0 - r.tEnd < 0.75) { r.tEnd = t1; if (!m) r.muted = false; } else runs.push({ tStart: t0, tEnd: t1, muted: m });
+  };
+  let t0 = times[0], a0 = sampleAtTime(sa, t0), b0 = sampleAtTime(sb, t0);
+  if (times.length === 1) times.push(t0);
+  for (let i = 1; i < times.length; i++) {
+    const t1 = times[i], a1 = sampleAtTime(sa, t1), b1 = sampleAtTime(sb, t1);
+    const k = 60 * Math.cos((a0.lat * Math.PI) / 180);
+    const rx = (b0.lon - a0.lon) * k, ry = (b0.lat - a0.lat) * 60;
+    const vx = (b1.lon - a1.lon) * k - rx, vy = (b1.lat - a1.lat) * 60 - ry;
+    const z = b0.altFl - a0.altFl, w = b1.altFl - a1.altFl - z;
+    const h = within(rx, ry, vx, vy, RED_NM), v = h && withinVert(z, w, VERT_FL);
+    const lo = v ? Math.max(h[0], v[0]) : 1, hi = v ? Math.min(h[1], v[1]) : 0;
+    const terminal = a0.term && a0.term === b0.term && a1.term === a0.term && b1.term === a0.term;
+    if (lo <= hi && !terminal) {
+      const A = vx * vx + vy * vy, u = Math.max(lo, Math.min(hi, A > 1e-9 ? -(rx * vx + ry * vy) / A : lo));
+      note(t0 + (t1 - t0) * lo, t0 + (t1 - t0) * hi, Math.hypot(rx + u * vx, ry + u * vy), !!(a1.projected || b1.projected));
     }
+    t0 = t1; a0 = a1; b0 = b1;
   }
-  return { red: bestRed, yellow: bestYel, redTimes, yelTimes };
+  return runs.length ? { tMin: runs[0].tStart, dist, muted, runs } : null;
 }
 
 /**
@@ -352,20 +434,41 @@ function pairConflicts(sa, sb) {
  * Returns {hit, sa, sb} with the samples the hit was found on.
  */
 function pairClearThenBeyond(a, b) {
-  let sa = a.clear, sb = b.clear, hit = pairConflicts(sa, sb);
-  if (!hit.red && !hit.yellow) {
-    for (const [x, y] of [[a.beyond, b.clear], [a.clear, b.beyond], [a.beyond, b.beyond]]) {
-      if (!x || !y) continue;
-      const h = pairConflicts(x, y);
-      if (h.red || h.yellow) { hit = h; sa = x; sb = y; break; }
-    }
+  for (const [x, y] of [[a.clear, b.clear], [a.beyond, b.clear], [a.clear, b.beyond], [a.beyond, b.beyond]]) {
+    const hit = x && y && pairConflicts(x, y);
+    if (hit) return { hit, sa: x, sb: y };
   }
-  return { hit, sa, sb };
+  return { hit: null };
 }
 
-/** Earliest conflict time (minutes from now) in a list of hits. */
-function firstTime(hits) {
-  return hits.length ? Math.min(...hits.map((h) => h.t)) : 0;
+/**
+ * Remembers each aircraft's last few positions, for its real climb or descent rate and track.
+ * note(list, now) with every traffic update; of(cs) returns {vs (ft/min), trk (degrees true)}, null when not known yet.
+ */
+export function createTrackLog() {
+  const SPAN = 100000, MIN = 25000, log = new Map();
+  return {
+    note(list, now = Date.now()) {
+      for (const a of list || []) {
+        if (!a || !a.cs || a.lat == null || a.lon == null || a.alt == null) continue;
+        const cs = a.cs.toUpperCase(), h = log.get(cs) || [], l = h[h.length - 1];
+        if (l && l.lat === +a.lat && l.lon === +a.lon && now - l.t < 60000) continue;       // same report again
+        h.push({ t: now, lat: +a.lat, lon: +a.lon, alt: +a.alt });
+        while (h.length > 2 && now - h[0].t > SPAN) h.shift();
+        log.set(cs, h);
+      }
+      for (const [cs, h] of log) if (now - h[h.length - 1].t > 300000) log.delete(cs);
+    },
+    of(cs) {
+      const h = log.get(String(cs || "").toUpperCase());
+      if (!h || h.length < 2) return null;
+      const b = h[h.length - 1], a = h[0], dt = b.t - a.t;
+      if (dt < MIN || dt > SPAN * 2) return null;
+      const p = h[h.length - 2];
+      const moved = haversineNm(p.lat, p.lon, b.lat, b.lon) > 0.5;
+      return { vs: ((b.alt - a.alt) * 100) / (dt / 60000), trk: moved ? bearingDeg(p.lat, p.lon, b.lat, b.lon) : null };
+    },
+  };
 }
 
 /** Collapse discrete hit times into [tStart,tEnd] runs (gap ≤ 1 step). */
@@ -373,19 +476,20 @@ function timeRuns(hits) {
   if (!hits.length) return [];
   const sorted = hits.slice().sort((x, y) => x.t - y.t);
   const runs = [];
-  let start = sorted[0].t, end = sorted[0].t, muted = !!sorted[0].muted;
+  let start = sorted[0].t, end = sorted[0].t, muted = !!sorted[0].muted, name = sorted[0].name;
   for (let i = 1; i < sorted.length; i++) {
     const h = sorted[i];
-    if (h.t - end <= TIME_STEP_MIN * 1.5) {
+    if (h.t - end <= 1.5 && h.name === name) {
       end = h.t;
       if (!h.muted) muted = false;
     } else {
-      runs.push({ tStart: start, tEnd: end, muted });
+      runs.push({ tStart: start, tEnd: end, muted, name });
       start = end = h.t;
+      name = h.name;
       muted = !!h.muted;
     }
   }
-  runs.push({ tStart: start, tEnd: end, muted });
+  runs.push({ tStart: start, tEnd: end, muted, name });
   return runs;
 }
 
@@ -459,7 +563,7 @@ function countSaaHits(samples, active, skip) {
   const hits = [];                 // first hit per SAA: {name, tMin, muted}
   for (const s of samples) {
     const altFt = flToFt(s.altFl);
-    let hit = false;
+    let hit = "";
     for (let i = 0; i < suaPolys.length; i++) {
       const poly = suaPolys[i];
       if (!active.has(poly.name)) continue;            // closed SAA
@@ -467,7 +571,7 @@ function countSaaHits(samples, active, skip) {
       if (altFt < poly.floorFt - 100 || altFt > poly.ceilFt + 100) continue;
       const d = distToPolygonNm(s.lat, s.lon, poly.rings);
       if (d <= SAA_NM) {
-        hit = true;
+        hit = hit || poly.name || "SAA";
         if (!seen.has(i)) {
           seen.add(i);
           count++;
@@ -475,17 +579,18 @@ function countSaaHits(samples, active, skip) {
         }
       }
     }
-    if (hit) times.push({ t: s.tMin, muted: !!s.projected });
+    if (hit) times.push({ t: s.tMin, muted: !!s.projected, name: hit });
   }
   return { count, times, hits, seen };
 }
 
 /**
  * Probe a list of aircraft.
- * @returns {Map<string, {r,y,a,rMuted,yMuted,aMuted,status,partners,problems,segments}>}
- *   problems: [{cs (partner callsign, or SAA name), sev:'r'|'y'|'a', tMin (minutes to the conflict), muted}],
+ * ctx.tracks: a createTrackLog() that has seen this traffic (optional). ctx.airport(icao) -> [lat, lon] (optional).
+ * @returns {Map<string, {r,y,a,rMuted,yMuted,aMuted,status,offRoute,partners,problems,segments}>}
+ *   problems: [{cs (partner callsign, or SAA name), sev:'r'|'y'|'a', tMin (minutes to the conflict), dist (NM), muted}],
  *   soonest first (Plans Display problem lines)
- *   segments: [{sev:'r'|'y'|'a', muted, coords:[[lat,lon],...]}]
+ *   segments: [{sev:'r'|'y'|'a', muted, coords:[[lat,lon],...], with: [partner callsign or SAA name]}]
  */
 export function probeConflicts(aircraft, ctx = {}) {
   const assigned = ctx.assigned || {};
@@ -530,7 +635,9 @@ export function probeConflicts(aircraft, ctx = {}) {
     if (status) continue;
     // On the ground (taxiing or parked, under 40 kt): not probed, or every aircraft at an airport would conflict.
     if (a.gs != null && Number.isFinite(+a.gs) && +a.gs < 40) continue;
-    const alts = { assignedFl: assigned[cs], interimFl: interims[cs] };
+    const trk = ctx.tracks ? ctx.tracks.of(cs) : null;
+    const alts = { assignedFl: assigned[cs], interimFl: interims[cs], vs: trk && trk.vs, trk: trk && trk.trk, airport: ctx.airport };
+    if (isOffRoute(a, alts.trk)) out.get(cs).offRoute = true;
     const past = alts.interimFl != null && resolveProbeFl(a, alts) !== +alts.interimFl;
     samplesBy.set(cs, {
       clear: buildProbeSamples(a, alts),
@@ -544,40 +651,14 @@ export function probeConflicts(aircraft, ctx = {}) {
       const ca = keys[i], cb = keys[j];
       if (streamed(ca, cb)) continue;
       const { hit, sa, sb } = pairClearThenBeyond(samplesBy.get(ca), samplesBy.get(cb));
-      if (hit.red) {
-        const ea = out.get(ca), eb = out.get(cb);
-        ea.r++; eb.r++;
-        ea.partners.r.push(cb); eb.partners.r.push(ca);
-        const tr = firstTime(hit.redTimes);
-        ea.problems.push({ cs: cb, sev: "r", tMin: tr, muted: !!hit.red.muted });
-        eb.problems.push({ cs: ca, sev: "r", tMin: tr, muted: !!hit.red.muted });
-        if (hit.red.muted) {
-          if (ea.r === 1) ea.rMuted = true;
-          if (eb.r === 1) eb.rMuted = true;
-        } else {
-          ea.rMuted = false; eb.rMuted = false;
-        }
-        for (const run of timeRuns(hit.redTimes)) {
-          mergeSeg(ea, "r", run.muted, segmentCoords(sa, run.tStart, run.tEnd));
-          mergeSeg(eb, "r", run.muted, segmentCoords(sb, run.tStart, run.tEnd));
-        }
-      } else if (hit.yellow) {
-        const ea = out.get(ca), eb = out.get(cb);
-        ea.y++; eb.y++;
-        ea.partners.y.push(cb); eb.partners.y.push(ca);
-        const ty = firstTime(hit.yelTimes);
-        ea.problems.push({ cs: cb, sev: "y", tMin: ty, muted: !!hit.yellow.muted });
-        eb.problems.push({ cs: ca, sev: "y", tMin: ty, muted: !!hit.yellow.muted });
-        if (hit.yellow.muted) {
-          if (ea.y === 1) ea.yMuted = true;
-          if (eb.y === 1) eb.yMuted = true;
-        } else {
-          ea.yMuted = false; eb.yMuted = false;
-        }
-        for (const run of timeRuns(hit.yelTimes)) {
-          mergeSeg(ea, "y", run.muted, segmentCoords(sa, run.tStart, run.tEnd));
-          mergeSeg(eb, "y", run.muted, segmentCoords(sb, run.tStart, run.tEnd));
-        }
+      if (!hit) continue;
+      for (const [me, other, path] of [[ca, cb, sa], [cb, ca, sb]]) {
+        const e = out.get(me);
+        e.r++;
+        e.partners.r.push(other);
+        e.problems.push({ cs: other, sev: "r", tMin: hit.tMin, dist: hit.dist, muted: hit.muted });
+        e.rMuted = hit.muted && (e.r === 1 || e.rMuted);
+        for (const run of hit.runs) mergeSeg(e, "r", run.muted, segmentCoords(path, run.tStart, run.tEnd), other);
       }
     }
   }
@@ -591,7 +672,7 @@ export function probeConflicts(aircraft, ctx = {}) {
     for (const [s, path] of [[saa, samples.clear], [far, samples.beyond]]) {
       if (!s) continue;
       for (const h of s.hits) e.problems.push({ cs: h.name, sev: "a", tMin: h.tMin, muted: h.muted, saa: true });
-      for (const run of timeRuns(s.times)) mergeSeg(e, "a", run.muted, segmentCoords(path, run.tStart, run.tEnd));
+      for (const run of timeRuns(s.times)) mergeSeg(e, "a", run.muted, segmentCoords(path, run.tStart, run.tEnd), run.name);
     }
     e.problems.sort((x, y) => x.tMin - y.tMin);
   }

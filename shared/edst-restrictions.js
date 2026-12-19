@@ -8,6 +8,7 @@ import { densify, pointInRings } from "./zjx-sop-match.js";
 import { matchReference, artccId } from "./zdc-reference-match.js";
 import { REF_DOCS as ZJX_DOCS, REF_ITEMS as ZJX_ITEMS } from "./zjx-reference-data.js";
 import { REF_DOCS as ZDC_DOCS, REF_ITEMS as ZDC_ITEMS } from "./zdc-reference-data.js";
+import { vnasRule, vnasAlt, vnasClass } from "./dside-vnas.js";
 
 const SOP = {
   ZJX: { rows: ZJX_ROWS, sectors: ZJX_SECTORS, ref: ZJX_REF, id: ZJX_SOP, shapes: "data/vzjx-sectors.geojson" },
@@ -98,6 +99,42 @@ const loaEntry = (artcc, it, index) => ({
   note: it.title || "", imposed: artccId(it.from) === artcc, item: it,
 });
 
+/* ---- vNAS (the hub's /hub/vnas-restrictions): what a center typed in the vNAS Airspace Manager */
+const f3 = (n) => String(n).padStart(3, "0");
+const words = (s) => String(s || "").replace(/([a-z])([A-Z])/g, "$1 $2").toUpperCase();
+function vnasAltText(a) {
+  if (!a) return "";
+  const r = vnasAlt(a);
+  if (!r) return [words(a.type), ...(a.altitudes || [])].join(" ");
+  return r.say || (r.op === "via" ? "DESCEND VIA" : `${r.op === "at" ? "AT" : up(r.op)} ${f3(r.fl)}`);
+}
+function vnasSpdText(s) {
+  if (!s || !(s.speeds || []).length) return "";
+  const t = { At: "AT", AtOrBelow: "AOB", AtOrAbove: "AOA" }[s.type] || words(s.type);
+  return `${t} ${s.speeds.join("-")}${/mach/i.test(s.units) ? " MACH" : "KT"}`;
+}
+const TYPE_WORD = { Jets: "JET", Turboprops: "TP", Hptps: "HPTP", Props: "PROP", Rnav: "RNAV", NonRnav: "NON-RNAV" };
+/** Our own sectors as "24/25", another facility as "A80 1L". */
+const unit = (fac, secs, artcc) => (fac === artcc && secs.length ? secs.join("/") : [fac, secs.join("/")].filter(Boolean).join(" "));
+function vnasEntry(r, artcc, groups, index) {
+  const rule = vnasRule(r, artcc, groups), loc = r.locationRestriction, fix = loc && (loc.type === "Fix" ? loc.location : words(loc.type));
+  return { id: "V" + index, src: "vNAS", doc: "vNAS Airspace Manager", ref: r.groupName || "",
+    from: unit(r.owningFacilityId, rule.from, artcc), to: unit(rule.to, rule.toSectors, artcc),
+    apt: [rule.dir === "dep" ? "from" : rule.dir === "over" ? "overflights" : "", (r.applicableAirports || []).map(short).join("/")].filter(Boolean).join(" "),
+    acft: rule.types.map((t) => TYPE_WORD[t] || up(t)).join(" "), via: r.route || "",
+    text: [fix, vnasAltText(r.altitudeRestriction), vnasSpdText(r.speedRestriction), r.routeRestriction && r.routeRestriction.route ? "VIA " + r.routeRestriction.route : ""].filter(Boolean).join(" ") || "SEE NOTES",
+    note: [rule.flows.join("/"), ...(r.notes || []).map((n) => (n.classification && n.classification !== "General" ? n.classification + ": " : "") + n.message)].filter(Boolean).join(" \u00b7 "),
+    imposed: r.owningFacilityId === artcc, vnas: rule };
+}
+const vnasLists = new Map();
+/** Adds a center's vNAS restrictions (the hub's answer) to its list. Returns how many. */
+export function setVnas(artcc, j) {
+  const groups = new Map((j.airportGroups || []).map((g) => [up(g.name).trim(), g.airportIds]));
+  vnasLists.set(artcc, (j.restrictions || []).map((r, i) => vnasEntry(r, artcc, groups, i)));
+  cache.delete(artcc);
+  return vnasLists.get(artcc).length;
+}
+
 const cache = new Map();
 /**
  * Every restriction of a center. imposed: true = our center (or sector) has to meet it, false = a neighbor has to
@@ -108,7 +145,7 @@ export function allRestrictions(artcc) {
     const sop = SOP[artcc] ? SOP[artcc].rows.map((r, i) => sopEntry(artcc, r, i)) : [];
     const loa = LOA.map((it, i) => [it, i]).filter(([it]) => artccId(it.from) === artcc || artccId(it.to) === artcc)
       .map(([it, i]) => loaEntry(artcc, it, i));
-    cache.set(artcc, sop.concat(loa));
+    cache.set(artcc, sop.concat(loa, vnasLists.get(artcc) || []));
   }
   return cache.get(artcc);
 }
@@ -117,7 +154,7 @@ export function allRestrictions(artcc) {
 export function filterRestrictions(list, { sector = "", q = "" } = {}) {
   const words = up(q).split(/\s+/).filter(Boolean).map((w) => (/^K[A-Z]{3}$/.test(w) ? w.slice(1) : w));
   return list.filter((r) => {
-    if (sector && r.from !== sector && !String(r.to).split("/").includes(sector)) return false;
+    if (sector && !String(r.from).split("/").includes(sector) && !String(r.to).split("/").includes(sector)) return false;
     if (!words.length) return true;
     const hay = up([r.from, r.to, r.apt, r.acft, r.via, r.text, r.note, r.doc, r.row ? r.row[1] : ""].join(" "));
     return words.every((w) => hay.includes(w));
@@ -174,8 +211,8 @@ export function restrictionsForFlight(artcc, flight, ctx) {
     }
   }
 
-  const loa = all.filter((e) => e.item);
-  if (!loa.length) return finish(out);
+  const loa = all.filter((e) => e.item), vnas = all.filter((e) => e.vnas);
+  if (!loa.length && !vnas.length) return finish(out);
   const track = densify([...(ctx.ll && ctx.ll(up(flight.dep)) ? [ctx.ll(up(flight.dep))] : []), ...pts(path)], 0.1);
   const firstMemo = new Map();
   const first = (id) => {
@@ -197,6 +234,31 @@ export function restrictionsForFlight(artcc, flight, ctx) {
     const c = offlineCond(it.title + " " + it.restr), fac = c && c[1].toUpperCase();
     if (fac && ctx.online && ctx.online.has(fac)) continue;
     add({ ...byItem.get(it), cond: fac && !ctx.online ? "only with " + fac + " offline" : "" }, false, m.hits.find((f) => aheadNames.includes(f)));
+  }
+
+  // vNAS. Its conditions are free text, so what can't be checked makes it partial ("?"), and then nothing is filled in.
+  const tokens = new Set([...names, ...up(flight.route).split(/[\s./]+/)]);
+  const has = (t) => (t.endsWith("#") ? [...tokens].some((x) => x.length === t.length && x.startsWith(t.slice(0, -1)) && /\d$/.test(x)) : tokens.has(t));
+  for (const e of vnas) {
+    const r = e.vnas, to = artccId(r.to), own = to === artcc;
+    if (r.skip && r.skip !== "other" && r.skip !== "no altitude") continue;                         // listed under All only
+    // Between two other facilities, or with an approach control about no airport in particular: not this flight's as far as we can tell.
+    if (!e.imposed && !own) continue;
+    if (!r.airports.size && !(e.imposed ? own || /^Z[A-Z]{2}$/.test(r.to) : /^Z[A-Z]{2}$/.test(e.from.split(" ")[0]))) continue;
+    if (r.dir === "dep" ? !r.airports.has(up(flight.dep)) : r.airports.size && !r.airports.has(up(flight.arr))) continue;
+    const cls = vnasClass(r.types, flight.type);
+    if (cls === false || (r.cond.any.length && !r.cond.any.some((alt) => alt.every(has)))) continue;
+    if (track.length > 1 && first(artcc) < 0) continue;
+    if (r.dir === "dep" && !e.imposed && ctx.here && ctx.ll && far(ctx.ll(up(flight.dep)), ctx.here)) continue;
+    if (to && !own && (isIn(to) || (track.length > 1 && (first(to) < 0 || first(to) < first(artcc))))) continue;
+    const at = r.where && r.where.fix;
+    if (at && r.where.nm == null && (!names.includes(at) || passed(at))) continue;
+    const sides = r.from.map((s) => ctx.rings && ctx.rings.get(s)).filter(Boolean);
+    if (e.imposed && sides.length && sides.length === r.from.length && left.length > 1 && !sides.some((x) => left.filter((p) => pointInRings(p, x)).length >= 3)) continue;
+    const unsure = cls == null || r.cond.tests.length > 0 || !!r.cond.rest || (r.dir === "over" && !r.airports.size) || (e.imposed && r.from.length > 0 && sides.length < r.from.length);
+    if (unsure && e.text === "SEE NOTES") continue;                                             // nothing to act on, and maybe not its rule
+    const one = !unsure && !r.flows.length && at && r.where.nm == null && r.alt && !r.alt.any && !r.alt.say && (r.alt.op === "at" || r.alt.op === "aob");
+    out.push({ ...e, partial: unsure, crossing: { fix: one ? at : "", fl: one ? r.alt.fl : null, spd: null }, order: at && aheadNames.includes(at) ? aheadNames.indexOf(at) : 1e3 });
   }
   return finish(out);
 }

@@ -79,7 +79,8 @@ free to change.
   - Restrictions window (`shared/edst-restrictions.js`, tests `node scripts/test-edst-restrictions.mjs`): reads the same
     ZJX / ZDC SOP and LOA tables and matchers as the crossings pages; add a center's data there, not in the EDST. Yellow =
     our center gives, white = it receives. `parseCrossing` fills in X RES (`openXresMenu`'s `pre`) and must return no
-    altitude when the text leaves any doubt. LOA rules count only where the route enters `from` before `to`.
+    altitude when the text leaves any doubt. vNAS rows come in through `setVnas` (`restLoadVnas`, centers in `VNAS_CENTERS` only; rules read
+    by `dside-vnas.js`); what it can't check is `partial` (`?`). LOA rules count only where the route enters `from` before `to`.
   - Local commands (`shared/edst-local-commands.js`, tests `node scripts/test-edst-uu.mjs`): `UU`, `QF`, `AM` and `QP` typed
     in the EDST MCA only (`mcaLocal`), ignored from `command()`. `UU` and `QF` never send anything. `AM` goes through
     `planSendAmend` (`mergeRoute` = CRC's partial-route rules); `QP` is posted as `crcEcho` with `amend: true`. No CPDLC. The global keydown sends
@@ -87,10 +88,16 @@ free to change.
   - Outages (`shared/edst-outage.js`, tests `node scripts/test-edst-outage.mjs`): every fetch reports through
     `svc(name, ok, {why})`, also in its failure path; two failures in a row = DOWN. Sign-in errors aren't outages.
     `syncOld` marks title bars OLD after 90 s without traffic.
+  - Suppressed SIGMETs and NOTAMs: `setSigSuppressed` / `setNotSuppressed`, kept 24 h. The list must always say how many are hidden (`supCount`).
   - Interim cleared: `QQ <FLID>` with no altitude (`delInt` in `crcAmendLines`, `delInterim` in `applyAltEffect`).
   - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on
     the cleared path (to the interim if there is one, else the assigned altitude); muted = only past an interim. The
     hub sends the whole filed route, so fixes already passed are trimmed, unless `ac.routeFromHere` (a trial route).
+    Those routes leave the airports out: `ctx.airport` (page: `probeAirport`) gives them, or there is no descent to the destination and no approach control area.
+    `createTrackLog` (page: `probeTracks`) measures each aircraft's climb rate and track. With nothing assigned an aircraft is flown the
+    way traffic really flies (`altitudeProfile`), never climbed back to its filed altitude. Closest approach is worked out exactly between
+    samples: don't go back to time steps. `segments[].with` names the partners, for Show on one problem. The GPD imports it with
+    the same `?v=N` as the page, so the SAA data loads once.
   - Trial and amended routes get their fixes from `shared/edst-trial-path.js` (tests
     `node scripts/test-edst-trial-path.mjs`). Without data, say the aircraft isn't probed; never probe the old route.
   - ACL Route field: `shared/edst-acl-route.js` (ERAM dotted route `aclRouteText`, `remarksOf`, `fifrCheck`; tests

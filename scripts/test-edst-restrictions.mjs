@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { bindAirports, seedNavData } from "../shared/route-engine.js";
 import { getAirport, hasAirport, seedAirports } from "../shared/fca-metering.js";
 import { departurePath } from "../shared/edst-trial-path.js";
-import { allRestrictions, filterRestrictions, parseCrossing, restrictionsForFlight, sectorRings, shapesPath } from "../shared/edst-restrictions.js";
+import { allRestrictions, filterRestrictions, parseCrossing, restrictionsForFlight, sectorRings, setVnas, shapesPath } from "../shared/edst-restrictions.js";
 
 let failed = 0;
 const assert = (c, m) => { if (c) console.log("ok:", m); else { failed++; console.error("FAIL:", m); } };
@@ -77,6 +77,35 @@ L = run("ZDC", { dep: "KATL", arr: "KIAD", route: "KATL PENCL3 PENCL SOT LVL AML
 console.log("   ATL-IAD, ZDC:", show(L));
 assert(L.length > 0 && !L.some((r) => r.from === "ZDC" && r.to === "ZTL"), "ATL to IAD in ZDC, northbound only");
 assert(L.findIndex((r) => r.crossing.fl == null) < 0 || L.slice(L.findIndex((r) => r.crossing.fl == null)).every((r) => r.crossing.fl == null), "altitudes first");
+
+// vNAS rows (the hub's answer), as ZTL has them.
+const loc = (location) => ({ type: "Fix", location }), alt = (type, ...altitudes) => ({ type, altitudes });
+const vr = (id, x) => ({ id, route: "", groupName: "", flightType: "Arrivals", applicableAirports: ["KATL"], applicableFlows: [], applicableAircraftTypes: [], owningFacilityId: "ZTL",
+  owningSectorIds: ["49"], requestingFacilityId: "A80", requestingSectorIds: ["1L"], altitudeRestriction: null, locationRestriction: null, speedRestriction: null, routeRestriction: null, notes: [], ...x });
+const before = allRestrictions("ZTL").length;
+setVnas("ZTL", { artcc: "ZTL", airportGroups: [{ name: "ATL SATS", airportIds: ["KPDK", "KFTY"] }], restrictions: [
+  vr("a", { route: "OZZZI#", applicableAircraftTypes: ["Rnav", "Jets"], altitudeRestriction: alt("At", "12000"), locationRestriction: loc("OZZZI"), speedRestriction: { type: "At", speeds: [250], units: "Knots" } }),
+  vr("b", { route: "OZZZI#", applicableFlows: ["ATL WEST"], altitudeRestriction: alt("At", "14000"), locationRestriction: loc("OZZZI") }),
+  vr("c", { route: "South of GRD", altitudeRestriction: alt("AtOrBelow", "FL240"), requestingFacilityId: "ZTL", owningSectorIds: ["24"], requestingSectorIds: ["49"] }),
+  vr("d", { applicableAirports: ["ATL SATS"], altitudeRestriction: alt("AtOrBelow", "11000"), locationRestriction: loc("OZZZI") }),
+  vr("e", { owningFacilityId: "A80", owningSectorIds: ["1L"], requestingFacilityId: "ZTL", requestingSectorIds: ["49"], flightType: "Departures", altitudeRestriction: alt("ClimbingTo", "14000") }),
+  vr("f", { owningFacilityId: "GSO", owningSectorIds: ["1S"], requestingFacilityId: "CLT", requestingSectorIds: ["1Q"], applicableAirports: [], flightType: "", altitudeRestriction: alt("At", "4000") }),
+  vr("g", { owningSectorIds: ["48"], requestingFacilityId: "CLT", requestingSectorIds: ["1N"], applicableAirports: [], flightType: "", altitudeRestriction: alt("At", "4000") }),
+] });
+const V = allRestrictions("ZTL").filter((r) => r.vnas);
+assert(V.length === 7 && allRestrictions("ZTL").length === before + 7, "vNAS rows are added to the center's list");
+assert(V[0].from === "49" && V[0].to === "A80 1L" && V[0].text === "OZZZI AT 120 AT 250KT" && V[0].acft === "RNAV JET" && V[0].apt === "ATL", "a row reads like the others: " + V[0].text);
+assert(V[2].to === "49" && V[0].imposed && !V[4].imposed && V[4].from === "A80 1L", "our own sectors by number; who has to meet it");
+assert(filterRestrictions(V, { sector: "24" }).length === 1, "sector filter works on them");
+const oz = { dep: "KBOS", arr: "KATL", route: "OZZZI1", type: "B738/L", altitude: "350", rules: "I" };
+const V2 = (f) => restrictionsForFlight("ZTL", f, { path: [{ name: "OZZZI", lat: 34.3, lon: -83.4 }], ll: getAirport, inArtcc: () => true, rings: null, online: null }).filter((r) => r.vnas);
+L = V2(oz);
+assert(L.some((r) => r.id === "V0") && L.some((r) => r.id === "V1") && !L.some((r) => r.id === "V3" || r.id === "V4"), "the ones for this arrival: " + L.map((r) => r.id));
+assert(L.find((r) => r.id === "V1").crossing.fl === null, "a runway flow leaves doubt: no altitude filled in");
+assert(!L.some((r) => r.id === "V5" || r.id === "V6"), "approach controls it has nothing to do with: not listed");
+assert(L.find((r) => r.id === "V2").partial, "a condition in words is marked ?");
+assert(!V2({ ...oz, type: "C172/G" }).some((r) => r.id === "V0"), "jets only");
+assert(V2({ ...oz, arr: "KPDK" }).some((r) => r.id === "V3"), "a named airport group");
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

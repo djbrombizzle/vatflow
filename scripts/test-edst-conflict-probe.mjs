@@ -7,6 +7,8 @@ import {
   parseCruiseFl,
   resolveProbeFl,
   segmentCoords,
+  createTrackLog,
+  isOffRoute,
 } from "../shared/edst-conflict-probe.js";
 
 let failed = 0;
@@ -212,6 +214,64 @@ assert(
   (mapS.get("N172SP").segments || []).some(s => s.sev === "a"),
   "airspace conflict has segment",
 );
+
+// ---- flown the way traffic really flies, when nothing is assigned
+const E = (lon, name = "") => ({ name, lat: 35, lon });
+const L35 = (nm) => dLonAt(35, nm);
+const altAt = (s, t) => s.reduce((b, x) => (Math.abs(x.tMin - t) < Math.abs(b.tMin - t) ? x : b)).altFl;
+const arr = { cs: "ARR1", lat: 35, lon: -90, alt: 200, cruise: "FL350", gs: 360, hdg: 90, arr: "KXXX",
+  routeFixes: [E(-91), E(-90 + L35(30)), E(-90 + L35(70), "KXXX")] };
+assert(buildProbeSamples(arr, { vs: -1500 }).every((s, i, l) => !i || s.altFl <= l[i - 1].altFl + 1e-6), "a descending arrival isn't climbed back to its filed altitude");
+const lvl = buildProbeSamples({ ...arr, alt: 350, routeFixes: [E(-91), E(-90 + L35(200), "KXXX")], gs: 480 }, { vs: 0 });
+assert(altAt(lvl, 5) === 350 && altAt(lvl, 18) < 220, "it starts down about 3 NM for each 1,000 ft from its destination");
+assert(altAt(buildProbeSamples({ ...arr, alt: 350, gs: 480 }, { assignedFl: 350, vs: 0 }), 5) === 350, "an assigned altitude is kept to");
+assert(altAt(buildProbeSamples({ ...arr, alt: 310, arr: "" }, { vs: 0 }), 10) === 310, "level below its filed altitude: it stays there");
+assert(Math.abs(altAt(buildProbeSamples({ ...arr, alt: 200, arr: "", gs: 480 }, { vs: 1000 }), 5) - 250) < 12, "climbs at its own rate");
+assert(buildProbeSamples({ ...arr, alt: 348, arr: "" }, {})[0].altFl === 350, "348 is level at 350");
+const far = buildProbeSamples({ ...arr, arr: "", gs: 480, routeFixes: [E(-91), E(-80)] }, {});
+assert(Math.abs(far[far.length - 1].tMin - 20) < 0.01, "looks 20 minutes ahead at any speed");
+
+// A fast crossing that only just enters 5 NM must not fall between two time steps.
+const x1 = { cs: "X1", lat: 35, lon: -90, alt: 350, gs: 540, hdg: 90, routeFixes: [E(-91), E(-85)] };
+let missed = 0;                                  // on the equator, where the two tracks stay parallel
+for (let k = 0; k < 40; k++) {
+  const q1 = { cs: "Q1", lat: 0, lon: -90, alt: 350, gs: 540, hdg: 90, routeFixes: [{ lat: 0, lon: -91 }, { lat: 0, lon: -85 }] };
+  const q2 = { cs: "Q2", lat: 4.9 / 60, lon: -90 + (60 + k) / 60, alt: 350, gs: 540, hdg: 270,
+    routeFixes: [{ lat: 4.9 / 60, lon: -88 }, { lat: 4.9 / 60, lon: -95 }] };
+  if (!probeConflicts([q1, q2], {}).get("Q1").r) missed++;
+}
+assert(missed === 0, "4.9 NM abeam, head-on: always found (" + missed + " missed)");
+
+// Off route (vectors): flown on its track, not straight back to the route.
+const off = { ...x1, lat: 35.4, hdg: 60 };
+assert(isOffRoute(off) && !isOffRoute({ ...off, hdg: 95 }) && !isOffRoute(x1), "off route: 24 NM off and not heading for a fix ahead");
+assert(buildProbeSamples(off, {}).every((s) => s.lat >= 35.4 - 1e-6), "flown on its present track");
+
+// Approach control: both low at the same airport.
+const t1 = { cs: "T1", lat: 35, lon: -90, alt: 40, gs: 180, hdg: 90, arr: "KXXX", cruise: "40", routeFixes: [E(-90.4), E(-90 + L35(12), "KXXX")] };
+const t2 = { ...t1, cs: "T2", lon: -90 - L35(3) };
+assert(probeConflicts([t1, t2], {}).get("T1").r === 0, "two arrivals low at the same airport aren't probed");
+assert(probeConflicts([t1, { ...t2, arr: "KYYY", routeFixes: [E(-90.4), E(-88, "KYYY")] }], {}).get("T1").r === 1, "low, but not to the same airport: probed");
+
+const log = createTrackLog();
+log.note([{ cs: "A1", lat: 35, lon: -90, alt: 300 }], 0);
+assert(log.of("A1") === null, "one position says nothing");
+log.note([{ cs: "A1", lat: 35, lon: -90, alt: 300 }], 15000);
+log.note([{ cs: "A1", lat: 35, lon: -89.9, alt: 290 }], 60000);
+const tr = log.of("A1");
+assert(tr && Math.abs(tr.vs + 1000) < 1 && Math.abs(tr.trk - 90) < 1, "measured: 1,000 ft/min down, track 090");
+const pw = probeConflicts([h1, h2, { ...h2, cs: "SWA3", lon: h2.lon + dLonAt(35, 1) }], {}).get("SWA1");
+assert(pw.segments.every((s) => Array.isArray(s.with)) && pw.segments.some((s) => s.with.includes("SWA3")), "segments know their partners");
+
+// The hub's routes leave the airports out: ctx.airport gives them.
+const apt = (id) => ({ KAAA: [35, -85], KBBB: [35, -100] })[id] || null;
+const hubArr = { cs: "H1", lat: 35, lon: -88, alt: 350, gs: 450, hdg: 90, dep: "KBBB", arr: "KAAA", cruise: "350", routeFixes: [{ name: "LAST", lat: 35, lon: -86 }] };
+const hs = buildProbeSamples(hubArr, { airport: apt }), hEnd = hs[hs.length - 1];
+assert(Math.abs(hEnd.lon + 85) < 0.01 && hEnd.altFl < 20 && hEnd.term === "KAAA", "goes on to the airport and comes down to it");
+assert(buildProbeSamples(hubArr, {}).every((s) => s.altFl === 350), "no airport position: no descent made up");
+const low = (cs, lon, hdg, x) => ({ cs, lat: 35, lon, alt: 60, gs: 220, hdg, cruise: "350", ...x });
+const near = [low("L1", -85.2, 90, { dep: "KBBB", arr: "KAAA", routeFixes: [{ name: "Q", lat: 35, lon: -85.1 }] }), low("L2", -85.05, 270, { dep: "KAAA", arr: "KBBB", routeFixes: [{ name: "W", lat: 35, lon: -90 }] })];
+assert(!probeConflicts(near, { airport: apt }).get("L1").r && probeConflicts(near, {}).get("L1").r, "arrival against departure, low at the same airport: approach control's");
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("\nall passed");

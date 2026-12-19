@@ -148,7 +148,7 @@ function loadFeature(name) {
       if (!list.length) throw new Error("airports not loaded yet");
       feat.airports = bucketize(list);
     } else if (name === "sua") {
-      const probe = await import("./edst-conflict-probe.js");
+      const probe = await import("./edst-conflict-probe.js?v=3");
       await probe.loadSuaData(ROOT);
       const polys = probe.getSuaPolys ? probe.getSuaPolys() : [];
       if (!polys.length) throw new Error("no SAA data");
@@ -458,7 +458,10 @@ export function createEdstGpdMap(containerEl, opts = {}) {
     if (S.selectedCs) set.add(S.selectedCs);
     const sf = S.showFilter;
     if (sf) {
-      if (sf.cs) {
+      if (sf.prob) {
+        set.add(sf.prob);                          // one problem: the two aircraft in it (a trial has its own line)
+        if (!sf.trial) set.add(sf.cs);
+      } else if (sf.cs) {
         set.add(sf.cs);
         const e = alertEntry(sf.cs);
         ((e && e.partners && e.partners[sf.type]) || []).forEach((p) => set.add(p));
@@ -466,7 +469,14 @@ export function createEdstGpdMap(containerEl, opts = {}) {
         for (const f of S.flights) { const e = alertEntry(f.cs); if (e && !e.status && e[sf.type] > 0) set.add(f.cs); }
       }
     }
+    for (const t of S.trials || []) if (t.id === S.selTrialId && !(sf && sf.trial === t.id)) (t.with || []).forEach((w) => set.add(w.cs));
     return set;
+  }
+  function drawSegs(segs) {
+    for (const seg of segs || []) {
+      if (!seg.coords || seg.coords.length < 2) continue;
+      L.polyline(seg.coords, { color: COL[seg.sev], weight: 4.5, opacity: seg.muted ? 0.55 : 1, interactive: false }).addTo(lines.route);
+    }
   }
   function drawRoutes() {
     lines.route.clearLayers();
@@ -491,11 +501,9 @@ export function createEdstGpdMap(containerEl, opts = {}) {
       L.polyline(coords, { color: COL[sev] || WHITE, weight: cs === S.selectedCs ? 2 : 1.6, opacity: 0.95, interactive: false }).addTo(lines.route);
       routeArrows.push({ coords, color: COL[sev] || WHITE });
       const sf = S.showFilter;
-      for (const seg of (e && !e.status && e.segments) || []) {
-        if (sf && sf.type !== seg.sev) continue;
-        if (!seg.coords || seg.coords.length < 2) continue;
-        L.polyline(seg.coords, { color: COL[seg.sev], weight: 4.5, opacity: seg.muted ? 0.55 : 1, interactive: false }).addTo(lines.route);
-      }
+      drawSegs(((e && !e.status && e.segments) || []).filter((seg) => !sf || (sf.prob
+        ? !sf.trial && (cs === sf.cs ? (seg.with || []).includes(sf.prob) : (seg.with || []).includes(sf.cs))
+        : sf.type === seg.sev)));
     }
     for (const t of S.trials || []) {
       const f = byCs.get(t.cs);
@@ -504,6 +512,9 @@ export function createEdstGpdMap(containerEl, opts = {}) {
       if (coords.length < 2) continue;
       L.polyline(coords, { color: COL[t.sev] || COL.trial, weight: t.id === S.selTrialId ? 2.4 : 1.6, dashArray: "7 5", opacity: 0.95, interactive: false }).addTo(lines.route);
       routeArrows.push({ coords, color: COL[t.sev] || COL.trial });
+      const sf = S.showFilter, one = sf && sf.trial === t.id ? sf.prob : "";
+      drawSegs((t.segs || []).filter((s) => !one || (s.with || []).includes(one)));
+      if (one || t.id === S.selTrialId) for (const w of t.with || []) if (!one || w.cs === one) drawSegs(w.segs);
     }
     const gr = S.graphic;
     if (gr && gr.points && byCs.get(gr.cs)) {

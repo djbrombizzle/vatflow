@@ -1319,6 +1319,7 @@ td.eh-bk{text-align:center;min-width:14px}
 #depmenu .dep-table .dep-edct{color:#ebe64a}
 #depmenu .dep-table .dep-alt .iaf{color:#ebe64a}
 #depmenu .dep-table .dep-route.pbox .rt-in{outline:1px solid #2ec4c4;outline-offset:1px}
+#depmenu .dep-tools .et-btn.disabled{color:#5c5c5c;border-color:#4a4a4a;cursor:default}
 #depmenu .dep-table tbody td{border:0;padding:2px 6px;color:#d2d2cd;vertical-align:middle;border-bottom:1px solid #1a1a1a}
 #depmenu .dep-table tbody tr:hover{background:#0c0f0d}
 #depmenu .dep-table .dep-p{text-align:center;width:18px;padding:2px 1px}
@@ -1481,6 +1482,10 @@ td.eh-bk{text-align:center;min-width:14px}
 #sigmenu .sig-scope{
   padding:3px 8px;background:#2a2a2a;color:#aeb6af;border-bottom:1px solid #444;font-size:11px;
 }
+.sup-n{float:right;color:#d8d63f;cursor:pointer;margin-left:10px}
+.sup-n:hover{text-decoration:underline}
+#sigmenu .sig-item.suppressed{opacity:.55}
+#sigmenu .sig-sep{margin:8px 0 2px;padding:2px 0;border-top:3px double #777;color:#aeb6af;font-size:11px}
 #sigmenu .sig-list{
   max-height:min(420px,58vh);min-height:140px;overflow:auto;padding:4px 8px;background:#000;
 }
@@ -2168,6 +2173,7 @@ html.list-mode #cpdlcListWin{
         <button type="button" class="edst-alt-btn tgl" id="altReasonWx" data-reason="WX" title="Weather">WX</button>
       </div>
     </div>
+    <button type="button" class="edst-alt-btn" id="altTrial" title="Check the selected altitude for conflicts first (an interim with TEMP). Opens a trial plan; nothing is sent">TRIAL PLAN</button>
     <button type="button" class="edst-alt-btn" id="altScratchpad" title="Add to uplink queue">SCRATCHPAD</button>
     <button type="button" class="edst-alt-btn" id="altXres" title="Crossing restriction">X RES</button>
     <button type="button" class="edst-alt-btn tgl" id="altLocalTalt" title="Include destination altimeter in clearance">LOCAL TALT</button>
@@ -2451,6 +2457,7 @@ html.list-mode #cpdlcListWin{
   </div>
   <div class="sm-uplink-bar disabled" id="spdUplink" title="Uplink selected speed">UPLINK</div>
   <div class="sm-uplink-bar disabled" id="spdAmend" title="Amend the selected speed in the EDST and in CRC (QS /knots) without a CPDLC uplink">AMEND</div>
+  <div class="sm-uplink-bar disabled" id="spdTrial" title="Check the selected speed for conflicts first. Opens a trial plan; nothing is sent">TRIAL PLAN</div>
   <div class="sm-row2">
     <button type="button" class="sm-btn" id="spdSpc" title="Add to uplink queue">SPC ▾</button>
     <button type="button" class="sm-btn" id="spdTfc" title="Show reason options">TFC ▾</button>
@@ -2587,7 +2594,7 @@ html.list-mode #cpdlcListWin{
     <span class="x" data-close="depmenu" title="Close">X</span>
   </div>
   <div class="dep-tools">
-    <button type="button" class="et-btn stub" data-stub="Plan Options" title="Coming soon">Plan Options...</button>
+    <button type="button" class="et-btn disabled" id="depPlanOpt" title="Select a departure first">Plan Options...</button>
     <div class="dep-sort-wrap">
       <button type="button" class="et-btn" id="btnDepSort" title="Sort departure list" aria-haspopup="true" aria-expanded="false">Sort...</button>
       <div id="depSortMenu" class="hidden" role="menu">
@@ -2598,7 +2605,7 @@ html.list-mode #cpdlcListWin{
       </div>
     </div>
     <button type="button" class="et-btn" id="btnDepPosting" title="Automatic: new departures go in sort order. Manual: they wait at the bottom, under a double line, until you click their N">Posting Mode</button>
-    <button type="button" class="et-btn stub" data-stub="FP Msg" title="Coming soon">F P Msg...</button>
+    <button type="button" class="et-btn" id="depFpMsg" title="Flight Plan Template">F P Msg...</button>
     <div class="et-field">
       <label for="depFind">ADD/FIND</label>
       <input id="depFind" autocomplete="off" placeholder="callsign">
@@ -2724,7 +2731,7 @@ html.list-mode #cpdlcListWin{
     <span class="refresh" id="sigRefresh" title="Refresh">REFRESH</span>
     <span class="x" data-close="sigmenu" title="Close">X</span>
   </div>
-  <div class="sig-scope" id="sigScope">FIR —</div>
+  <div class="sig-scope"><span id="sigScope">FIR —</span><span class="sup-n hidden" id="sigSupN"></span></div>
   <div class="sig-list" id="sigList"><div class="sig-empty">No SIGMETs</div></div>
 </div>
 
@@ -2809,7 +2816,7 @@ html.list-mode #cpdlcListWin{
   <div class="not-sub hidden" id="notFilterMenu"></div>
   <div class="not-sub hidden" id="notSortMenu"></div>
   <div class="not-scope" id="notScope">
-    <span id="notScopeText">FIR — · ARTCC feed</span>
+    <span id="notScopeText">FIR — · ARTCC feed</span><span class="sup-n hidden" id="notSupN"></span>
     <span class="chips" id="notChips"></span>
   </div>
   <div class="not-add">
@@ -3227,7 +3234,7 @@ const routePending=new Set();            // route clearance sent, awaiting WILCO
 const hdgPending=new Set();
 const spdPending=new Set();
 const hdgAssigned=LS.get('vedst_hdg',{})||{};                    // cs -> heading number or 'PH'
-const spdAssigned=LS.get('vedst_spd',{})||{};                    // cs -> knots
+const spdAssigned=LS.get('vedst_spd',{})||{};                    // cs -> knots or "M.78"; + (or greater) / - (or less) at the end
 const sqPendingSet=new Set(Object.keys(sqPending||{})); // pending squawk awaiting WILCO
 const messages={};                       // cs -> [{text,time}]
 const seenMsgIds=new Set();
@@ -3260,7 +3267,7 @@ const board$=document.getElementById('board');
 let rowCs=[];                            // callsigns in the order drawn: data-alt, data-route, ... index this
 const frozenCs=new Set();                // brown F
 let alertSelection=null;                 // {cs, type:'r'|'y'|'a'}
-let alertShowFilter=null;                // {type, cs?} for GPD Show / Show ALL
+let alertShowFilter=null;                // GPD Show / Show ALL: {type, cs?, prob? (that partner only), trial? (plan id)}
 let conflictProbeTimer=null;let pollTimer=null,burstUntil=0,vatsimTimer=null;
 // Plans Display (see its section further down; declared here because renderBoard runs during start-up)
 let plans=[];                            // entries: {id, kind, cs, trial, created, expires, ...}
@@ -5135,11 +5142,11 @@ function hsCellHtml(a,idx){
   // Assigned first, in white; the live heading and ground speed are dim (and without the H).
   const cell=(k,cls,asg,live,mark,red,tip)=>`<span class="${cls}${asg!=null?' asg'+mark:''}" data-${k}="${idx}"${red} title="${tip}">`
     +`${asg!=null?asg:(live!=null?`<span class="hs-live">${live}</span>`:'---')}</span>`
-    +(asg!=null&&live!=null&&String(live)!==String(asg).replace(/^H/,'')?` <span class="hs-live">${live}</span>`:'');
+    +(asg!=null&&live!=null&&String(live)!==String(asg).replace(/^H|[+-]$/g,'')?` <span class="hs-live">${live}</span>`:'');
   const hHtml=cell('hdg','hdg-cell',hAsg!=null?(hAsg==='PH'?'PH':'H'+pad3(hAsg)):null,liveH!=null?pad3(liveH):null,hMark,hRed,
     hAsg!=null?'assigned heading \u00b7 right-click deletes it here':'heading');
   const sHtml=cell('spd','spd-cell',sAsg!=null?sAsg:null,liveS!=null?String(liveS):null,sMark,sRed,
-    sAsg!=null?'assigned speed \u00b7 right-click deletes it here':'ground speed');
+    sAsg!=null?'assigned speed'+(/\+$/.test(sAsg)?' or greater':/-$/.test(sAsg)?' or less':'')+' \u00b7 right-click deletes it here':'ground speed');
   return hHtml+`<span class="hssep"> / </span>`+sHtml;
 }
 function onFreqCellHtml(cs){
@@ -5672,7 +5679,7 @@ function close(id){
 }
 function showUplink(id,on){
   const el=document.getElementById(id);if(!el)return;
-  if(id==='altUplink'||id==='sqkUplink'||id==='hdgUplink'||id==='spdUplink'||id==='holdUplink'||id==='holdUplinkEfc'||id==='rtUplink'||id==='hdgAmend'||id==='spdAmend'){
+  if(id==='altUplink'||id==='sqkUplink'||id==='hdgUplink'||id==='spdUplink'||id==='holdUplink'||id==='holdUplinkEfc'||id==='rtUplink'||id==='hdgAmend'||id==='spdAmend'||id==='spdTrial'){
     el.classList.toggle('disabled',!on);el.style.opacity=on?'':'0.45';return;
   }
   el.classList.toggle('hidden',!on);
@@ -6310,6 +6317,11 @@ document.getElementById('altAmend').onclick=async()=>{
   const cs=altTarget.cs;close('altmenu');
   amendEntry(cs,entry);
 };
+document.getElementById('altTrial').onclick=()=>{
+  if(!altTarget||altSelected==null){flashStatus('Pick an altitude first');return;}
+  const cs=altTarget.cs,fl=altSelected,int=altTemp;close('altmenu');
+  postTrial({kind:'current',cs},{alt:fl,int});
+};
 document.getElementById('altDelInt').onclick=()=>{
   if(!altTarget)return;
   const cs=altTarget.cs;close('altmenu');
@@ -6692,7 +6704,7 @@ function buildSpdMessage(cmd){
   if(!cmd)return null;
   const effects={type:'spd'};
   if(spdSelected!=null){
-    effects.spd=spdUnit==='MACH'?'M.'+('00'+(spdSelected|0)).slice(-2):spdSelected;
+    effects.spd=(spdUnit==='MACH'?'M.'+('00'+(spdSelected|0)).slice(-2):spdSelected)+(spdToggle||'');
   }else if(/^RESUME NORMAL SPEED/.test(cmd))effects.resumeSpd=true;
   // CRC gets an exact knots speed (Mach and "or greater/less" aren't echoed).
   const crc=spdUnit!=='MACH'&&!spdToggle&&spdSelected!=null?'QS /'+spdSelected:null;
@@ -6745,6 +6757,7 @@ function toggleSpdReason(key){
 function syncSpdUplink(){
   showUplink('spdUplink',!!(spdTarget&&spdCmd));
   showUplink('spdAmend',!!(spdTarget&&spdCmd&&spdSelected!=null));
+  showUplink('spdTrial',!!(spdTarget&&spdCmd&&spdSelected!=null));
 }
 function stageSpd(val){
   spdSelected=val;
@@ -6837,6 +6850,14 @@ document.getElementById('spdXres').onclick=()=>{
   if(!spdTarget)return;
   const r=spdmenu.getBoundingClientRect();
   openXresMenu(spdTarget,r.right+4,r.top);
+};
+// The trial flies true airspeed: an indicated speed is converted for the aircraft's altitude.
+document.getElementById('spdTrial').onclick=()=>{
+  if(document.getElementById('spdTrial').classList.contains('disabled')||!spdTarget||spdSelected==null)return;
+  const cs=spdTarget.cs,api=spdIsaApi(),per=api&&typeof api.gsToIas==='function'?api.gsToIas(100,spdFl())/100:1;
+  const ch=spdUnit==='MACH'?{spd:spdSelected,mach:true}:{spd:Math.round(spdSelected/(per||1))};
+  close('spdmenu');close('xresmenu');
+  postTrial({kind:'current',cs},ch);
 };
 document.getElementById('spdAmend').onclick=()=>{
   if(document.getElementById('spdAmend').classList.contains('disabled'))return;
@@ -7690,6 +7711,23 @@ const sigExpanded=new Set();             // entry ids currently showing full tex
 const sigSeenIds=new Map();              // key -> last listed (ms); kept SIG_SEEN_RETAIN_MS
 const sigNewIds=new Set();               // keys not yet clicked in the SIG menu
 let sigAlert=false;                      // flash SIG button until each new one is clicked
+// Suppressed by the controller: out of the list and not counted, until restored or no longer issued (kept a day).
+const SUP_KEEP_MS=24*3600000;
+function supLoad(key){const o=LS.get(key,{})||{},now=Date.now();return new Map(Object.entries(o).filter(([,t])=>now-t<SUP_KEEP_MS));}
+const sigSuppressed=supLoad('vedst_sig_sup');
+let sigViewSuppress=false;
+function setSigSuppressed(key,on){
+  if(on){sigSuppressed.set(key,Date.now());ackSigNew(key);}else sigSuppressed.delete(key);
+  LS.set('vedst_sig_sup',Object.fromEntries(sigSuppressed));
+  if(!sigSuppressed.size)sigViewSuppress=false;
+  syncSigUnreadFromNew();renderSigList();
+}
+function supCount(id,n,on,what){
+  const el=document.getElementById(id);if(!el)return;
+  el.classList.toggle('hidden',!n);
+  el.textContent=n+' SUPPRESSED \u00b7 '+(on?'HIDE':'VIEW');
+  el.title=n+' '+what+(n===1?' is':'s are')+' hidden by you. Click to '+(on?'hide':'show')+(n===1?' it':' them')+'; right-click one to restore it';
+}
 let sigUnreadCount=0;                    // new SIGMETs not yet acknowledged
 let sigPrimed=false;                     // first fetch seeds seen ids (no flash)
 let sigPollTimer=null;
@@ -7761,7 +7799,7 @@ function syncSigUnreadFromNew(){
   // keeps its NEW mark for when it comes back.
   const listed=new Set((sigCache.entries||[]).map((e,i)=>sigEntryKey(e,i)));
   let n=0;
-  sigNewIds.forEach(k=>{if(listed.has(k))n++;});
+  sigNewIds.forEach(k=>{if(listed.has(k)&&!sigSuppressed.has(k))n++;});
   sigUnreadCount=n;
   syncSigButton();
 }
@@ -7873,6 +7911,7 @@ function renderSigList(){
   }
   const entries=sigCache.entries||[];
   if(!entries.length){
+    supCount('sigSupN',0);
     list.innerHTML='<div class="sig-empty">'+(sigCache.warning?'No SIGMETs received for '+esc(short)+': '+esc(sigCache.warning)
       :'No active SIGMETs for '+esc(short))+'</div>';
     return;
@@ -7880,12 +7919,15 @@ function renderSigList(){
   // Drop expand/new state for entries that disappeared after refresh
   const liveIds=new Set(entries.map((e,i)=>sigEntryId(e,i)));
   [...sigExpanded].forEach(id=>{if(!liveIds.has(id))sigExpanded.delete(id);});
-  list.innerHTML=entries.map((e,idx)=>{
+  const sup=entries.filter((e,i)=>sigSuppressed.has(sigEntryKey(e,i))),act=entries.filter(e=>!sup.includes(e));
+  supCount('sigSupN',sup.length,sigViewSuppress,'SIGMET');
+  const item=(e,idx)=>{
     const id=sigEntryId(e,idx);
     const key=sigEntryKey(e,idx);
+    const isSup=sigSuppressed.has(key);
     const canExpand=sigCanExpand(e);
     const open=canExpand&&sigExpanded.has(id);
-    const isNew=sigNewIds.has(key);
+    const isNew=sigNewIds.has(key)&&!isSup;
     const body=(open?sigFullText(e):sigShortText(e))
       +((e&&e.pending)?'\nAWAITING BULLETIN TEXT':'');
     const toggle=canExpand
@@ -7897,13 +7939,16 @@ function renderSigList(){
     const newTag=isNew?'<span class="sig-new-tag">NEW</span>':'';
     const pending=!!(e&&e.pending);
     const pendingTag=pending?'<span class="sig-pending-tag">TEXT PENDING</span>':'';
-    return '<div class="sig-item'+(open?' expanded':'')+(isNew?' new':'')+(pending?' pending':'')+'"'
+    return '<div class="sig-item'+(open?' expanded':'')+(isNew?' new':'')+(pending?' pending':'')+(isSup?' suppressed':'')+'"'
       +' data-sig-id="'+esc(id)+'" data-sig-key="'+esc(key)+'"'
-      +(isNew?' title="Click to acknowledge this SIGMET"':'')+'>'
+      +' title="'+(isNew?'Click to acknowledge. ':'')+'Right-click to '+(isSup?'restore':'suppress')+' this SIGMET">'
       +'<div class="sig-meta">'+toggle+'<b>'+esc(sigFmtMeta(e))+'</b>'+pendingTag+newTag+'</div>'
       +'<div class="sig-text">'+esc(body||'')+'</div>'
       +'</div>';
-  }).join('');
+  };
+  list.innerHTML=(act.length?act.map(e=>item(e,entries.indexOf(e))).join('')
+    :'<div class="sig-empty">'+sup.length+' SIGMET'+(sup.length===1?'':'s')+' in effect, suppressed by you</div>')
+    +(sigViewSuppress&&sup.length?'<div class="sig-sep">SUPPRESSED</div>'+sup.map(e=>item(e,entries.indexOf(e))).join(''):'');
 }
 function toggleSigExpand(id){
   id=String(id||'');
@@ -7916,6 +7961,13 @@ function toggleSigExpand(id){
   const list=document.getElementById('sigList');
   if(!list||list.dataset.sigToggleWired)return;
   list.dataset.sigToggleWired='1';
+  list.addEventListener('contextmenu',e=>{
+    const it=e.target.closest('.sig-item[data-sig-key]');if(!it)return;
+    e.preventDefault();
+    const key=it.getAttribute('data-sig-key');
+    setSigSuppressed(key,!sigSuppressed.has(key));
+  });
+  document.getElementById('sigSupN').addEventListener('click',()=>{sigViewSuppress=!sigViewSuppress;renderSigList();});
   list.addEventListener('click',e=>{
     const item=e.target.closest('.sig-item[data-sig-key]');
     const acked=!!(item&&list.contains(item)&&ackSigNew(item.getAttribute('data-sig-key')));
@@ -8669,7 +8721,8 @@ let notLoading=false;
 let notCache={artcc:'',entries:[],error:null,warning:null,fetchedAt:0};
 const notAirportPins=[];           // [{icao, entries, warning, note}]
 const notExpanded=new Set();
-const notSuppressed=new Set();
+const notSupAt=supLoad('vedst_not_sup');               // id -> when
+const notSuppressed=new Set(notSupAt.keys());
 const notSeenIds=new Set();
 const notNewIds=new Set();
 let notAlert=false;
@@ -8886,10 +8939,11 @@ function renderNotList(){
     return;
   }
   const {active,suppressed}=visibleNotEntries();
+  supCount('notSupN',suppressed.length,notViewSuppress,'NOTAM');
   const liveIds=new Set([...active,...suppressed].map((e,i)=>notEntryId(e,i)));
   [...notExpanded].forEach(id=>{if(!liveIds.has(id))notExpanded.delete(id);});
   if(!active.length&&!(notViewSuppress&&suppressed.length)){
-    list.innerHTML='<div class="not-empty">No NOTAMs'
+    list.innerHTML='<div class="not-empty">'+(suppressed.length?'No other NOTAMs':'No NOTAMs')
       +(short&&short!=='—'?' for '+esc(short):'')
       +'. Type an ICAO (e.g. GSP) or use DEST.</div>';
     return;
@@ -8912,12 +8966,14 @@ function toggleNotExpand(id){
 function setNotSuppressed(id,on){
   id=String(id||'');
   if(!id)return;
-  if(on)notSuppressed.add(id);
-  else notSuppressed.delete(id);
+  if(on){notSuppressed.add(id);notSupAt.set(id,Date.now());}
+  else{notSuppressed.delete(id);notSupAt.delete(id);}
+  LS.set('vedst_not_sup',Object.fromEntries(notSupAt));
   notNewIds.delete(id);
   hideNotMenus();
   renderNotList();
 }
+document.getElementById('notSupN').addEventListener('click',e=>{e.stopPropagation();notViewSuppress=!notViewSuppress;hideNotMenus();renderNotList();});
 function showNotCtx(id,x,y){
   const ctx=document.getElementById('notCtx');
   const btn=document.getElementById('notCtxAction');
@@ -9785,9 +9841,14 @@ makeEdstDraggable(holdmenu);
 // shared/edst-gpd.js (tests: node scripts/test-edst-gpd.mjs). Menus reuse the Plans Display popup (#plansub).
 const gpdmenu=document.getElementById('gpdmenu');
 
+let probeAirport=null;                   // icao -> [lat, lon]
+let probeTracks=null;                    // each aircraft's last positions: its real climb rate and track
 async function ensureConflictProbe(){
   if(conflictProbeMod)return conflictProbeMod;
-  conflictProbeMod=await import('../../shared/edst-conflict-probe.js?v=2');
+  conflictProbeMod=await import('../../shared/edst-conflict-probe.js?v=3');
+  probeTracks=conflictProbeMod.createTrackLog();
+  // Airport positions, for the descent to the destination and the approach control areas. Until they're in, neither is used.
+  import('../../shared/fca-metering.js').then(async f=>{if(!f.isAirportsReady())await f.loadAirports();probeAirport=f.getAirport;}).catch(e=>console.warn('airports for the probe',e));
   try{await conflictProbeMod.loadSuaData('../../');}catch(_){}
   return conflictProbeMod;
 }
@@ -9834,7 +9895,10 @@ async function runConflictProbe(){
     (liveFlights||[]).forEach(a=>{
       if(a&&a.cs&&!onList.has(a.cs)&&a.lat!=null)pool.push(a);
     });
+    probeTracks.note(pool);
     const map=mod.probeConflicts(pool,{
+      tracks:probeTracks,
+      airport:probeAirport,
       assigned,
       interim:interimAlt,
       stopProbe:stopProbeCs,
@@ -9983,7 +10047,7 @@ function gpdTrials(){
     const t=p.trial||{};
     let sev='';
     (p.problems||[]).forEach(pr=>{if(pr.muted)return;if(pr.sev==='r')sev='r';else if(pr.sev==='y'&&sev!=='r')sev='y';});
-    out.push({id:p.id,cs:p.cs,label:p.cs+'.T'+p.tn,route:t.route||a._routeRaw||a.route||'',fixes:t.fixes||null,sev});
+    out.push({id:p.id,cs:p.cs,label:p.cs+'.T'+p.tn,route:t.route||a._routeRaw||a.route||'',fixes:t.fixes||null,sev,segs:p.segs||[],with:p.with||[]});
   });
   return out;
 }
@@ -10003,7 +10067,7 @@ function ensureGpdMap(){
   gpdReady=(async()=>{
     gpdMod=await import('../../shared/edst-gpd.js');
     gpdScope=await import('../../shared/artcc-scope.js');
-    const mod=await import('../../shared/edst-gpd-map.js');
+    const mod=await import('../../shared/edst-gpd-map.js?v=2');
     await mod.prepareEdstGpdData('../../');
     gpdMapApi=mod.createEdstGpdMap(document.getElementById('gpdMap'),{
       onField:gpdOnField,
@@ -10073,7 +10137,7 @@ function syncGpdBar(){
   setGpdBtn('gpdGraphic',!!(a&&planAirborne(a)),'Graphic Menu: a route trial plan through points picked on the GPD');
   setGpdBtn('gpdCleanUp',gpdShown.size>0||!!alertShowFilter||gpdTrials().length>0||!!gpdGraphic,'Remove route lines, trial plan routes and alerts from the GPD');
   setGpdBtn('gpdSendAm',trial,trial?'Send '+planLabel(p)+' as an amendment':'Select a trial plan (its label on the GPD) first');
-  setGpdBtn('gpdSendInt',trial&&p.trial.alt!=null,'Send the trial altitude as an interim altitude (QQ)');
+  setGpdBtn('gpdSendInt',trial&&p.trial.alt!=null,'Send the trial plan with its altitude as an interim (QQ)');
   setGpdBtn('gpdTemplate',true,cs?'Amendment Template for '+cs:'Flight Plan Template');
   setGpdBtn('gpdSuppress',true,gpdCfg.suppress?'Restore full data blocks':'Show only symbol and altitude for aircraft without a route display',gpdCfg.suppress?'Restore':'Suppress');
   setGpdBtn('gpdSavedMap',!!gpdCfg.saved[gpdArtccId()],'Go to the saved range and map center (Tools > Save GPD Map)');
@@ -10545,8 +10609,16 @@ makeEdstDraggable(gpdmenu,()=>{if(gpdMapApi)gpdMapApi.invalidateSize();});
 //============================================================ DEPARTURE LIST
 const depmenu=document.getElementById('depmenu');
 let depSelCs=null;                       // selected Departure List row
+function depPlan(){return depSelCs&&planDep(depSelCs)?{id:0,kind:'proposed',cs:depSelCs}:null;}
+function syncDepBar(){
+  const p=depPlan(),a=document.getElementById('depPlanOpt'),b=document.getElementById('depFpMsg');
+  a.classList.toggle('disabled',!p);
+  a.title=p?'Plan Options for '+p.cs:'Select a departure first';
+  b.title=p?'Amendment Template for '+p.cs:'Flight Plan Template (select a departure to amend it)';
+}
 function selectDepRow(cs,scroll){
   depSelCs=cs||null;
+  syncDepBar();
   const trs=[...document.querySelectorAll('#depRows tr[data-cs]')];
   trs.forEach(tr=>tr.classList.toggle('selected',tr.dataset.cs===depSelCs));
   if(restIsOpen())renderRest();
@@ -10942,7 +11014,7 @@ async function openRest(plan){
   placePop(document.getElementById('restmenu'),Math.max(8,window.innerWidth-790),90);
   if(!restMod){
     const info=document.getElementById('restInfo');info.textContent='Loading\u2026';
-    try{restMod=await import('../../shared/edst-restrictions.js?v=1');}
+    try{restMod=await import('../../shared/edst-restrictions.js?v=2');}
     catch(e){console.warn('Restrictions',e);info.textContent='The restrictions could not be loaded. Close the window and try again.';return;}
   }
   renderRest();
@@ -10962,8 +11034,26 @@ async function restCtx(art,cs){
       inArtcc:(id,la,lo)=>scopeMod?scopeMod.pointInArtcc(id,la,lo):null,rings:restRings.get(art)||null,
       online:vnasFeed.controllers.length?restMod.onlineFacilities(vnasFeed.controllers):null}};
 }
+// The center's restrictions from vNAS, through the hub, for the centers D-SIDE reads them for (VNAS_CENTERS). Once an hour.
+const restVnas=new Map();                // center -> {at, n, err}
+async function restLoadVnas(art){
+  const v=restVnas.get(art);
+  if(!art||(v&&Date.now()-v.at<(v.err?5:60)*60000))return;
+  const s={at:Date.now(),n:v?v.n:0,err:''};restVnas.set(art,s);
+  try{
+    const D=await import('../../shared/dside-live.js');
+    if(!D.VNAS_CENTERS.has(art))return;
+    const r=await fetch(D.VNAS_URL+art),j=r.ok?await r.json():null;
+    if(!j||!j.ok)throw new Error((j&&j.error)||'HTTP '+r.status);
+    s.n=restMod.setVnas(art,j);s.stale=!!j.stale;
+    const geo=await Promise.all(['high','low','uta'].map(x=>fetch('../../data/artcc-sectors-'+x+'.geojson').then(g=>g.ok?g.json():{features:[]})));
+    if(!restRings.has(art))restRings.set(art,restMod.sectorRings(art,{features:geo.flatMap(g=>(g.features||[]).filter(f=>(f.properties||{}).artcc===art))}));
+  }catch(e){s.err='vNAS restrictions not reachable';console.warn('vNAS restrictions',e);}
+  renderRest();
+}
 async function renderRest(){
   if(!restMod||!restIsOpen())return;
+  restLoadVnas(gpdArtccId());
   const run=++restRun,art=gpdArtccId(),cs=restCs(),$=id=>document.getElementById(id);
   $('restTitle').textContent='Restrictions'+(art?' \u00b7 '+art:'');
   $('restAc').classList.toggle('active',!rest.all);$('restAll').classList.toggle('active',rest.all);
@@ -10984,12 +11074,15 @@ async function renderRest(){
         +(c.noPath?' \u00b7 its route could not be read, so some may be missing':'');
     }catch(e){if(run!==restRun)return;console.warn('Restrictions',e);info='The route data could not be loaded. Try again.';}
   }
+  const vn=restVnas.get(art);
+  if(vn&&vn.err)info+=' \u00b7 '+vn.err;
+  else if(vn&&vn.n&&rest.all)info+=' \u00b7 '+vn.n+' from vNAS'+(vn.stale?' (old copy)':'');
   rest.rows=rest.all?[]:list;
   $('restInfo').textContent=info;
   const go=!rest.all,L=$('restList');
   const html=!list.length?'':'<table><thead><tr><th>From</th><th>To</th><th>Airport</th><th>Restriction</th><th>Routing</th><th>Notes</th></tr></thead><tbody>'+list.map((r,i)=>
     `<tr class="${[r.imposed?'us':'',go?'go':''].join(' ').trim()}" data-i="${i}" title="${esc([r.imposed?'We meet it':'The other facility meets it for us',r.doc+(r.ref?' '+r.ref:''),r.partial?'the filed route only partly matches':''].filter(Boolean).join(' \u00b7 '))}">`
-    +`<td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${esc(r.apt).replace(/\//g,'/<wbr>')}</td><td class="rx">${esc((r.acft?r.acft+' ':'')+r.text)}${r.partial?' ?':''}</td><td class="n">${esc(r.via)}</td><td class="n">${esc([r.note,r.cond].filter(Boolean).join(' \u00b7 '))}</td></tr>`).join('')+'</tbody></table>';
+    +`<td>${esc(r.from).replace(/\//g,'/<wbr>')}</td><td>${esc(r.to).replace(/\//g,'/<wbr>')}</td><td>${esc(r.apt).replace(/\//g,'/<wbr>')}</td><td class="rx">${esc((r.acft?r.acft+' ':'')+r.text)}${r.partial?' ?':''}</td><td class="n">${esc(r.via)}</td><td class="n">${esc([r.note,r.cond].filter(Boolean).join(' \u00b7 '))}</td></tr>`).join('')+'</tbody></table>';
   if(L._html!==html){L._html=html;L.innerHTML=html;}
 }
 (function(){
@@ -11180,7 +11273,7 @@ async function probeTrialPlan(p){
   p.probing=true;
   try{
     const a=planAc(p.cs);
-    p.problems=[];p.probeNote='';
+    p.problems=[];p.segs=[];p.with=[];p.probeNote='';
     if(t.ptime){p.probeNote='Trial departure not probed';return;}
     if(!a||!planAirborne(a)){p.probeNote='Aircraft not probed: No trajectory available';return;}
     if(stopProbeCs.has(p.cs)){p.probeNote='Aircraft not probed: Flight has probe stopped';return;}
@@ -11206,14 +11299,18 @@ async function probeTrialPlan(p){
     });
     const asg=Object.assign({},assigned),itm=Object.assign({},interimAlt);
     if(t.alt!=null){if(t.int)itm[me.cs]=t.alt;else{asg[me.cs]=t.alt;delete itm[me.cs];}}
-    const map=mod.probeConflicts(pool,{assigned:asg,interim:itm,stopProbe:stopProbeCs,holdActive:holdActiveCs,frozen:frozenCs,activeSaa:saaActive,streams:settings.streams||{}});
+    const map=mod.probeConflicts(pool,{assigned:asg,interim:itm,stopProbe:stopProbeCs,holdActive:holdActiveCs,frozen:frozenCs,activeSaa:saaActive,streams:settings.streams||{},tracks:probeTracks,airport:probeAirport});
     const e=map.get(me.cs);
     p.problems=(e&&e.problems)||[];
+    // For the GPD: where the trial conflicts, and the same stretch of each partner's route.
+    p.segs=(e&&e.segments)||[];
+    p.with=p.problems.filter(x=>!x.saa).map(x=>({cs:x.cs,segs:(((map.get(x.cs)||{}).segments)||[]).filter(s=>(s.with||[]).includes(me.cs))}));
     if(e&&e.status==='X')p.probeNote='Aircraft not probed: No trajectory available';
   }catch(err){console.warn('Trial plan probe failed',err);p.probeNote='Aircraft not probed: probe failed';}
   finally{
     p.probing=false;p.probedAt=Date.now();
     if(plansIsOpen())renderPlans();
+    if(gpdIsOpen()&&!p.gpdHidden)refreshGpdMap(false);
   }
 }
 
@@ -11255,6 +11352,7 @@ function planRender(p,now){
       if(e&&e.status==='H')line('Aircraft not probed: Flight is in Hold','pd-brown');
       else if(e&&e.status==='X')line('Aircraft not probed: No trajectory available','pd-brown');
       else if(!prop&&!e)line('Aircraft not probed: not on the Aircraft List','pd-dim');
+      else if(e&&e.offRoute&&!e.status)line('Off its route: probed on its present track','pd-brown');
     }
   }else if(p.kind==='prev'){
     const pr=prevRoutes[cs];
@@ -11341,10 +11439,10 @@ function syncPlansBar(){
   const p=planSelected(),prob=planSel&&planSel.prob;
   const trial=!!(p&&p.kind==='trial'&&!(p.trial&&p.trial.ptime));
   setPdBtn('pdOptions',!!p&&p.kind!=='am',p?'Plan Options for '+planLabel(p):'Select a plan first');
-  setPdBtn('pdShow',!!prob,prob?'Show '+p.cs+' / '+prob+' on the GPD':'Select a problem first');
+  setPdBtn('pdShow',!!prob,prob?'Show '+p.cs+' / '+prob+' on the GPD; again removes it':'Select a problem first');
   setPdBtn('pdShowAll',!!p&&(p.kind==='current'||p.kind==='trial'),'Show the selected flight and its alerts on the GPD');
   setPdBtn('pdSendAm',trial,trial?'Send the trial plan as an amendment (CRC: QZ / AM)':'Select a trial plan first');
-  setPdBtn('pdSendInt',trial&&p.trial.alt!=null,'Send the trial altitude as an interim altitude (CRC: QQ)');
+  setPdBtn('pdSendInt',trial&&p.trial.alt!=null,'Send the trial plan with its altitude as an interim (CRC: QQ)');
   setPdBtn('pdTools',true,'Restrictions, for the selected plan');
   setPdBtn('pdTemplate',true,p?'Amendment Template for '+p.cs:'Flight Plan Template');
   setPdBtn('pdIcao',!!p&&(p.kind==='current'||p.kind==='proposed')&&!p.icao&&!!planFp(p.cs).icaoType,'ICAO flight plan data for the selected plan');
@@ -11444,6 +11542,9 @@ function openPlanOptions(p,opts){
         else{gpdShown.delete(cs);if(selectedCs===cs)selectAircraftRow(cs);}
         refreshGpdMap(false);
       },!hot,hot?'Not while it has red or yellow alerts':'Remove it from the GPD');
+    }else if(opts.dep){
+      psItem(B,depKeep[cs]?'Keep (on)':'Keep',()=>{close('plansub');toggleDepKeep(cs);},true,'Keeps it on the Departure List (K) after it has gone');
+      psItem(B,'Plans',()=>{close('plansub');postPlan('proposed',cs);},true,'Plans Display with the proposed plan');
     }else psItem(B,'Delete',()=>deletePlan(p.id));
     psExit(B);
   },document.getElementById('pdOptions'));
@@ -11710,8 +11811,9 @@ function planSendFromTrial(intAlt){
   const p=planSelected();
   if(!p||p.kind!=='trial'||(p.trial&&p.trial.ptime))return;
   const t=Object.assign({},p.trial);
-  if(intAlt){if(t.alt==null)return;planSendAmend(p.cs,{alt:t.alt,int:true},p);}
-  else{t.int=false;planSendAmend(p.cs,t,p);}
+  if(intAlt&&t.alt==null)return;
+  t.int=!!intAlt;                                  // the trial's route and speed go along with either
+  planSendAmend(p.cs,t,p);
 }
 
 // Flight Plan Template (nothing selected): makes an EDST flight strip; CRC has no command that creates an IFR
@@ -11772,10 +11874,12 @@ function openPlanTemplate(p){
 }
 
 // Show: the selected problem on the GPD. Show All: the flight (selected on the ACL) on the GPD; again removes it.
-function planShowProblem(cs,sev){
-  alertSelection={cs,type:sev};
-  syncShowAlertButtons();
-  applyAlertShow(false);
+function planShowProblem(p,prob,sev){
+  const f=alertShowFilter,trial=p.kind==='trial'?p.id:0;
+  if(f&&f.cs===p.cs&&f.prob===prob&&(f.trial||0)===trial&&gpdIsOpen()){clearAlertShow();return;}
+  if(trial)p.gpdHidden=false;
+  alertShowFilter={type:sev,cs:p.cs,prob,trial};
+  openGpdMenu().then(()=>refreshGpdMap(false)).catch(()=>{});
 }
 function planShowAll(p){
   if(p.kind==='trial'){p.gpdHidden=false;planSel={id:p.id};}
@@ -11821,7 +11925,7 @@ function planShowAll(p){
   L.addEventListener('auxclick',e=>{
     if(e.button!==1)return;
     const prob=e.target.closest('[data-prob]');
-    if(prob){e.preventDefault();const p=planById(+prob.dataset.prob);if(p)planShowProblem(p.cs,prob.dataset.sev);return;}
+    if(prob){e.preventDefault();const p=planById(+prob.dataset.prob);if(p)planShowProblem(p,prob.dataset.pcs,prob.dataset.sev);return;}
     const pid=e.target.closest('[data-pid]');
     if(!pid)return;
     e.preventDefault();
@@ -11831,7 +11935,7 @@ function planShowAll(p){
   });
   const on=(id,fn)=>{const b=document.getElementById(id);if(b)b.addEventListener('click',e=>{e.preventDefault();if(b.classList.contains('disabled'))return;fn();});};
   on('pdOptions',()=>openPlanOptions(planSelected()));
-  on('pdShow',()=>{const p=planSelected();if(p&&planSel.prob)planShowProblem(p.cs,planSel.sev);});
+  on('pdShow',()=>{const p=planSelected();if(p&&planSel.prob)planShowProblem(p,planSel.prob,planSel.sev);});
   on('pdShowAll',()=>{const p=planSelected();if(p)planShowAll(p);});
   on('pdSendAm',()=>planSendFromTrial(false));
   on('pdSendInt',()=>planSendFromTrial(true));
@@ -11869,6 +11973,15 @@ function planShowAll(p){
     const a=rowAc(+rtc.dataset.route);
     if(a)postPlan('current',a.cs);
   });
+  // Departure List Plan Options... and F P Msg... (4.2.1.2, 4.2.1.7): the Plans Display's own menus.
+  const depBtn=(id,fn)=>{const b=document.getElementById(id);b.addEventListener('click',e=>{
+    e.preventDefault();e.stopPropagation();
+    if(b.classList.contains('disabled')){flashStatus(b.title);return;}
+    if(!plansMod){flashStatus('Still loading, try again');return;}
+    psNextAnchor=b;fn(depPlan());psNextAnchor=null;
+  });};
+  depBtn('depPlanOpt',p=>openPlanOptions(p,{dep:true}));
+  depBtn('depFpMsg',p=>openPlanTemplate(p));
   // DEP list: middle-click a route posts the proposed plan.
   const dep=document.getElementById('depRows');
   if(dep){
@@ -12289,7 +12402,7 @@ document.getElementById('advConfirmAlt').onclick=()=>{
 };
 document.getElementById('advConfirmSpd').onclick=()=>{
   if(!advTarget)return;
-  const spd=spdAssigned[advTarget.cs];
+  const spd=String(spdAssigned[advTarget.cs]||'').replace(/[+-]$/,'');
   sendAdvUplink(spd?`CONFIRM SPEED @${spd}@`:'CONFIRM SPEED','UM134');
 };
 document.getElementById('advConfirmRte').onclick=()=>{
