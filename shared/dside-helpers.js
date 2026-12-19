@@ -3,10 +3,11 @@
 // Pure (state goes in and comes out). Advice only. Tests: node scripts/test-dside.mjs
 
 import { distNm, inRings, speedOf, CLIMB_FL_PER_MIN } from "./dside-core.js";
+import { engineClass } from "./zdc-sop-match.js";
 
 export const MAX_SPEED_FIX_KT = 40;       // more than this off one aircraft isn't a realistic speed assignment
 export const OFF_ROUTE_NM = 30;           // directs and weather deviations stay well inside this
-export const LOAD_STEP_MIN = 5, LOAD_MIN = 30;
+export const LOAD_STEP_MIN = 5, LOAD_MIN = 60;
 export const GONE_MS = 60000;             // missing this long before it counts: feeds skip a beat now and then
 export const NOTICE_MS = 15 * 60000;
 export const CENTER_NAMES = { ZAB: "ALBUQUERQUE", ZAU: "CHICAGO", ZBW: "BOSTON", ZDC: "WASHINGTON", ZDV: "DENVER", ZFW: "FORT WORTH", ZHU: "HOUSTON",
@@ -39,35 +40,108 @@ function levelAt(f, pr, min, nm) {
   const up = f.alt < top && f.trend > 0 ? Math.min(top, f.alt + CLIMB_FL_PER_MIN * min) : f.alt;
   return Math.min(up, Math.max(0, pr.total - nm) * 3 + 20);
 }
+/** Where an airborne flight is in `min` minutes: {lat, lon, h (hundreds)} or null once landed. */
+const airborneAt = (f, pr) => (min) => {
+  const nm = speedOf(f) * min / 60, p = at(pr, nm);
+  return p && { lat: p.lat, lon: p.lon, h: min ? levelAt(f, pr, min, nm) : f.alt };
+};
+
+/* Departures: rough climb and speed by class, to tell which sectors they reach and when. */
+const PERF = { jet: { fl: 20, low: 250, mid: 360, kt: 450 }, turboprop: { fl: 14, low: 200, mid: 240, kt: 270 }, piston: { fl: 7, low: 110, mid: 140, kt: 150 } };
+export const TAXI_MIN = 8, PARKED_MIN = 15;        // minutes to wheels-up
+export const OLD_PTIME_MS = 30 * 60000;            // parked this long past its P-time: it may never go, so it isn't counted
+
 /**
- * Airborne aircraft per sector now and over the next 30 minutes. ships: [{f, pr}]; areas: [{num, rings, floor, ceiling}] or null.
- * mine: Set of sectors or null. [{name, now, in15, in30, peak, peakAt (minutes)}]: first the total (your sectors together, or the
- * center), then each sector. Aircraft below 11,000 ft are the approach controls'.
+ * When a flight on the ground takes off: {at (ms), state: "TAXI" | "PARKED", counted}. Taxiing: in TAXI_MIN. Parked: its
+ * P-time, or PARKED_MIN from now if that is later. f: {gs, deptime}; filed: its P-time in ms or null.
  */
-export function loadForecast(ships, { areas, mine, inside }) {
-  const n = LOAD_MIN / LOAD_STEP_MIN + 1, sec = new Map(), total = Array(n).fill(0);
-  for (const { f, pr } of ships) {
-    const kt = speedOf(f);
-    for (let i = 0; i < n; i++) {
-      const min = i * LOAD_STEP_MIN, nm = kt * min / 60, p = at(pr, nm);
-      if (!p) break;
-      const h = i ? levelAt(f, pr, min, nm) : f.alt;
-      if (h < 110) continue;
-      const in_ = areas ? areas.filter((a) => h >= (a.floor || 0) && h <= (a.ceiling ?? 600) && inRings(p.lat, p.lon, a.rings)).map((a) => a.num) : [];
-      const s = in_[0];
-      if (s) { if (!sec.has(s)) sec.set(s, Array(n).fill(0)); sec.get(s)[i]++; }
-      if (mine ? s && mine.has(s) : inside(p.lat, p.lon)) total[i]++;
-    }
-  }
-  const row = (name, c) => { const peak = Math.max(...c); return { name, now: c[0], in15: c[3], in30: c[6], peak, peakAt: c.indexOf(peak) * LOAD_STEP_MIN }; };
-  return [row(mine ? "YOURS" : "CENTER", total),
-    ...[...sec].filter(([s]) => !mine || mine.has(s)).map(([s, c]) => row(s, c)).sort((a, b) => b.peak - a.peak || a.name.localeCompare(b.name))];
+export function wheelsUp(f, filed, now) {
+  if (f.gs >= 5) return { at: now + TAXI_MIN * 60000, state: "TAXI", counted: true };
+  return { at: Math.max(filed ?? 0, now + PARKED_MIN * 60000), state: "PARKED", counted: filed != null && now - filed <= OLD_PTIME_MS };
 }
-/** Sectors that will pass `limit`: notices. */
+/** Where a departure is in `min` minutes: like airborneAt; null before wheels-up and after landing. */
+export function departureAt(f, pr, offMin) {
+  const c = PERF[engineClass(f.type)] || PERF.jet, top = f.filed || 350, track = [];
+  for (let m = 0, nm = 0, h = 0; nm <= pr.total && m <= 180; m++) {
+    track.push({ nm, h: Math.min(h, Math.max(0, pr.total - nm) * 3 + 20) });
+    nm += (h < 100 ? c.low : h < 240 ? c.mid : c.kt) / 60;
+    h = Math.min(top, h + c.fl);
+  }
+  return (min) => {
+    const m = min - offMin;
+    if (m < 0) return null;
+    const a = track[Math.floor(m)], b = track[Math.floor(m) + 1] || a;
+    if (!a) return null;
+    const u = m - Math.floor(m), p = at(pr, a.nm + (b.nm - a.nm) * u);
+    return p && { lat: p.lat, lon: p.lon, h: a.h + (b.h - a.h) * u };
+  };
+}
+
+const sectorAt = (p, areas) => {
+  const a = areas.find((x) => p.h >= (x.floor || 0) && p.h <= (x.ceiling ?? 600) && inRings(p.lat, p.lon, x.rings));
+  return a ? a.num : null;
+};
+/**
+ * The sectors a flight goes through: [{s, from, to}] in minutes from now. Below 11,000 ft it is with approach; a corner cut
+ * for less than 2 minutes isn't listed. where: departureAt or airborneAt; without sector shapes: one entry, the center itself.
+ */
+export function sectorPlan(where, { areas, inside, start = 0, until = 120, center = "CENTER" }) {
+  const out = [];
+  for (let m = Math.ceil(start); m <= until; m++) {
+    const p = where(m);
+    if (!p) { if (m > start + 1) break; continue; }
+    const s = p.h < 110 ? null : areas ? sectorAt(p, areas) : inside(p.lat, p.lon) ? center : null;
+    if (!s) continue;
+    const last = out[out.length - 1];
+    if (last && last.s === s && m - last.to <= 2) last.to = m + 1;
+    else out.push({ s, from: m, to: m + 1 });
+  }
+  const keep = out.filter((x) => x.to - x.from >= 2);
+  return keep.reduce((l, x) => { const q = l[l.length - 1]; if (q && q.s === x.s) q.to = x.to; else l.push(x); return l; }, []);
+}
+
+/**
+ * Aircraft per sector now and over the next hour. ships: airborne [{f, pr}]; deps: on the ground [{f, pr, offMin}] (or none);
+ * areas: [{num, rings, floor, ceiling}] or null; mine: Set of sectors or null.
+ * [{name, now, in15, in30, in45, in60, dep: {in15, in30, in45, in60}, peak, peakAt (minutes), peakDep, soon (peak within 30),
+ * soonAt, who: [{cs, from, to, dep}]}]: first the total (your sectors together, or the center), then each sector.
+ * The counts include the departures; dep says how many of them are. Below 11,000 ft is the approach controls'.
+ */
+export function loadForecast(ships, { areas, mine, inside, deps = [] }) {
+  const n = LOAD_MIN / LOAD_STEP_MIN + 1, rows = new Map();
+  const row = (k) => { if (!rows.has(k)) rows.set(k, { all: Array(n).fill(0), dep: Array(n).fill(0), who: new Map() }); return rows.get(k); };
+  const hit = (k, i, cs, isDep) => {
+    const r = row(k), t = i * LOAD_STEP_MIN, w = r.who.get(cs);
+    r.all[i]++; if (isDep) r.dep[i]++;
+    if (w) w.to = t; else r.who.set(cs, { cs, from: t, to: t, dep: isDep });
+  };
+  row("");
+  const go = (cs, where, isDep) => {
+    for (let i = 0; i < n; i++) {
+      const p = where(i * LOAD_STEP_MIN);
+      if (!p || p.h < 110) continue;
+      const s = areas ? sectorAt(p, areas) : null;
+      if (s) hit(s, i, cs, isDep);
+      if (mine ? s && mine.has(s) : inside(p.lat, p.lon)) hit("", i, cs, isDep);
+    }
+  };
+  for (const { f, pr } of ships) go(f.callsign, airborneAt(f, pr), false);
+  for (const { f, pr, offMin } of deps) go(f.callsign, departureAt(f, pr, offMin), true);
+  const done = (name, r) => {
+    const c = r.all, peak = Math.max(...c), k = c.indexOf(peak), near = c.slice(0, 7), soon = Math.max(...near);
+    const d = r.dep;
+    return { name, now: c[0], in15: c[3], in30: c[6], in45: c[9], in60: c[12], dep: { in15: d[3], in30: d[6], in45: d[9], in60: d[12] },
+      peak, peakAt: k * LOAD_STEP_MIN, peakDep: d[k], soon, soonAt: near.indexOf(soon) * LOAD_STEP_MIN,
+      who: [...r.who.values()].sort((a, b) => a.from - b.from || a.cs.localeCompare(b.cs)) };
+  };
+  const total = done(mine ? "YOURS" : "CENTER", rows.get(""));
+  return [total, ...[...rows].filter(([s]) => s && (!mine || mine.has(s))).map(([s, r]) => done(s, r)).sort((a, b) => b.peak - a.peak || a.name.localeCompare(b.name))];
+}
+/** Sectors that will pass `limit` within 30 minutes: notices. */
 export function loadNotices(rows, limit, now) {
   const list = rows.length > 1 ? rows.slice(1) : rows;
-  return list.filter((r) => r.peak >= limit).map((r) => ({ key: `load|${r.name}`, kind: "LOAD",
-    text: `${/^\d/.test(r.name) ? "SECTOR " + r.name : r.name}: ${r.now} NOW, ${r.peak}${r.peakAt ? " AT " + hhmm(now + r.peakAt * 60000) : ""}` }));
+  return list.filter((r) => r.soon >= limit).map((r) => ({ key: `load|${r.name}`, kind: "LOAD",
+    text: `${/^\d/.test(r.name) ? "SECTOR " + r.name : r.name}: ${r.now} NOW, ${r.soon}${r.soonAt ? " AT " + hhmm(now + r.soonAt * 60000) : ""}` }));
 }
 
 /* ---------------------------------------------------------------- staffing */
@@ -223,7 +297,7 @@ export function briefing(x) {
   sec("ONLINE AROUND YOU", [...by].sort().map(([id, l]) => `${id}: ${l.join(", ")}`), "NOBODY SEEN ON VNAS");
   sec("NTML TO PROVIDE", (x.streams || []).map((s) => `${s.text} ${hhmm(s.startAt)}-${hhmm(s.stopAt)} ${s.to}${s.active ? "" : " (NOT STARTED)"}`), "NONE");
   sec("HOLDS", (x.holds || []).map((h) => `${h.cs} ${h.fix}${h.efc ? " EFC " + h.efc : ""}`), "NONE ENTERED IN THE EDST");
-  if (x.load && x.load.length) sec("LOAD", x.load.slice(0, 6).map((r) => `${/^\d/.test(r.name) ? "SECTOR " + r.name : r.name}: ${r.now} NOW, ${r.in15} IN 15, ${r.in30} IN 30`), "");
+  if (x.load && x.load.length) sec("LOAD", x.load.slice(0, 6).map((r) => `${/^\d/.test(r.name) ? "SECTOR " + r.name : r.name}: ${r.now} NOW, ${r.in15} IN 15, ${r.in30} IN 30, ${r.in60} IN 60`), "");
   sec(`OPEN ITEMS (${(x.alerts || []).length})`, (x.alerts || []).slice(0, 12).map((a) => `${a.cs} ${a.text}`), "NONE");
   if (x.notices && x.notices.length) sec("RECENT", x.notices.map((n) => n.text), "");
   return out.join("\n");

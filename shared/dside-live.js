@@ -8,13 +8,14 @@ import { fetchArtccBoundaries, pointInArtcc, artccForPoint, getArtccBounds } fro
 import { onlineFacilities, primaryAirports, satellitePrimaries, matchFlight } from "./zdc-sop-match.js";
 import { matchReference } from "./zdc-reference-match.js";
 import { sectorsAtAltitude, densify } from "./zjx-sop-match.js";
-import { buildDside, inRings, sectorSet, distNm, speedOf } from "./dside-core.js";
-import { loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, rank } from "./dside-helpers.js";
+import { hhmmToMs } from "./command-center.js";
+import { buildDside, project, inRings, sectorSet, distNm, speedOf } from "./dside-core.js";
+import { wheelsUp, departureAt, sectorPlan, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, rank } from "./dside-helpers.js";
 import { parseRestriction, destCovers } from "./dside-ntml.js";
 
 export const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
 const NTML_MS = 60000;
-const NEAR_DEG = 5;                 // routes are only expanded this close to the center (about 40 minutes out)
+const NEAR_DEG = 8;                 // routes are only expanded this close to the center (about an hour out, for LOAD)
 
 const PACKS = {
   ZJX: { shapes: "data/vzjx-sectors.geojson", low: true, sopId: "ZJX SOP",
@@ -133,10 +134,10 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
    * routeOf(cs) -> amended route | "", acked(cs, key), now,
    * inner: rows between the center's own sectors too (watching it, not working it),
    * vnas: the vNAS feed's controllers, me: our callsign, freqs: see freqAlerts (null: not on a position),
-   * tools: {load, loadAt, staff, rank} (false: off)}. Returns also notices [{key, kind, text}], load rows and staff.
+   * tools: {load, loadAt, deps, staff, rank} (false: off)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
    */
   function run(feed, opts = {}) {
-    if (!st.ready) return { alerts: [], streams: [], traffic: [], notices: [], load: [], staff: new Map(), watched: 0 };
+    if (!st.ready) return { alerts: [], streams: [], traffic: [], notices: [], load: [], departures: [], staff: new Map(), watched: 0 };
     const now = opts.now || Date.now(), box = getArtccBounds(artcc);
     const flat = box.flat(3).filter(Number.isFinite), [s, w, n, e] = flat;
     const nearBox = (la, lo) => la > s - NEAR_DEG && la < n + NEAR_DEG && lo > w - NEAR_DEG && lo < e + NEAR_DEG;
@@ -149,7 +150,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       const cs = String(p.callsign || "").toUpperCase(), alt = Math.round((p.altitude || 0) / 100);
       const f = { callsign: cs, dep: String(fp.departure || "").toUpperCase(), arr: String(fp.arrival || "").toUpperCase(),
         type: fp.aircraft_faa || fp.aircraft_short || fp.aircraft || "", altitude: fp.altitude, rules: fp.flight_rules,
-        route: (opts.routeOf && opts.routeOf(cs)) || fp.route || "", lat: p.latitude, lon: p.longitude, gs: p.groundspeed || 0, hdg: p.heading, alt, code: p.transponder };
+        route: (opts.routeOf && opts.routeOf(cs)) || fp.route || "", lat: p.latitude, lon: p.longitude, gs: p.groundspeed || 0, hdg: p.heading, alt, code: p.transponder, deptime: fp.deptime };
       if (f.gs < 50) {
         if (stops.some((x) => destCovers(x.p.dests, f.arr))) f.all = anchors(f.dep, f.arr, f.route).map(onPath);
         ground.push(f); continue;
@@ -231,11 +232,31 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       if (tools.staff !== false) notices.push(...ch.notices);
     }
     notices = notices.filter((x) => x.until > now && !(x.kind === "STAFF" && tools.staff === false) && !(x.kind === "ODD" && cats.ODD === false));
-    const load = tools.load === false ? [] : loadForecast(ships, { areas: st.shapes && st.shapes.areas, mine: env.mine, inside });
+    const areas = st.shapes && st.shapes.areas, deps = [], departures = [];
+    if (tools.load !== false && tools.deps !== false) {
+      for (const f of ground) {
+        const q = ll(f.dep);
+        if (!q || distNm(f.lat, f.lon, q[0], q[1]) > 6) continue;               // landed somewhere, or not at its airport
+        const all = anchors(f.dep, f.arr, f.route);
+        if (all.length < 2) continue;
+        const path = all.map(onPath).slice(1);
+        f.filed = num(f.altitude);
+        const pr = project({ lat: f.lat, lon: f.lon, ahead: path }, inside);
+        if (pr.entry == null) continue;
+        const up = wheelsUp(f, hhmmToMs(f.deptime, now), now), offMin = (up.at - now) / 60000;
+        const plan = sectorPlan(departureAt(f, pr, offMin), { areas, inside, start: offMin, until: offMin + 120, center: artcc });
+        if (!plan.length || (env.mine && !plan.some((x) => env.mine.has(x.s)))) continue;
+        if (plan[0].from > 60) continue;                                          // reaches us after the forecast
+        departures.push({ cs: f.callsign, dep: f.dep, arr: f.arr, type: f.type, state: up.state, counted: up.counted, offMin, ptime: f.deptime || "", plan });
+        if (up.counted) deps.push({ f, pr, offMin });
+      }
+      departures.sort((a, b) => b.counted - a.counted || a.offMin - b.offMin || a.cs.localeCompare(b.cs));
+    }
+    const load = tools.load === false ? [] : loadForecast(ships, { areas, mine: env.mine, inside, deps });
     const all = [...(load.length ? loadNotices(load, tools.loadAt || 15, now) : []), ...notices];
     res.alerts = steady(res, want, now, flights);
     res.alerts = tools.rank === false ? res.alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs)) : rank(res.alerts);
-    return { ...res, notices: all.filter((x) => !(opts.acked && opts.acked("*", x.key))), load, staff: cur, watched: flights.length };
+    return { ...res, notices: all.filter((x) => !(opts.acked && opts.acked("*", x.key))), load, departures, staff: cur, watched: flights.length };
   }
 
   /**
