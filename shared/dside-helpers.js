@@ -79,8 +79,9 @@ export function departureAt(f, pr, offMin) {
   };
 }
 
+/** The area a point is in. A num starting with Z is another center's altitudes inside our outline (ZNY 230 and below, ...). */
 const sectorAt = (p, areas) => {
-  const a = areas.find((x) => p.h >= (x.floor || 0) && p.h <= (x.ceiling ?? 600) && inRings(p.lat, p.lon, x.rings));
+  const a = areas.find((x) => p.h >= (x.floor || 0) && (x.below ? p.h < x.below : p.h <= (x.ceiling ?? 600)) && inRings(p.lat, p.lon, x.rings));
   return a ? a.num : null;
 };
 /**
@@ -93,7 +94,7 @@ export function sectorPlan(where, { areas, inside, start = 0, until = 120, cente
     const p = where(m);
     if (!p) { if (m > start + 1) break; continue; }
     const s = p.h < 110 ? null : areas ? sectorAt(p, areas) : inside(p.lat, p.lon) ? center : null;
-    if (!s) continue;
+    if (!s || (areas && s[0] === "Z")) continue;
     const last = out[out.length - 1];
     if (last && last.s === s && m - last.to <= 2) last.to = m + 1;
     else out.push({ s, from: m, to: m + 1 });
@@ -123,6 +124,7 @@ export function loadForecast(ships, { areas, mine, inside, deps = [] }) {
       const p = where(i * LOAD_STEP_MIN);
       if (!p || p.h < 110) continue;
       const s = areas ? sectorAt(p, areas) : null;
+      if (s && s[0] === "Z") continue;
       if (s) hit(s, i, cs, isDep);
       if (mine ? s && mine.has(s) : inside(p.lat, p.lon)) hit("", i, cs, isDep);
     }
@@ -133,12 +135,39 @@ export function loadForecast(ships, { areas, mine, inside, deps = [] }) {
     const c = r.all, peak = Math.max(...c), k = c.indexOf(peak), near = c.slice(0, 7), soon = Math.max(...near);
     const d = r.dep;
     return { name, now: c[0], in15: c[3], in30: c[6], in45: c[9], in60: c[12], dep: { in15: d[3], in30: d[6], in45: d[9], in60: d[12] },
-      peak, peakAt: k * LOAD_STEP_MIN, peakDep: d[k], soon, soonAt: near.indexOf(soon) * LOAD_STEP_MIN,
+      peak, peakAt: k * LOAD_STEP_MIN, peakDep: d[k], soon, soonAt: near.indexOf(soon) * LOAD_STEP_MIN, all: c,
       who: [...r.who.values()].sort((a, b) => a.from - b.from || a.cs.localeCompare(b.cs)) };
   };
   const total = done(mine ? "YOURS" : "CENTER", rows.get(""));
   return [total, ...[...rows].filter(([s]) => s && (!mine || mine.has(s))).map(([s, r]) => done(s, r)).sort((a, b) => b.peak - a.peak || a.name.localeCompare(b.name))];
 }
+/**
+ * Does one controller need help? splits: [{name, positions: [{id, freq, sectors}]}], fewest positions first; the same inputs as
+ * loadForecast for the whole center. A position's load is the aircraft in all its sectors at the same moment.
+ * {options: [{name, rows: [{id, freq, sectors, peak, peakAt, over (minutes until it reaches the limit, or null)}]}], pick (index), steps:
+ * [{name, at}], still: [ids over the limit even so]}. A bigger split is only picked when it lowers a position that is over the limit.
+ */
+export function splitPlan(ships, { areas, inside, deps = [], splits, limit }) {
+  const line = (r) => { const i = r.all.findIndex((n) => n >= limit); return { peak: r.peak, peakAt: r.peakAt, over: i < 0 ? null : i * LOAD_STEP_MIN }; };
+  const none = { all: [0], peak: 0, peakAt: 0 };
+  const options = [];
+  for (const sp of splits) {
+    const to = new Map(sp.positions.flatMap((p) => p.sectors.map((s) => [s, "@" + p.id])));
+    const rows = loadForecast(ships, { areas: areas.map((a) => ({ ...a, num: to.get(a.num) || a.num })), mine: null, inside, deps });
+    if (!options.length) options.push({ name: "1 CTR", rows: [{ id: "ALL", freq: "", sectors: [], ...line(rows[0]) }] });
+    options.push({ name: sp.name, rows: sp.positions.map((p) => ({ ...p, ...line(rows.find((x) => x.name === "@" + p.id) || none) })) });
+  }
+  const steps = [];
+  let pick = 0;
+  for (let i = 1; i < options.length; i++) {
+    const over = options[pick].rows.filter((x) => x.over != null && options[i].rows.every((y) => y.id !== x.id || y.sectors.length < x.sectors.length));
+    if (!over.length) continue;
+    pick = i;
+    steps.push({ name: options[i].name, at: Math.min(...over.map((x) => x.over)) });
+  }
+  return { options, pick, steps, still: options[pick].rows.filter((x) => x.over != null).map((x) => x.id) };
+}
+
 /** Sectors that will pass `limit` within 30 minutes: notices. */
 export function loadNotices(rows, limit, now) {
   const list = rows.length > 1 ? rows.slice(1) : rows;

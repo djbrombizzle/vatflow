@@ -10,7 +10,7 @@ import { matchReference } from "./zdc-reference-match.js";
 import { sectorsAtAltitude, densify } from "./zjx-sop-match.js";
 import { hhmmToMs } from "./command-center.js";
 import { buildDside, project, inRings, sectorSet, distNm, speedOf } from "./dside-core.js";
-import { wheelsUp, departureAt, sectorPlan, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, rank } from "./dside-helpers.js";
+import { wheelsUp, departureAt, sectorPlan, loadForecast, splitPlan, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, rank } from "./dside-helpers.js";
 import { parseRestriction, destCovers } from "./dside-ntml.js";
 
 export const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
@@ -43,6 +43,32 @@ export function sectorShapes(geo, fallback = {}) {
   const banded = areas.filter((a) => !a.all);
   return { rings, areas: banded.length ? banded : areas };
 }
+
+/**
+ * Sector shapes with their altitudes, from REGION features ({bands: [{sector, floor, ceiling}]}, highest first): stacked sectors can't be told
+ * apart by outline alone. null when the file has none. `below`: up to the next band's floor, so FL235 between "230B" and "240A" isn't lost.
+ */
+export function bandedAreas(geo) {
+  const out = [];
+  for (const ft of (geo && geo.features) || []) {
+    const bands = ((ft.properties || {}).bands || []).slice().sort((a, b) => a.floor - b.floor);
+    if (!bands.length || !ft.geometry) continue;
+    const polys = ft.geometry.type === "MultiPolygon" ? ft.geometry.coordinates : [ft.geometry.coordinates];
+    const rings = polys.map((poly) => poly[0].map(([lon, lat]) => [lat, lon]));
+    bands.forEach((b, i) => out.push({ num: String(b.sector), rings, floor: b.floor, below: bands[i + 1] ? bands[i + 1].floor : 999 }));
+  }
+  return out.length ? out : null;
+}
+
+/** The standard vZDC splits (ZDC Standard 2-Way / 3-Way Depiction). Only ZDC has them; a center without an entry gets no split advice. */
+export const SPLITS = {
+  ZDC: [
+    { name: "2-WAY", positions: [{ id: "ZDC32", freq: "133.72", sectors: ["05", "20", "32", "37", "52"] },
+      { id: "ZDC12", freq: "126.87", sectors: ["09", "12", "17", "19", "36", "51", "54", "58", "59"] }] },
+    { name: "3-WAY", positions: [{ id: "ZDC32", freq: "133.72", sectors: ["05", "20", "32", "37", "52"] },
+      { id: "ZDC12", freq: "126.87", sectors: ["09", "12", "36", "54"] }, { id: "ZDC19", freq: "125.45", sectors: ["17", "19", "51", "58", "59"] }] },
+  ],
+};
 
 /** vNAS controllers -> Map(sector -> callsign) of one center. A controller's active positions are all the sectors combined on him. */
 export function sectorOwners(controllers, artcc) {
@@ -89,6 +115,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
           pack.low ? getJson(base + "data/artcc-boundaries-low.geojson") : null]);
         st.data = { ...d, primaries: primaryAirports(d.rows), satPrimaries: satellitePrimaries(d.rows) };
         st.shapes = sectorShapes(geo, d.fallback);
+        st.shapes.load = bandedAreas(geo) || st.shapes.areas;
         for (const ft of (low && low.features) || []) {
           if (String((ft.properties || {}).id || "").toUpperCase() !== artcc || !ft.geometry) continue;
           const polys = ft.geometry.type === "MultiPolygon" ? ft.geometry.coordinates : [ft.geometry.coordinates];
@@ -134,7 +161,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
    * routeOf(cs) -> amended route | "", acked(cs, key), now,
    * inner: rows between the center's own sectors too (watching it, not working it),
    * vnas: the vNAS feed's controllers, me: our callsign, freqs: see freqAlerts (null: not on a position),
-   * tools: {load, loadAt, deps, staff, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
+   * tools: {load, loadAt, deps, split, splitAt, staff, rank} (false: off), prefiles (true: on)}. Returns also notices [{key, kind, text}], load rows, departures and staff.
    */
   function run(feed, opts = {}) {
     if (!st.ready) return { alerts: [], streams: [], traffic: [], notices: [], load: [], departures: [], staff: new Map(), watched: 0 };
@@ -232,7 +259,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       if (tools.staff !== false) notices.push(...ch.notices);
     }
     notices = notices.filter((x) => x.until > now && !(x.kind === "STAFF" && tools.staff === false) && !(x.kind === "ODD" && cats.ODD === false));
-    const areas = st.shapes && st.shapes.areas, deps = [], departures = [];
+    const areas = st.shapes && st.shapes.load, deps = [], allDeps = [], departures = [];
     if (tools.load !== false && (tools.deps !== false || tools.prefiles)) {
       const onNet = new Set((feed.pilots || []).map((p) => String(p.callsign || "").toUpperCase())), waiting = tools.deps === false ? [] : [...ground];
       for (const p of (tools.prefiles && feed.prefiles) || []) {                  // at its airport, until the pilot connects
@@ -253,6 +280,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
         if (pr.entry == null) continue;
         const up = wheelsUp(f, hhmmToMs(f.deptime, now), now), offMin = (up.at - now) / 60000;
         const plan = sectorPlan(departureAt(f, pr, offMin), { areas, inside, start: offMin, until: offMin + 120, center: artcc });
+        if (up.counted && plan.length) allDeps.push({ f, pr, offMin });           // the split looks at the whole center
         if (!plan.length || (env.mine && !plan.some((x) => env.mine.has(x.s)))) continue;
         if (plan[0].from > 60) continue;                                          // reaches us after the forecast
         departures.push({ cs: f.callsign, dep: f.dep, arr: f.arr, type: f.type, state: up.state, counted: up.counted, offMin, ptime: f.deptime || "", plan });
@@ -261,10 +289,12 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       departures.sort((a, b) => b.counted - a.counted || a.offMin - b.offMin || a.cs.localeCompare(b.cs));
     }
     const load = tools.load === false ? [] : loadForecast(ships, { areas, mine: env.mine, inside, deps });
+    const split = load.length && tools.split !== false && areas && SPLITS[artcc]
+      ? splitPlan(ships, { areas, inside, deps: allDeps, splits: SPLITS[artcc], limit: tools.splitAt || 30 }) : null;
     const all = [...(load.length ? loadNotices(load, tools.loadAt || 15, now) : []), ...notices];
     res.alerts = steady(res, want, now, flights);
     res.alerts = tools.rank === false ? res.alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs)) : rank(res.alerts);
-    return { ...res, notices: all.filter((x) => !(opts.acked && opts.acked("*", x.key))), load, departures, staff: cur, watched: flights.length };
+    return { ...res, notices: all.filter((x) => !(opts.acked && opts.acked("*", x.key))), load, split, departures, staff: cur, watched: flights.length };
   }
 
   /**
