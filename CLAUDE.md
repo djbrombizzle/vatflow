@@ -245,7 +245,7 @@ The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) ope
 `adv-local {advisory}` and `adv-end {id}` (FSM → CC while the hub is offline), `program {apt, id, proposed}`.
 
 Programs issued in GDT mode (`shared/fsm-gdt.js`) are hub `cc-add` advisories: `kind` gdp/gs/free, `gdp {aar, start, end,
-max, avg, scope, reason}`, `gdt {type, start, end, rates, popups, reserve, delayLimit, dasMult, earliestRslotMin, scope,
+max, avg, scope, reason}`, `gdt {type, start, end, rates, popups, reserve, delayLimit, dasMult, earliestRslotMin, minEdctMin, scope,
 include, ctl, causal, stats, cumStart, op}` and, for an actual GDP, `edcts`/`dla`/`revised`. The hub keeps `gdt` through
 `cleanJson` (16 KB, 120 keys per object, 400 per array), so per-flight control types are arrays: `gdt.ctl = {DAS: [cs…],
 RSLOT: […], COMP: […]}` (read by `fsm-data.js` `record`). Purge = `cc-end` + a `free` advisory. ECR = hub `cc-edct

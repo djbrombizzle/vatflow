@@ -230,7 +230,7 @@ export function buildSlots({ start, end, rates, reserve = [], earliestRslotMin =
  * flights: [{cs, eta, etd, ete, active, depCenter, dep, arrFix, type, carrier, depDistNm,
  *            popup?: true (not in the program when it was last run), edct?: issued EDCT}]
  * p: {type: "GDP-DAS" | "GDP-UDP" | "GDP-GAAP" | "GS" | "COMPRESSION",
- *     start, end, rates[], popups[], reserve[], delayLimit, dasMult, earliestRslotMin,
+ *     start, end, rates[], popups[], reserve[], delayLimit, dasMult, earliestRslotMin, minEdctMin (no EDCT under it),
  *     scope: {by, tier, centers[], airports[], exemptAirports[], exemptFlights[], exemptActiveOnly, exemptWithinMin, distanceNm},
  *     include: {arrFix, type, carrier},
  *     revision?: {prev: {cs: edct}, start (revision start), purgeBefore, purgeAfter, keepEdcts}}
@@ -307,6 +307,10 @@ export function modelProgram(flights, p, now) {
     if (k >= 0) { rows.push(controlRow(f, Math.max(slots[k].t, f.eta), k, now, "RSLOT")); continue; }
     rows.push(controlRow(f, f.eta + dasMin * MIN, -1, now, "DAS"));
   }
+  // VATSIM option: no EDCT for a delay under p.minEdctMin (a flight that only moves to the next 90 s slot). The flight
+  // keeps its slot but is exempt: no EDCT, no delay counted.
+  const minE = +p.minEdctMin || 0;
+  if (minE > 1) for (const r of rows) if (!r.exempt && r.control !== "KEPT" && r.delayMin < minE) Object.assign(r, { exempt: true, reason: `DELAY < ${minE} MIN`, control: "EXEMPT", edct: null, delayMin: 0 });
   rows.sort((a, b) => a.cta - b.cta || a.cs.localeCompare(b.cs));
   return summarize(rows, slots, free, p, flights, now);
 }

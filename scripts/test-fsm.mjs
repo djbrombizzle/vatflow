@@ -87,6 +87,22 @@ t("UDP: reserved slots go to pop-ups; DAS pop-ups get average x multiplier, capp
   assert.equal(d.flights.find((r) => r.cs === "POP1").delayMin, 20);
 });
 
+t("No EDCT Under: a flight that only moves a slot or two is exempt, the rest keep their EDCT", () => {
+  // PR 40: slots 1.5 min apart. Two flights at the same minute: the second moves 1-2 min.
+  const flights = [fl("AAL1", 10), fl("AAL2", 10), fl("UAL3", 10), fl("UAL4", 10), fl("DAL5", 10)];
+  const p = { ...base, rates: [40, 40] };
+  const off = F.modelProgram(flights, p, S0 - 2 * HOUR);
+  const small = off.flights.filter((r) => !r.exempt && r.delayMin > 0 && r.delayMin < 5);
+  assert.ok(small.length >= 2, "without the option the bunched flights get 1-4 min EDCTs");
+  const on = F.modelProgram(flights, { ...p, minEdctMin: 5 }, S0 - 2 * HOUR);
+  for (const r of on.flights) {
+    if (small.some((x) => x.cs === r.cs)) { assert.equal(r.exempt, true); assert.equal(r.edct, null); assert.match(r.reason, /DELAY < 5/); }
+  }
+  const big = on.flights.filter((r) => !r.exempt);
+  assert.ok(big.every((r) => r.delayMin >= 5));
+  assert.ok(big.length > 0 && big.every((r) => r.edct != null));
+});
+
 t("revision keeps EDCTs before the revision start unless purged", () => {
   const f = fl("AAL1", 0);
   const prev = { AAL1: f.etd + 10 * MIN };
