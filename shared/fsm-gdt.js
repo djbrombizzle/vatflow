@@ -46,6 +46,7 @@ export function enabled(type, hasProgram = false) {
     delayLimit: type === "GDP-GAAP" || type === "GDP-UDP",
     dasMult: type === "GDP-UDP",
     rslot: type === "GDP-UDP",
+    minEdct: gdp,
     adjust: type === "BLANKET",
     purgeNotify: type === "PURGE",
     slotHold: gdp || isComp(type),
@@ -94,7 +95,7 @@ function defaults(apt, start, center, type) {
     type, start, end: type === "GS" ? F.defaultGsEnd(start) : F.defaultGdpEnd(start, 4),
     purgeBefore: false, purgeAfter: false, compressLast: true, purgeTarget: null,
     pr, popup: {}, popupQ: {}, reserve: {}, cyan: {}, aarMode: "set",
-    delayLimit: 180, dasMult: 1.0, earliestRslotMin: 0, adjustDelay: 20, notify: { taxied: 20, gs: 20, gdp: 45 }, afpOverride: false, slotHold: "",
+    delayLimit: 180, dasMult: 1.0, earliestRslotMin: 0, minEdctMin: 5, adjustDelay: 20, notify: { taxied: 20, gs: 20, gdp: 45 }, afpOverride: false, slotHold: "",
     include: { arrFix: "ALL", type: "ALL", carrier: "ALL" },
     scope: {
       by: "Tier", tier: "Internal", centers: F.tierScope("Internal", center, D.neighbors).centers.filter((c) => F.US_CENTERS.includes(c) || F.CAN_CENTERS.includes(c)),
@@ -112,7 +113,7 @@ function loadParams(s, adv, which) {
   const type = g.type || (adv.kind === "gs" ? "GS" : "GDP-DAS");
   Object.assign(P, {
     type, start: +(g.start || adv.start || adv.at), end: +(g.end || adv.until),
-    delayLimit: g.delayLimit ?? 180, dasMult: g.dasMult ?? 1, earliestRslotMin: g.earliestRslotMin ?? 0,
+    delayLimit: g.delayLimit ?? 180, dasMult: g.dasMult ?? 1, earliestRslotMin: g.earliestRslotMin ?? 0, minEdctMin: g.minEdctMin ?? 5,
     include: { ...P.include, ...(g.include || {}) },
     scope: { ...P.scope, ...(g.scope || {}), centers: g.scope?.centers || (adv.facilities || []).filter((x) => /^[ZC][A-Z]{2}$/.test(x)) },
     causal: g.causal || P.causal,
@@ -166,6 +167,7 @@ export function coreParams(s) {
     popups: hours.map((h) => (P.type === "GDP-DAS" ? +(P.popup[h] || 0) : 0)),
     reserve: hours.map((h) => (P.type === "GDP-UDP" ? +(P.reserve[h] || 0) : 0)),
     delayLimit: +P.delayLimit, dasMult: P.type === "GDP-UDP" ? +P.dasMult : 1, earliestRslotMin: P.type === "GDP-UDP" ? +P.earliestRslotMin : 0,
+    minEdctMin: isGdp(P.type) ? +(P.minEdctMin ?? 5) : 0,
     scope, include: { arrFix: P.include.arrFix, type: incType, carrier: P.include.carrier },
   };
 }
@@ -409,6 +411,7 @@ function paramsTab(s, en, gdp, gs) {
       <label${lab(en.delayLimit)}>Delay Limit (Minutes)</label><span><input class="jin" type="number" id="gDL" style="width:60px" value="${P.delayLimit}"${dis(en.delayLimit)}> <button class="jbtn sm" data-def="delayLimit"${dis(en.delayLimit)}>Default</button></span>
       <label${lab(en.dasMult)}>Target Delay (Multiplier) DAS Delay x</label><span><input class="jin" type="number" step="0.1" min="1" max="9.9" id="gTM" style="width:60px" value="${Number(P.dasMult).toFixed(1)}"${dis(en.dasMult)}> <button class="jbtn sm" data-def="dasMult"${dis(en.dasMult)}>Default</button></span>
       <label${lab(en.rslot)}>Earliest R-Slot (Minutes) Program Start +</label><span><input class="jin" type="number" step="5" min="0" id="gRS" style="width:60px" value="${P.earliestRslotMin}"${dis(en.rslot)}> = <input class="jin ro" readonly style="width:64px" value="${fmtT(P.start + P.earliestRslotMin * MIN)}"> <button class="jbtn sm" data-def="earliestRslotMin"${dis(en.rslot)}>Default</button></span>
+      <label${lab(en.minEdct)} title="VATSIM: a flight whose delay would be under this many minutes keeps its slot but gets no EDCT (exempt). 0 issues every delay.">No EDCT Under (Minutes)</label><span><input class="jin" type="number" step="1" min="0" max="60" id="gME" style="width:60px" value="${P.minEdctMin ?? 5}"${dis(en.minEdct)}> <button class="jbtn sm" data-def="minEdctMin"${dis(en.minEdct)}>Default</button></span>
       <label${lab(en.adjust)}>Adjust Delay (Minutes)</label><span><input class="jin" type="number" id="gAD" style="width:60px" value="${P.adjustDelay}"${dis(en.adjust)}> <button class="jbtn sm" data-def="adjustDelay"${dis(en.adjust)}>Default</button> <button class="jbtn sm" data-g="release"${dis(en.adjust)}>Release</button></span>
       <label${lab(en.purgeNotify)}>Purge Notification (Minutes) Taxied</label><span><input class="jin" type="number" step="5" min="0" id="gPN1" style="width:46px" value="${P.notify.taxied}"${dis(en.purgeNotify)}> GS <input class="jin" type="number" step="5" min="0" id="gPN2" style="width:46px" value="${P.notify.gs}"${dis(en.purgeNotify)}> GDP/AFP <input class="jin" type="number" step="5" min="0" id="gPN3" style="width:46px" value="${P.notify.gdp}"${dis(en.purgeNotify)}> <button class="jbtn sm" data-def="notify"${dis(en.purgeNotify)}>Default</button></span>
       <label class="dis">AFP Override</label><span><label class="dis"><input type="checkbox" disabled> Enabled</label></span>
@@ -585,6 +588,7 @@ function wireSetup(w, s, en) {
   const numSet = (sel, key, min, max) => on(sel, "change", (e) => { let v = +e.target.value; if (!isFinite(v)) v = 0; if (min != null) v = Math.max(min, v); if (max != null) v = Math.min(max, v); P[key] = v; touch(s); });
   numSet("#gDL", "delayLimit", 0, 1440);
   numSet("#gTM", "dasMult", 1, 9.9);
+  numSet("#gME", "minEdctMin", 0, 60);
   on("#gRS", "change", (e) => { const v = Math.max(0, +e.target.value || 0); if (P.start + v * MIN >= P.end) { UI.infoBox("The Earliest R-Slot must be before the program end.", "FSM Error", "error"); w.render(); return; } P.earliestRslotMin = v; touch(s); });
   on("#gAD", "change", (e) => { P.adjustDelay = Math.max(-999, Math.min(999, Math.round(+e.target.value || 0))); touch(s); });
   tb("release", () => { P.adjustDelay = -999; touch(s); });
@@ -593,7 +597,7 @@ function wireSetup(w, s, en) {
   on("#gPN3", "change", (e) => { P.notify.gdp = Math.max(0, +e.target.value || 0); touch(s); });
   for (const d of $$("[data-def]", b)) d.onclick = () => {
     const k = d.dataset.def;
-    P[k] = { delayLimit: 180, dasMult: 1.0, earliestRslotMin: 0, adjustDelay: 20, notify: { taxied: 20, gs: 20, gdp: 45 } }[k];
+    P[k] = { delayLimit: 180, dasMult: 1.0, earliestRslotMin: 0, minEdctMin: 5, adjustDelay: 20, notify: { taxied: 20, gs: 20, gdp: 45 } }[k];
     touch(s);
   };
   on("#gSH", "change", (e) => { P.slotHold = list(e.target.value).join(" "); touch(s); });
@@ -762,7 +766,7 @@ function openParamsFile(s) {
 function gdtHelp() {
   UI.dialog({ title: "GDT Setup Help", w: 640, html: `<div style="font:12px Tahoma,Arial;line-height:1.45;max-height:60vh;overflow:auto">
     <p><b>Program Type</b>: GDP - DAS (ration by schedule; pop-up factor leaves room for unknown flights), GDP - GAAP (unknown demand gets unassigned slots or a fixed delay up to the Delay Limit), GDP - UDP (reserved slots for pop-ups, Target Delay multiplier, Delay Limit), Compress Flights / Slots (move controlled flights up into open slots of the actual GDP), Ground Stop, Blanket (add or release minutes of delay), Airborne Holding (the holding without a program), Purge (cancel the actual GDP or GS).</p>
-    <p><b>Parameters</b>: Start and End (ddhhmm), Program Rate per hour (cyan = filled, green = set by quarter hour), General Options and Include Only. <b>Scope</b>: centres by tier or by distance, exempt and non-exempt origin airports, flight exemptions. <b>Modeling Options</b>: Power Run alternatives for the Data Graph.</p>
+    <p><b>Parameters</b>: Start and End (ddhhmm), Program Rate per hour (cyan = filled, green = set by quarter hour), General Options (No EDCT Under: a VATSIM option, default 5 minutes; a flight that would only move a slot or two keeps its slot but gets no EDCT) and Include Only. <b>Scope</b>: centres by tier or by distance, exempt and non-exempt origin airports, flight exemptions. <b>Modeling Options</b>: Power Run alternatives for the Data Graph.</p>
     <p>Any change turns the border <span style="color:#f00">red</span>: click <b>Model</b>. Then <b>Run Proposed</b> or <b>Run Actual</b> opens the Coversheet, where you review the parameters, fill in the Advisory/Causal Factors and Send.</p>
     <p><b>Reload</b> takes the latest VATSIM data (enabled when newer data has arrived). <b>SUB OFF</b> marks substitutions off for the element.</p></div>`, buttons: [{ label: "Close", def: true }] });
 }
@@ -1113,6 +1117,7 @@ function renderCoversheet(w, run) {
   if (isGdp(run.type)) {
     const opts = [];
     if (run.type !== "GDP-DAS") opts.push(`Delay Limit ${ro(P.delayLimit, 46)}`);
+    if (+P.minEdctMin > 1) opts.push(`No EDCT Under ${ro(P.minEdctMin, 40)} Minutes`);
     if (run.type === "GDP-UDP") opts.push(`Target Delay DAS Delay x ${ro(Number(P.dasMult).toFixed(1), 40)}`, `Earliest R-Slot Created at ${ro(F.ddhhmm(P.start + P.earliestRslotMin * MIN))} (Program Start + ${ro(P.earliestRslotMin, 40)} Minutes)`);
     if (P.slotHold) opts.push(`Slot Hold Override ${ro(P.slotHold, 160)}`);
     if (opts.length) sections += `<fieldset class="jgrp"><legend>Options</legend>${opts.map((o) => `<div class="jrow">${o}</div>`).join("")}</fieldset>`;
@@ -1235,7 +1240,7 @@ function gdtPayload(run, extra = {}) {
   for (const k of Object.keys(ctl)) ctl[k] = ctl[k].slice(0, 400);
   return {
     type: isGdp(run.type) || run.type === "GS" ? run.type : actualOf(run.apt, "gdp")?.adv.gdt?.type || "GDP-DAS",
-    start: P.start, end: P.end, rates: p.rates, popups: p.popups, reserve: p.reserve, delayLimit: P.delayLimit, dasMult: p.dasMult, earliestRslotMin: p.earliestRslotMin,
+    start: P.start, end: P.end, rates: p.rates, popups: p.popups, reserve: p.reserve, delayLimit: P.delayLimit, dasMult: p.dasMult, earliestRslotMin: p.earliestRslotMin, minEdctMin: p.minEdctMin,
     scope: { by: P.scope.by, tier: P.scope.tier, centers: P.scope.centers, airports: P.scope.airports, exemptAirports: P.scope.exemptAirports, exemptFlights: P.scope.exemptFlights,
       exemptActiveOnly: P.scope.exemptActiveOnly, exemptWithinMin: P.scope.exemptWithinMin, distanceNm: P.scope.distanceNm, centersExempt: P.scope.centersExempt, centersNonExempt: P.scope.centersNonExempt },
     include: P.include, ctl, aarMode: P.aarMode,
