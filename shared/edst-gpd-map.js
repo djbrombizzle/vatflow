@@ -119,7 +119,7 @@ function loadFeature(name) {
   if (featLoading[name]) return featLoading[name];
   const job = (async () => {
     if (name === "neighbors") feat.neighbors = await getJson("data/artcc-neighbors.json");
-    else if (name === "apch") feat.apch = await getJson("data/pct-sectors.geojson");
+    else if (name === "apch") feat.apch = await getJson("data/approach-boundaries.geojson");
     else if (name === "fixes") {
       const d = await getJson("data/nav/fixes.json");
       const list = [];

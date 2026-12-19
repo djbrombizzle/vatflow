@@ -49,6 +49,8 @@ free to change.
     Its menus reuse the Plans Display popup (`#plansub`, `openPlanSub`); amendments go through `planSendAmend`, so
     they echo to CRC the same way. GPD state is declared with the board state near the top (refreshGpdMap runs from
     renderBoard during start-up). The GPD is a window: it is not in `menusOpen()` and doesn't close on outside clicks.
+  - Approach boundaries: `data/approach-boundaries.geojson`, built by `node scripts/build-approach-boundaries.mjs <TRACONBoundaries.geojson>` from a
+    SimAware TRACON Project release. CC BY-SA 4.0: keep the credit in the file and in the GPD's Map Features menu.
   - `menusOpen()` stops the list from being redrawn. Only list menus tied to an aircraft row there, never a window
     that can stay up (SIG, NOT, GI, WX REPORT, ...): traffic and alerts would freeze behind it.
   - Windows that stay up are in `WIN_IDS` (z-index 60-69 by `raiseWin`, dragged position in `vedst_winpos`); menus

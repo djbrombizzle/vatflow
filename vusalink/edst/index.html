@@ -10474,7 +10474,7 @@ function ensureGpdMap(){
   gpdReady=(async()=>{
     gpdMod=await import('../../shared/edst-gpd.js');
     gpdScope=await import('../../shared/artcc-scope.js');
-    const mod=await import('../../shared/edst-gpd-map.js?v=3');
+    const mod=await import('../../shared/edst-gpd-map.js?v=4');
     await mod.prepareEdstGpdData('../../');
     gpdMapApi=mod.createEdstGpdMap(document.getElementById('gpdMap'),{
       onField:gpdOnField,
@@ -10753,7 +10753,8 @@ function openGpdMapFeatures(){
     psMsg(B,'BOUNDARIES','ps-sect');
     psCheck(B,'Adjacent centers',F.adjacent,v=>set('adjacent',v));
     psCheck(B,'My sector (bold)',F.mySector!==false,v=>set('mySector',v),'The outline of the sector you work, from CRC');
-    psCheck(B,'Approach control (dashed)',F.apch,v=>set('apch',v),'Where approach boundaries are on file (PCT)');
+    psCheck(B,'Approach control (dashed)',F.apch,v=>set('apch',v),'The outer boundary of each US approach control');
+    psMsg(B,'Approach boundaries: SimAware TRACON Project (VATSIM), adapted, CC BY-SA 4.0','ps-hint');
     psCheck(B,'Special Activity Airspace',F.saa,v=>set('saa',v));
     psCheck(B,'SAA labels',F.saaLabels,v=>set('saaLabels',v));
     psMsg(B,'POINTS','ps-sect');
