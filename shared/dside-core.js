@@ -90,6 +90,7 @@ export function parseAltRule(text, cls = null) {
 export function altStatus(rule, f) {
   const { op, fl } = rule, { alt, filed, cleared, trend } = f;
   if (op === "via") return "verify";
+  if (rule.any && rule.any.includes(cleared ?? (trend === 0 ? alt : null))) return "met";       // "AT 240 OR 260"
   if (cleared != null) {
     const ok = op === "aob" ? cleared <= fl : op === "aoa" ? cleared >= fl : cleared === fl || (cleared < fl && alt < fl);
     return ok ? "met" : "due";
@@ -104,6 +105,7 @@ export function altStatus(rule, f) {
 /** NM from now until something has to be said, for a rule that applies `d` NM ahead. */
 export function actNm(rule, f, d) {
   if (rule.op === "via") return d - 30;
+  if (rule.soft && f.alt > rule.fl) return d - 15;                      // on the way down there, not level: just said in time
   const tod = (from) => d - Math.max(0, from - rule.fl) / 10 * DESCENT_NM_PER_1000 - DESCENT_PAD_NM;
   if (rule.op === "aoa" || f.alt > rule.fl) return tod(f.alt);
   // Below it and climbing: it can go up and come back down, unless there's no room. Then it has to stop at the limit.
@@ -194,7 +196,7 @@ const OPW = { aob: "AOB", aoa: "AOA", at: "AT" };
 
 function loaText(rule, where) {
   if (rule.op === "via") return "DESCEND VIA";
-  return `${where === "BDRY" ? "BDRY" : where} ${OPW[rule.op]} ${fmtFl(rule.fl)}`;
+  return `${where === "BDRY" ? "BDRY" : where} ${rule.say || `${OPW[rule.op]} ${fmtFl(rule.fl)}`}`;
 }
 
 /**
@@ -289,6 +291,7 @@ export function loaAlerts(f, pr, env) {
       add(rule, fp ? fp.d : pr.entry, fp ? fp.where : "BDRY", src, { unsure, off: from, full });
     }
   }
+  for (const m of env.vnas ? env.vnas(f, pr) : []) add(m.rule, m.d, m.where, m.src, m.extra);       // dside-vnas.js
   return [...out.values()].sort((a, b) => a.act - b.act);
 }
 

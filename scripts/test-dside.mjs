@@ -7,6 +7,7 @@ import { parseAltRule, altStatus, actNm, project, rowIsOurs, sectorSet, loaAlert
 import { ROWS as ZJX } from "../shared/zjx-sop-data.js";
 import { ROWS as ZDC } from "../shared/zdc-sop-data.js";
 import { mitFix, loadForecast, loadNotices, staffing, staffChanges, oddAlerts, disconnects, freqAlerts, coordScript, briefing, rank, wheelsUp, departureAt, sectorPlan, splitPlan } from "../shared/dside-helpers.js";
+import { vnasAlt, vnasWhere, vnasCondition, vnasClass, vnasRules, matchVnas } from "../shared/dside-vnas.js";
 import { sectorOwners, bandedAreas, SPLITS } from "../shared/dside-live.js";
 import { offlineDside, eventData, feedAt } from "./replay-dside.mjs";
 
@@ -342,6 +343,61 @@ await t("ZDC split: altitude bands, the positions of the depictions, and when a 
   assert.deepEqual(short(plan(5, 4, 4)), ["2-WAY", [[13], [5, 8], [5, 4, 4]], []]);
   assert.deepEqual(short(plan(2, 6, 6)), ["3-WAY", [[14], [2, 12], [2, 6, 6]], []]);
   assert.deepEqual(short(plan(12, 2, 2)), ["2-WAY", [[16], [12, 4], [12, 2, 2]], ["ZDC32"]], "a 3-way doesn't relieve ZDC32");
+});
+await t("vNAS restrictions: altitude, place, condition and class", () => {
+  const al = (type, ...altitudes) => vnasAlt({ type, altitudes });
+  assert.deepEqual(al("At", "12000"), { op: "at", fl: 120 }); assert.deepEqual(al("AtOrBelow", "FL320"), { op: "aob", fl: 320 });
+  assert.equal(al("AtOrBelowDescendingTo", "FL280", "FL240").say, "AOB 280, DESCENDING 240");
+  assert.deepEqual(al("AnyOf", "FL240", "FL260"), { op: "at", fl: 260, any: [240, 260], say: "AT 240 OR 260" });
+  assert.equal(al("DescendingVia").op, "via"); assert.equal(al("Eastbound"), null); assert.equal(al("At", "APPROPRIATE"), null);
+  const fx = (location) => vnasWhere({ type: "Fix", location });
+  assert.deepEqual(fx("OZZZI"), { fix: "OZZZI" }); assert.deepEqual(fx("35NM FROM CAE"), { fix: "CAE", nm: 35, dir: "" });
+  assert.deepEqual(fx("80NM S OF BNA"), { fix: "BNA", nm: 80, dir: "S" }); assert.deepEqual(fx("30NM WEST OF DEQUE"), { fix: "DEQUE", nm: 30, dir: "W" });
+  assert.deepEqual(fx("75 NE EEN"), { fix: "EEN", nm: 75, dir: "NE" }); assert.equal(fx("somewhere nice"), null);
+  const c = vnasCondition;
+  assert.deepEqual(c("GNDLF#, HOBBT#").any, [["GNDLF#"], ["HOBBT#"]]); assert.deepEqual(c("..IRQ.OSPRI#").any, [["IRQ", "OSPRI#"]]);
+  for (const x of ["", "ALL", "DCT", "From ZTL 24", "From ZTL 32/34", "Landing KDAB, KSFB", "Landing KFLO, KSAV, KHXD, KJZI, KCHS"]) assert.deepEqual([c(x).any, c(x).tests, c(x).rest], [[], [], ""], x);
+  assert.deepEqual(c("South of GRD").tests, [{ kind: "side", dir: "S", fix: "GRD" }]); assert.deepEqual(c("Overflying CLT").tests, [{ kind: "over", fix: "CLT" }]);
+  assert.deepEqual(c("11,000 and above").tests, [{ kind: "alt", up: true, fl: 110 }]); assert.deepEqual(c("V115").any, [["V115"]]);
+  assert.deepEqual([c("Q77 AOB FL230").any, c("Q77 AOB FL230").tests], [[["Q77"]], [{ kind: "alt", up: false, fl: 230 }]]);
+  assert.deepEqual([c("Over and west of CLT from ZTL 31").tests, c("Over and west of CLT from ZTL 31").rest], [[{ kind: "side", dir: "W", fix: "CLT", over: true }], ""]);
+  for (const x of ["Between J43 and J83", "East of CAE-CLT line", "From UNARM", "East of J83"]) assert.ok(c(x).rest, x + " is not fully understood");
+  assert.deepEqual([vnasClass(["Jets"], "B738/L"), vnasClass(["Jets"], "AT72/L"), vnasClass(["Jets"], "ZZZZ"), vnasClass([], "ZZZZ"), vnasClass(["NonRnav"], "C172/U"), vnasClass(["NonRnav", "Jets"], "B738/L")],
+    [true, false, null, true, true, false]);
+});
+await t("vNAS restrictions: which ones a flight has to meet", async () => {
+  const R = (o) => ({ id: "x", route: "", applicableAirports: ["KSAV"], applicableFlows: [], applicableAircraftTypes: [], flightType: "Arrivals", owningFacilityId: "ZTL", owningSectorIds: ["22"],
+    requestingFacilityId: "ZJX", requestingSectorIds: ["72"], altitudeRestriction: { type: "AtOrBelow", altitudes: ["FL230"] }, locationRestriction: { type: "Boundary" }, notes: [], ...o });
+  // Southbound along 83W from 35N; the center ends at 32N; sector 22 is its southern part.
+  const inC = (la) => la > 32, box = (s, n) => [[[s, -84], [s, -82], [n, -82], [n, -84]]];
+  const f = (o = {}) => ({ callsign: "T", dep: "KTYS", arr: "KSAV", type: "B738/L", route: "ABCDE SAVVY", alt: 350, filed: 350, cleared: null, trend: 0, gs: 450, lat: 35, lon: -83,
+    ahead: [{ name: "ABCDE", lat: 33, lon: -83 }, { name: "SAVVY", lat: 31, lon: -83 }], ...o });
+  const run = (list, fl = f(), o = {}) => {
+    fl.all = fl.ahead;
+    const v = vnasRules({ artcc: "ZTL", restrictions: list, airportGroups: [{ name: "KSAV Sats", airportIds: ["KSVN"] }] }), pr = project(fl, (la) => inC(la));
+    return { v, pr, hits: matchVnas(fl, pr, v.rules, { artcc: "ZTL", mine: null, inner: false, shapes: new Map([["22", box(31.9, 33)], ["06", box(34, 36)]]), artccAt: (la) => (inC(la) ? "ZTL" : "ZJX"),
+      resolve: (n) => ({ GRD: [33, -82], WWW: [33, -84] })[n] || null, dest: [31, -83], ends: () => false, path: pr.pts, ...o }) };
+  };
+  const txt = (x) => x.hits.map((h) => [h.where, h.rule.op, h.rule.fl, !!h.extra.unsure]);
+  assert.deepEqual(txt(run([R()])), [["BDRY", "aob", 230, false]]);
+  assert.deepEqual(txt(run([R({ requestingFacilityId: "ZME" }), R({ owningSectorIds: ["06"] }), R({ applicableAirports: ["KATL"] }), R({ applicableAircraftTypes: ["Props"] }),
+    R({ route: "OTHER#" }), R({ route: "East of GRD" }), R({ owningFacilityId: "ZJX" })])), [], "another center, sector, airport, class, route, side or owner");
+  assert.deepEqual(txt(run([R({ route: "West of GRD" })])), [["BDRY", "aob", 230, false]]);
+  assert.deepEqual(txt(run([R({ applicableAirports: ["KSAV Sats"] })], f({ arr: "KSVN" }))), [["BDRY", "aob", 230, false]]);
+  // A condition we can't read: shown as unsure, and gives way to a rule without one.
+  assert.deepEqual(txt(run([R({ route: "Between J43 and J83" })])), [["BDRY", "aob", 230, true]]);
+  assert.deepEqual(txt(run([R({ route: "Between J43 and J83", altitudeRestriction: { type: "AtOrBelow", altitudes: ["FL270"] } }), R()])), [["BDRY", "aob", 230, false]]);
+  // Runway flows become one line.
+  const fl = run([["ATL WEST", "12000"], ["ATL EAST", "14000"]].map(([w, a]) => R({ applicableFlows: [w], locationRestriction: { type: "Fix", location: "ABCDE" }, altitudeRestriction: { type: "At", altitudes: [a] } })));
+  assert.deepEqual([fl.hits.length, fl.hits[0].rule.say, fl.hits[0].rule.any], [1, "AT 140 (ATL EAST) OR AT 120 (ATL WEST)", [140, 120]]);
+  // What can't be checked is counted, with the reason.
+  const bad = run([R({ altitudeRestriction: { type: "Eastbound", altitudes: [] } }), R({ locationRestriction: { type: "Fix", location: "abeam the lake" } }), R({ altitudeRestriction: null }), R({ applicableAirports: ["MYSTERY SATS"] })]).v;
+  assert.deepEqual([bad.rules.length, bad.skipped.map((x) => x.why), bad.noAlt], [0, ["direction of flight", "location not understood: abeam the lake", "airports not known: MYSTERY SATS"], 1]);
+  // Through the alert engine.
+  const x = run([R()]), env = { artcc: "ZTL", mine: null, horizonMin: 30, inside: inC, vnas: () => x.hits };
+  const al = loaAlerts(f(), x.pr, env);
+  assert.deepEqual(al.map((a) => [a.cat, a.text, a.src[0]]), [["LOA", "BDRY AOB 230", "vNAS 22>ZJX 72"]]);
+  assert.equal(loaAlerts(f({ cleared: 230 }), x.pr, env).length, 0);
 });
 await t("helper: neighbors opening and closing, without false alarms on one missed update", () => {
   const c = (cs, id, ...sec) => ({ artccId: id, vatsimData: { callsign: cs }, positions: sec.map((x) => ({ isActive: true, eramData: { sectorId: x } })) });
