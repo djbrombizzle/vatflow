@@ -64,6 +64,29 @@ free to change.
   - Holds: `holdData[cs]`, changed only through `setHold` / `clearHold`. `holdActiveCs` = at the fix now (not probed);
     `trackFixes` moves a hold there and warns before the EFC. CRC has no hold command, so holds are never echoed.
   - Anything kept per callsign goes in `pruneOldFlights`' `stores`, so it's dropped 2 hours after the flight is gone.
+  - Keep and New: `keepCs` (changed only through `setKeep`) keeps an aircraft listed under every filter; once it has left
+    the traffic `keptRow` draws its last snapshot (`keepSnap`, class `gone`, not probed) until Clean Up. `rowSeen` /
+    `rowNew` drive the N; aircraft present when the list or filter is first drawn aren't marked.
+  - Preferred routes (`shared/edst-pref.js`, tests `node scripts/test-edst-pref.mjs`): `prefFlag` flags departures from our
+    own center only, and not after an amendment here. `togglePrefAck` accepts one. EDCTs and ground stops (`depProg`) are
+    read from `ids/vatflow-hub.js`, listen only: the EDST never writes to that hub.
+  - Departure List marks: `depMarks` (check-off with the plan it was checked against), `depPaths` (filed path for the
+    wrong-altitude check). A changed module the page imports with `?v=N` needs N raised, `edst-dep-list.js` too.
+  - Departure List N / K: `depNew` (first seen since the list was loaded, `noteDepRows`) and `depKeep` (last row, class
+    `gone` once it has left the feed). Both lists share `splitPosted` for manual posting (`settings.postingMode`,
+    `settings.depPosting`): waiting rows are drawn last, after a `tr.post-sep` that has no `data-cs`. In manual mode only a
+    click on the N files a row (`markRowSeen` does nothing).
+  - Restrictions window (`shared/edst-restrictions.js`, tests `node scripts/test-edst-restrictions.mjs`): reads the same
+    ZJX / ZDC SOP and LOA tables and matchers as the crossings pages; add a center's data there, not in the EDST. Yellow =
+    our center gives, white = it receives. `parseCrossing` fills in X RES (`openXresMenu`'s `pre`) and must return no
+    altitude when the text leaves any doubt. LOA rules count only where the route enters `from` before `to`.
+  - Local commands (`shared/edst-local-commands.js`, tests `node scripts/test-edst-uu.mjs`): `UU`, `QF`, `AM` and `QP` typed
+    in the EDST MCA only (`mcaLocal`), ignored from `command()`. `UU` and `QF` never send anything. `AM` goes through
+    `planSendAmend` (`mergeRoute` = CRC's partial-route rules); `QP` is posted as `crcEcho` with `amend: true`. No CPDLC. The global keydown sends
+    typing to the MCA unless a field has the focus or a menu is open; a new menu must be known to `closeMenus`.
+  - Outages (`shared/edst-outage.js`, tests `node scripts/test-edst-outage.mjs`): every fetch reports through
+    `svc(name, ok, {why})`, also in its failure path; two failures in a row = DOWN. Sign-in errors aren't outages.
+    `syncOld` marks title bars OLD after 90 s without traffic.
   - Interim cleared: `QQ <FLID>` with no altitude (`delInt` in `crcAmendLines`, `delInterim` in `applyAltEffect`).
   - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on
     the cleared path (to the interim if there is one, else the assigned altitude); muted = only past an interim. The

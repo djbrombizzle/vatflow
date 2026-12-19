@@ -49,7 +49,7 @@ function atGate(p, fields) {
     && isAtDepartureAirport({ lat: p.latitude, lon: p.longitude, dep: fields.dep, arr: fields.arr });
 }
 
-function depBelongsToArtcc(depIcao, artcc) {
+export function depBelongsToArtcc(depIcao, artcc) {
   const art = normArtcc(artcc);
   if (!art || !depIcao) return false;
   const owner = airportArtcc(depIcao);

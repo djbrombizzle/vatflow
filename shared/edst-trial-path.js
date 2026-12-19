@@ -20,6 +20,14 @@ export async function prepareTrialPath(root = "../../") {
   ]);
 }
 
+/** Fixes of a flight that hasn't departed, from its airport: {lat, lon, fixes}, or null without data. */
+export function departurePath(dep, arr, route) {
+  const from = getAirport(String(dep || "").toUpperCase());
+  if (!from) return null;
+  const p = trialPath({ lat: from[0], lon: from[1], dep, arr }, route, { direct: true });
+  return p.fixes.length ? { lat: from[0], lon: from[1], fixes: p.fixes } : null;
+}
+
 /**
  * ac: {lat, lon, hdg, dep, arr}. route: route string ("XXX J60 YYY KIAD", dotted ERAM form works too).
  * direct: true when the aircraft goes from here straight to the first fix of the route; else the route is
