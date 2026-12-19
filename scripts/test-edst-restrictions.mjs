@@ -106,6 +106,10 @@ assert(!L.some((r) => r.id === "V5" || r.id === "V6"), "approach controls it has
 assert(L.find((r) => r.id === "V2").partial, "a condition in words is marked ?");
 assert(!V2({ ...oz, type: "C172/G" }).some((r) => r.id === "V0"), "jets only");
 assert(V2({ ...oz, arr: "KPDK" }).some((r) => r.id === "V3"), "a named airport group");
+// "A80 departures landing KRDU" is for those only.
+setVnas("ZTL", { artcc: "ZTL", airportGroups: [], restrictions: [vr("h", { applicableAirports: ["KATL"], flightType: "Departures", route: "Landing KRDU", requestingFacilityId: "ZJX", altitudeRestriction: alt("AtOrBelow", "FL290") })] });
+const V3 = (arr) => restrictionsForFlight("ZTL", { ...oz, dep: "KATL", arr }, { path: [], ll: getAirport, inArtcc: () => true, rings: null, online: null }).filter((r) => r.vnas);
+assert(V3("KRDU").length === 1 && !V3("KRDU")[0].crossing.fl && V3("KMIA").length === 0, "landing somewhere else: not listed");
 
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

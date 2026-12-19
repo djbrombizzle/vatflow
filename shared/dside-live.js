@@ -16,8 +16,10 @@ import { vnasRules, matchVnas } from "./dside-vnas.js";
 
 export const NTML_URL = "https://vatflow-hub-production.up.railway.app/hub/ntml";
 export const VNAS_URL = "https://vatflow-hub-production.up.railway.app/hub/vnas-restrictions?artcc=";
-// Centers whose restrictions come from vNAS (no tables of our own). ZTL first, as a test (Matt, Dec 2026): add one here to turn it on.
-export const VNAS_CENTERS = new Set(["ZTL"]);
+// Centers whose restrictions come from vNAS: all the ones without tables of our own (ZJX and ZDC have them, in PACKS). Those that have
+// typed nothing in vNAS yet (ZMA, ZLA, ...) say so, and start working when they do. The Restrictions window of the EDST uses this list too.
+export const VNAS_CENTERS = new Set(["ZAB", "ZAN", "ZAU", "ZBW", "ZDV", "ZFW", "ZHN", "ZHU", "ZID", "ZKC", "ZLA", "ZLC", "ZMA", "ZME", "ZMP", "ZNY", "ZOA", "ZOB",
+  "ZSE", "ZSU", "ZTL", "ZUA"]);
 const VNAS_MS = 60 * 60000;
 const NTML_MS = 60000;
 const NEAR_DEG = 8;                 // routes are only expanded this close to the center (about an hour out, for LOAD)
@@ -130,6 +132,11 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
       }
       if (hasVnas(artcc)) {                        // outlines only: these files have no altitudes, so LOAD by sector stays off
         const geo = await Promise.all(["high", "low", "uta"].map((x) => getJson(base + `data/artcc-sectors-${x}.geojson`)));
+        st.strata = new Map();
+        geo.forEach((g, i) => { for (const ft of g.features || []) {
+          const p = ft.properties || {}, s = String(p.sector).padStart(2, "0"), k = i === 1 ? "low" : "high";
+          if (p.artcc === artcc) st.strata.set(s, (st.strata.get(s) || k) === k ? k : "both");
+        } });
         st.shapes = sectorShapes({ features: geo.flatMap((g) => g.features || []).filter((ft) => (ft.properties || {}).artcc === artcc) });
       }
       try { const n = await getJson(base + "data/artcc-neighbors.json"); nbrs = new Set([artcc, ...((n.neighbors || n)[artcc] || [])]); } catch (_) { /* own center only */ }
@@ -253,7 +260,7 @@ export function createDsideLive({ artcc, base = "", fetchJson } = {}) {
     const tools = opts.tools || {}, vn = tools.vnas !== false && st.vnas.data;
     if (vn) {
       const spot = (name) => { const x = resolveToken(name, { refLL: [(s + n) / 2, (w + e) / 2] }); return (x && x.ll) || null; };
-      env.vnas = (f, pr) => matchVnas(f, pr, vn.rules, { artcc, mine: env.mine, inner: env.inner, shapes: env.shapes, artccAt: env.artccAt, resolve: spot,
+      env.vnas = (f, pr) => matchVnas(f, pr, vn.rules, { artcc, mine: env.mine, inner: env.inner, shapes: env.shapes, strata: st.strata, artccAt: env.artccAt, resolve: spot,
         dest: ll(f.arr), ends: (id) => { const q = ll(id); return q ? inside(q[0], q[1]) : null; },
         path: densify(f.all.map((a) => [a.lat, a.lon]), 0.1).map(([lat, lon]) => ({ lat, lon })) });
     }

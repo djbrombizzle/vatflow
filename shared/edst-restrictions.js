@@ -8,7 +8,7 @@ import { densify, pointInRings } from "./zjx-sop-match.js";
 import { matchReference, artccId } from "./zdc-reference-match.js";
 import { REF_DOCS as ZJX_DOCS, REF_ITEMS as ZJX_ITEMS } from "./zjx-reference-data.js";
 import { REF_DOCS as ZDC_DOCS, REF_ITEMS as ZDC_ITEMS } from "./zdc-reference-data.js";
-import { vnasRule, vnasAlt, vnasClass } from "./dside-vnas.js";
+import { vnasRule, vnasAlt, vnasClass, groupMap, routeHas, condHolds } from "./dside-vnas.js";
 
 const SOP = {
   ZJX: { rows: ZJX_ROWS, sectors: ZJX_SECTORS, ref: ZJX_REF, id: ZJX_SOP, shapes: "data/vzjx-sectors.geojson" },
@@ -129,7 +129,7 @@ function vnasEntry(r, artcc, groups, index) {
 const vnasLists = new Map();
 /** Adds a center's vNAS restrictions (the hub's answer) to its list. Returns how many. */
 export function setVnas(artcc, j) {
-  const groups = new Map((j.airportGroups || []).map((g) => [up(g.name).trim(), g.airportIds]));
+  const groups = groupMap(j.airportGroups);
   vnasLists.set(artcc, (j.restrictions || []).map((r, i) => vnasEntry(r, artcc, groups, i)));
   cache.delete(artcc);
   return vnasLists.get(artcc).length;
@@ -237,8 +237,9 @@ export function restrictionsForFlight(artcc, flight, ctx) {
   }
 
   // vNAS. Its conditions are free text, so what can't be checked makes it partial ("?"), and then nothing is filled in.
-  const tokens = new Set([...names, ...up(flight.route).split(/[\s./]+/)]);
-  const has = (t) => (t.endsWith("#") ? [...tokens].some((x) => x.length === t.length && x.startsWith(t.slice(0, -1)) && /\d$/.test(x)) : tokens.has(t));
+  const has = routeHas(new Set([...names, ...up(flight.route).split(/[\s./]+/), up(flight.dep), up(flight.arr)]));
+  const alt = +String(flight.altitude || "").replace(/\D/g, "") || null, who = { arr: up(flight.arr), route: flight.route, filed: alt > 1000 ? alt / 100 : alt, alt: null };
+  const samples = track.map(([lat, lon]) => ({ lat, lon })), resolve = (n) => { const p = path.find((x) => x.name === n && x.lat != null); return (p && [p.lat, p.lon]) || (ctx.fix && ctx.fix(n)) || null; };
   for (const e of vnas) {
     const r = e.vnas, to = artccId(r.to), own = to === artcc;
     if (r.skip && r.skip !== "other" && r.skip !== "no altitude") continue;                         // listed under All only
@@ -251,13 +252,17 @@ export function restrictionsForFlight(artcc, flight, ctx) {
     if (track.length > 1 && first(artcc) < 0) continue;
     if (r.dir === "dep" && !e.imposed && ctx.here && ctx.ll && far(ctx.ll(up(flight.dep)), ctx.here)) continue;
     if (to && !own && (isIn(to) || (track.length > 1 && (first(to) < 0 || first(to) < first(artcc))))) continue;
-    const at = r.where && r.where.fix;
-    if (at && r.where.nm == null && (!names.includes(at) || passed(at))) continue;
+    const tests = r.cond.tests.map((t) => (t.kind === "alt" && !who.filed ? null : condHolds(t, who, samples, resolve, has)));
+    if (tests.includes(false)) continue;
+    // Of "TROYZ or 40 NE BAL", the one on the route; a distance from a fix can't be checked here.
+    const spots = r.where ? [r.where, ...(r.where.or || [])].filter((w) => w.fix) : [], there = spots.filter((w) => w.nm != null || (names.includes(w.fix) && !passed(w.fix)));
+    if (spots.length && !there.length) continue;
+    const spot = there.find((w) => w.nm == null) || there[0], at = spot && spot.fix;
     const sides = r.from.map((s) => ctx.rings && ctx.rings.get(s)).filter(Boolean);
     if (e.imposed && sides.length && sides.length === r.from.length && left.length > 1 && !sides.some((x) => left.filter((p) => pointInRings(p, x)).length >= 3)) continue;
-    const unsure = cls == null || r.cond.tests.length > 0 || !!r.cond.rest || (r.dir === "over" && !r.airports.size) || (e.imposed && r.from.length > 0 && sides.length < r.from.length);
+    const unsure = cls == null || tests.includes(null) || !!r.cond.rest || (r.dir === "over" && !r.airports.size) || (e.imposed && r.from.length > 0 && sides.length < r.from.length);
     if (unsure && e.text === "SEE NOTES") continue;                                             // nothing to act on, and maybe not its rule
-    const one = !unsure && !r.flows.length && at && r.where.nm == null && r.alt && !r.alt.any && !r.alt.say && (r.alt.op === "at" || r.alt.op === "aob");
+    const one = !unsure && !r.flows.length && at && spot.nm == null && r.alt && !r.alt.any && !r.alt.say && (r.alt.op === "at" || r.alt.op === "aob");
     out.push({ ...e, partial: unsure, crossing: { fix: one ? at : "", fl: one ? r.alt.fl : null, spd: null }, order: at && aheadNames.includes(at) ? aheadNames.indexOf(at) : 1e3 });
   }
   return finish(out);

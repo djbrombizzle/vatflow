@@ -16,6 +16,7 @@ const uniq = (l) => [...new Set(l)];
 const pad2 = (s) => (/^\d$/.test(String(s)) ? "0" + s : String(s));
 const isCenter = (id) => /^Z[A-Z]{2}$/.test(id || "");
 const level = (s) => {
+  if (/^LUFL$/i.test(String(s || "").trim())) return 180;                 // lowest usable flight level
   const m = String(s || "").toUpperCase().replace(/,/g, "").match(/^(FL)?\s*(\d{2,5})$/);
   if (!m) return null;
   const n = +m[2], h = m[1] || n < 1000 ? n : Math.round(n / 100);
@@ -48,37 +49,66 @@ export function vnasAlt(a) {
 const DIRS = { N: [1, 0], S: [-1, 0], E: [0, 1], W: [0, -1] };
 const DIR = "(N|S|E|W)(?:ORTH|OUTH|AST|EST)?";
 
-/** "OZZZI" -> {fix}; "35NM FROM CAE", "80NM S OF BNA", "75 NE EEN" -> {fix, nm, dir}; "BOUNDARY" / "TCP" -> {bdry: true}. */
+function place(t) {
+  t = t.replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();
+  if (/^[A-Z]{3}$|^[A-Z]{5}$/.test(t)) return { fix: t };
+  if (/\b(?:APP|APCH|APPROACH|TRACON) (?:BOUNDARY|BDRY)$/.test(t)) return { bdry: true };
+  let m = t.match(/^([A-Z]{3}) (\d{1,3}) ?DME$/);
+  if (m) return { fix: m[1], nm: +m[2], dir: "" };
+  m = t.match(/^(\d{1,3})\s*(?:NM|MILES?)?\s*(?:FROM\s+|(NORTH|SOUTH|EAST|WEST|[NS][EW]|[NSEW])\s+(?:OF\s+)?)?([A-Z]{3}|[A-Z]{5}|K[A-Z]{3})$/);
+  return m ? { fix: m[3], nm: +m[1], dir: m[2] ? (m[2].length > 2 ? m[2][0] : m[2]) : "" } : null;
+}
+/**
+ * "OZZZI" -> {fix}; "35NM FROM CAE", "80NM S OF BNA", "75 NE EEN", "GQO 30 DME" -> {fix, nm, dir}; "BOUNDARY" / "TCP" -> {bdry: true};
+ * "TROYZ or 40 NE BAL" -> the first, with the others in `or`. null when any part of it isn't understood.
+ */
 export function vnasWhere(l) {
   if (!l) return null;
   if (l.type !== "Fix") return { bdry: true };
-  const t = String(l.location || "").toUpperCase().trim();
-  if (/^[A-Z]{3}$|^[A-Z]{5}$/.test(t)) return { fix: t };
-  const m = t.match(/^(\d{1,3})\s*(?:NM|MILES?)?\s*(?:FROM\s+|(NORTH|SOUTH|EAST|WEST|[NSEW]{1,2})\s+(?:OF\s+)?)?([A-Z]{3}|[A-Z]{5})$/);
-  return m ? { fix: m[3], nm: +m[1], dir: m[2] ? (m[2].length > 2 ? m[2][0] : m[2]) : "" } : null;
+  const all = String(l.location || "").toUpperCase().split(/\/|\bOR\b/).map(place);
+  return all.some((x) => !x) ? null : all.length > 1 ? { ...all[0], or: all.slice(1) } : all[0];
+}
+
+// Words that look like a navaid or a fix.
+const WORDS = new Set("ALL ANY AND FOR THE OFF OUT VIA AOA AOB NOT ALT RWY SAT MIT NON LOW DME APP DEP ARR USE NORTH SOUTH UNDER ABOVE BELOW STARS AREAS OTHER TRACK ROUTE PROPS FIXES LEVEL".split(" "));
+const CODE = /^(?:[A-Z]{3}[\d#]?|[A-Z]{5}[\d#]?|[A-Z]{1,2}\d{1,3}|K[A-Z]{3})$/;
+/** One alternative of a coded route -> its parts ("GRAYT#/LAYKS#": either), or null when it isn't one. */
+function coded(alt, loose) {
+  let t = alt.replace(/\b(DCT|DEST(?:INATION)?|DEPARTURES|ARRIVALS)\b/g, " ").replace(/^\s*VIA\s+/, "").replace(/\b([A-Z]{3}|[A-Z]{5})((?:\/(?:[A-Z]{3}|[A-Z]{5}))*) STAR\b/g, (m, a, b) => (a + b).split("/").map((x) => x + "#").join("/"))
+    .replace(/# STAR\b/g, "#").split(/[.\s]+/).filter(Boolean);
+  if (!loose && t.some((x) => x.split("/").some((y) => !CODE.test(y) || WORDS.has(y)))) return null;
+  return t.map((x) => x.split("/").map((y) => y.replace(/^([A-Z]{3}|[A-Z]{5})\d$/, "$1#")).join("/"));       // ROLLN2: any revision
+}
+/** Is a part of a coded route in the filed route? tokens: Set of its fixes, airways, procedures and airports. */
+export function routeHas(tokens) {
+  const one = (t) => (t.endsWith("#") ? [...tokens].some((x) => x.length === t.length && x.startsWith(t.slice(0, -1)) && /\d$/.test(x)) : tokens.has(t));
+  return (t) => t.split("/").some(one);
 }
 
 /**
- * The free-text "route" of a rule -> {procs: [[..alternatives]], fixes: [[..]], tests: [{kind, ...}], rest: what isn't understood}.
- * A coded route ("..IRQ.OSPRI#", "GNDLF#, HOBBT#", "V115") must be in the filed route.
+ * The free-text "route" of a rule -> {any: [[parts], ...alternatives], tests: [{kind, ...}], rest: what isn't understood}.
+ * A coded route ("..IRQ.OSPRI#", "GNDLF#, HOBBT#", "ALB GDM V431 LOBBY", "KKILR STAR") must be in the filed route.
  */
 export function vnasCondition(text) {
   const out = { any: [], tests: [], rest: "" };
   let s = ` ${String(text || "").toUpperCase().replace(/(\d),(\d{3})/g, "$1$2").replace(/\s+/g, " ").trim()} `;
-  if (/^ (ALL|GENERAL|DCT|AS FILED|.*\bDEST) $/.test(s)) return out;
-  if (/#|\.\./.test(s) || /^ [VQJT]\d{1,3} $/.test(s) || /^ [A-Z]{5}\d $/.test(s) || /^ [A-Z]{5} $/.test(s)) {
-    out.any = s.split(/,|\bOR\b|\//).map((alt) => alt.split(/[.\s]+/).filter((t) => t && !/^(DCT|DEST)$/.test(t))).filter((t) => t.length);
-    return out;
-  }
+  if (/^ (ALL|GENERAL|DCT|AS FILED|DIRECT DESTINATION|DEPARTURES|ARRIVALS|.*\bDEST) $/.test(s)) return out;
+  if (/^ (?:K[A-Z]{3})(?:, ?K[A-Z]{3})* $/.test(s)) { out.tests.push({ kind: "land", at: s.trim().split(/, ?/) }); return out; }
+  // Not filed on that STAR, or on none. Whether the flight couldn't take it we can't tell, so it stays unsure.
+  const un = s.match(/^ (?:UNABLE|NOT ON|NON) (?:([A-Z]{3}|[A-Z]{5})#? )?STAR $/);
+  if (un) { out.tests.push({ kind: "lacks", proc: un[1] ? un[1] + "#" : "" }); return out; }
+  const alts = s.split(/,|\bOR\b| \/ /).filter((x) => x.trim()), loose = /#|\.\./.test(s), parts = alts.map((x) => coded(x, loose));
+  if (parts.length && parts.every((x) => x && x.length)) { out.any = parts; return out; }
+  s = s.replace(/(\d) ?FT\b/g, "$1");
   const eat = (re, fn) => { s = s.replace(re, (...m) => { fn && fn(m); return " "; }); };
   // The sector it comes from is a field of its own. "Landing" isn't: a departure rule lists where the flight leaves from.
   eat(/\bFROM Z[A-Z]{2} ?(?:AREA )?\d{1,2}(?:\/\d{1,2})*\b/g);
   eat(/\bLANDING ((?:K[A-Z0-9]{3}|[A-Z]\d{2}|\d[A-Z]\d)(?:(?:, ?| )(?:K[A-Z0-9]{3}|[A-Z]\d{2}|\d[A-Z]\d))*) /g, (m) => out.tests.push({ kind: "land", at: m[1].split(/[, ]+/) }));
-  eat(/\b(AOA|AOB|AT OR ABOVE|AT OR BELOW|ALT ?≥|≥|ALT ?≤|≤) ?(FL ?\d{3}|\d{2,5})/g, (m) => {
+  eat(/\b(AOA|AOB|AT OR ABOVE|AT OR BELOW|ABOVE|BELOW|ALT ?≥|≥|ALT ?≤|≤) ?(FL ?\d{3}|\d{2,5})/g, (m) => {
     const h = level(m[2].replace(" ", "")); if (h) out.tests.push({ kind: "alt", up: /AOA|ABOVE|≥/.test(m[1]), fl: h });
   });
   eat(/\b(\d{4,5}) AND (ABOVE|BELOW)\b/g, (m) => out.tests.push({ kind: "alt", up: m[2] === "ABOVE", fl: level(m[1]) }));
-  eat(new RegExp(`\\b(?:OVER|ON) (?:AND|OR) ${DIR} OF ([A-Z]{3}|[A-Z]{5}) (?!LINE|-)`, "g"), (m) => out.tests.push({ kind: "side", dir: m[1], fix: m[2], over: true }));
+  eat(new RegExp(`\\b(?:OVER|ON|AT) (?:AND|OR) ${DIR} OF ([A-Z]{3}|[A-Z]{5}) (?!LINE|-)`, "g"), (m) => out.tests.push({ kind: "side", dir: m[1], fix: m[2], over: true }));
   eat(new RegExp(`\\b(?:ROUTED |TRANSITIONING |LANDING )?${DIR} OF ([A-Z]{3}|[A-Z]{5}) (?!LINE|-)`, "g"), (m) => out.tests.push({ kind: "side", dir: m[1], fix: m[2] }));
   eat(/\b(?:ROUTED )?(?:OVER|OVERFLYING) ([A-Z]{3}|[A-Z]{5}) /g, (m) => out.tests.push({ kind: "over", fix: m[1] }));
   eat(/\b([VQJT]\d{1,3}) /g, (m) => { if (!/\bOF |BETWEEN/.test(s)) out.any.push([m[1]]); else out.rest += m[1] + " "; });
@@ -103,18 +133,28 @@ export function vnasClass(list, type) {
   return c == null ? null : eng.includes(c === "prop" ? "piston" : c);
 }
 
+/** Airport group names, as different people type them: "KDTW Sats" / "DTW Satellites". */
+const groupKey = (n) => String(n || "").toUpperCase().replace(/\bSATELLITES\b/g, "SATS").replace(/\s+/g, " ").trim().replace(/^K(?=[A-Z]{3}\b)/, "");
+export const groupMap = (list) => new Map((list || []).map((g) => [groupKey(g.name), g.airportIds]));
+const ids = (a) => { const x = String(a).toUpperCase().trim(); return /^[A-Z]{3}$/.test(x) ? [x, (x[0] === "Y" ? "C" : "K") + x] : [x]; };
+
 /** One restriction of center `artcc` -> a rule; with `skip` when it can't be checked. groups: Map(NAME -> airports). */
 export function vnasRule(r, artcc, groups) {
   const alt = vnasAlt(r.altitudeRestriction), where = vnasWhere(r.locationRestriction), cond = vnasCondition(r.route);
   const list = r.applicableAirports || [], airports = new Set();
-  let label = [];
+  const label = [], put = (l) => l.forEach((x) => ids(x).forEach((y) => airports.add(y)));
   for (const a of list) {
-    const id = String(a).toUpperCase().trim(), g = groups.get(id), one = id.replace(/\+$/, "");
-    if (g) g.forEach((x) => airports.add(x));
-    else if (/^[A-Z]{3}$/.test(one)) { airports.add("K" + one); airports.add(one); }
-    else if (/^[A-Z0-9]{3,4}$/.test(one)) airports.add(one);
+    const id = String(a).toUpperCase().replace(/\s+/g, " ").trim(), g = groups.get(groupKey(id)), one = id.replace(/\+$/, "");
+    if (g) put(g);
+    else if (/^(?:[A-Z0-9]{3,4})$/.test(one)) put([one]);
     else if (/ OVERFLIGHTS$/.test(id) && /^K?[A-Z]{3} /.test(id)) cond.tests.push({ kind: "over", fix: id.split(" ")[0].slice(-3) });
     else if (!/ALTITUDE RESTRICTIONS$/.test(id)) label.push(id);
+  }
+  // "S46 Arrivals": which airports is in the rule's own group ("Paine/Seattle Area Arrivals", "MARNR#"), or in its route ("KSEA, KBFI").
+  if (label.length && !airports.size && r.flightType !== "Overflights") {
+    const gn = String(r.groupName || "").toUpperCase().trim(), g = groups.get(groupKey(gn)) || groups.get(groupKey(gn + " STAR")), land = cond.tests.find((t) => t.kind === "land");
+    if (g) put(g); else if (land) put(land.at);
+    if (airports.size && /^[A-Z]{3,5}#$/.test(gn) && !cond.any.length) cond.any.push([gn]);
   }
   const to = r.requestingFacilityId, ty = r.flightType;
   const rule = { id: r.id, from: (r.owningSectorIds || []).map(pad2), to, toSectors: (r.requestingSectorIds || []).map(pad2), alt, where, cond, airports,
@@ -125,7 +165,7 @@ export function vnasRule(r, artcc, groups) {
   const skip = r.owningFacilityId !== artcc ? "other" : !r.altitudeRestriction ? "no altitude"
     : !alt ? (/bound$/.test(r.altitudeRestriction.type) ? "direction of flight" : "altitude not understood")
     : r.locationRestriction && !where ? "location not understood: " + r.locationRestriction.location
-    : label.length ? "airports not known: " + label.join(", ")
+    : label.length && !airports.size ? "airports not known: " + label.join(", ")
     : !airports.size && rule.dir !== "over" ? "no airport"
     : "";
   return skip ? { ...rule, skip } : rule;
@@ -138,7 +178,7 @@ function altText(a) {
 
 /** The hub's answer -> {rules, skipped: [{text, why}], other, at}. `other`: rules another facility has to meet. */
 export function vnasRules(j) {
-  const groups = new Map((j.airportGroups || []).map((g) => [g.name.toUpperCase().trim(), g.airportIds]));
+  const groups = groupMap(j.airportGroups);
   const all = (j.restrictions || []).map((r) => vnasRule(r, j.artcc, groups));
   return { rules: all.filter((r) => !r.skip), skipped: all.filter((r) => r.skip && r.skip !== "other" && r.skip !== "no altitude").map((r) => ({ text: r.text, why: r.skip, from: r.from, to: r.to })),
     noAlt: all.filter((r) => r.skip === "no altitude").length, other: all.filter((r) => r.skip === "other").length, at: j.lastUpdatedAt || null, stale: !!j.stale };
@@ -149,8 +189,9 @@ export function vnasRules(j) {
 const near = (pr, d) => pr.pts.reduce((b, p) => (Math.abs(p.d - d) < Math.abs(b.d - d) ? p : b), pr.pts[0]);
 const closest = (pts, ll) => pts.reduce((b, p) => { const d = distNm(p.lat, p.lon, ll[0], ll[1]); return d < b.nm ? { p, nm: d } : b; }, { p: null, nm: Infinity });
 
-/** Is the condition true for this flight? true, false, or null (can't tell). path: the whole route, sampled. */
-function holds(t, f, path, resolve) {
+/** Is the condition true for this flight? true, false, or null (can't tell). path: the whole route, sampled; has: routeHas. */
+export function condHolds(t, f, path, resolve, has) {
+  if (t.kind === "lacks") return (t.proc ? has(t.proc) : /(?:^|[\s.])[A-Z]{3,5}\d\s*$/.test(String(f.route || "").toUpperCase())) ? false : null;
   if (t.kind === "land") return t.at.includes(f.arr);
   if (t.kind === "alt") { const h = f.filed ?? f.alt; return t.up ? h >= t.fl : h <= t.fl; }
   const ll = resolve(t.fix);
@@ -165,12 +206,13 @@ function holds(t, f, path, resolve) {
 
 /**
  * The rules a flight has to meet: [{rule: {op, fl, say, soft, any}, d, where, src, extra}] for loaAlerts.
- * env: {artcc, mine, inner, shapes: Map(sector -> rings), artccAt(lat, lon), resolve(name) -> [lat, lon] | null, dest: [lat, lon] | null, path}
+ * env: {artcc, mine, inner, shapes: Map(sector -> rings), strata: Map(sector -> "low" | "high" | "both"), artccAt(lat, lon), resolve(name) -> [lat, lon] | null, dest: [lat, lon] | null, path}
  */
 export function matchVnas(f, pr, rules, env) {
   const out = [], rt = new Set(String(f.route || "").toUpperCase().split(/[\s.\/]+/));
   for (const a of f.all || []) if (a.name) rt.add(a.name);
-  const has = (tok) => (tok.endsWith("#") ? [...rt].some((x) => x.length === tok.length && x.startsWith(tok.slice(0, -1)) && /\d$/.test(x)) : rt.has(tok) || rt.has(tok.replace(/#$/, "")));
+  for (const x of [f.dep, f.arr]) if (x) rt.add(x);
+  const has = routeHas(rt);
   const exitTo = () => { if (pr.exitI < 0) return null; const p = near(pr, pr.exit + 10); return env.artccAt(p.lat, p.lon); };
   let exit;
   for (const r of rules) {
@@ -183,27 +225,19 @@ export function matchVnas(f, pr, rules, env) {
     if (cls === false) continue;
     if (r.cond.any.length && !r.cond.any.some((alt) => alt.every(has))) continue;
     let unsure = cls == null || !!r.cond.rest, bad = false;
-    for (const t of r.cond.tests) { const h = holds(t, f, env.path, env.resolve); if (h === false) { bad = true; break; } if (h == null) unsure = true; }
+    for (const t of r.cond.tests) { const h = condHolds(t, f, env.path, env.resolve, has); if (h === false) { bad = true; break; } if (h == null) unsure = true; }
     if (bad) continue;
     // Where it applies.
     let d = null, where = "BDRY", about = false;
     if (isCenter(r.to) && !own) { if (exit === undefined) exit = exitTo(); if (exit !== r.to) continue; }
-    if (r.where && r.where.fix) {
-      const w = r.where;
-      if (w.nm == null) { if (!pr.fixD.has(w.fix)) continue; d = pr.fixD.get(w.fix); where = w.fix; }
-      else {
-        const ll = env.resolve(w.fix);
-        if (!ll) continue;
-        // The first point that close, coming from outside, on the side it names.
-        const i = pr.pts.findIndex((p) => distNm(p.lat, p.lon, ll[0], ll[1]) <= w.nm);
-        if (i <= 0) continue;
-        const p = pr.pts[i], c = Math.cos(ll[0] * Math.PI / 180);
-        if ([...w.dir].some((k) => DIRS[k][0] * (p.lat - ll[0]) + DIRS[k][1] * (p.lon - ll[1]) * c < 0)) continue;
-        d = p.d; where = `${w.nm} NM ${w.dir ? w.dir + " OF" : "FROM"} ${w.fix}`;
-      }
+    const spots = r.where ? [r.where, ...(r.where.or || [])].filter((w) => w.fix) : [];
+    if (spots.length) {
+      const hits = spots.map((w) => spot(w, pr, env.resolve)).filter(Boolean).sort((a, b) => a.d - b.d);
+      if (!hits.length) continue;
+      ({ d, where } = hits[0]);
     } else if (isCenter(r.to) && !own) d = pr.exit;
     else if (own) {
-      const pass = r.from.map((s) => leaving(pr, env.shapes && env.shapes.get(s))).filter((x) => x != null);
+      const pass = r.from.map((s) => [s, leaving(pr, env.shapes && env.shapes.get(s))]).filter(([s, x]) => x != null && inStratum(env.strata, s, heightAt(f, pr, x))).map(([, x]) => x);
       if (!pass.length) continue;
       d = Math.min(...pass); where = r.from.length === 1 ? `LEAVING ${r.from[0]}` : "SECTOR LINE";
     } else {
@@ -219,10 +253,34 @@ export function matchVnas(f, pr, rules, env) {
     if (rings.length && rings.length === r.from.length) {
       const pts = pr.pts.filter((p) => p.d >= d - OWNER_NM && p.d <= d + 4);
       if (!pts.some((p) => rings.some((x) => inRings(p.lat, p.lon, x)))) continue;
-    } else unsure = true;
+    } else if (r.from.length) unsure = true;
     out.push({ r, d, where, about, unsure });
   }
   return settle(out, env);
+}
+
+/** Where the path meets a named place: {d, where} or null. */
+function spot(w, pr, resolve) {
+  if (w.nm == null) return pr.fixD.has(w.fix) ? { d: pr.fixD.get(w.fix), where: w.fix } : null;
+  const ll = resolve(w.fix);
+  if (!ll) return null;
+  // The first point that close, coming from outside, on the side it names.
+  const i = pr.pts.findIndex((p) => distNm(p.lat, p.lon, ll[0], ll[1]) <= w.nm);
+  if (i <= 0) return null;
+  const p = pr.pts[i], c = Math.cos(ll[0] * Math.PI / 180);
+  if ([...w.dir].some((k) => DIRS[k][0] * (p.lat - ll[0]) + DIRS[k][1] * (p.lon - ll[1]) * c < 0)) return null;
+  return { d: p.d, where: `${w.nm} NM ${w.dir ? w.dir + " OF" : "FROM"} ${w.fix}` };
+}
+
+/** Roughly how high (hundreds of feet) it is after d NM: climbing to its filed altitude, 3:1 down to the destination. */
+function heightAt(f, pr, d) {
+  const top = Math.max(f.filed || 0, f.alt || 0) || 350;
+  return Math.min(top, (f.alt || 0) + d * 2.5, Math.max(0, pr.total - d) / 3 * 10 + 30);
+}
+/** Could it be in that sector there? Only a sector that is low (or high) everywhere, and a flight well above (below) it, says no. */
+function inStratum(strata, s, h) {
+  const k = strata && strata.get(s);
+  return !k || (k === "low" ? h <= 290 : k === "high" ? h >= 190 : true);
 }
 
 /** Where the path leaves an outline after being in it. */
