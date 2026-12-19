@@ -158,8 +158,8 @@ await t("MIT: a fix past the center's edge is measured at the edge; no slack for
   const [a] = mitAlerts(far, it, env({ horizonMin: 30 })).alerts;
   assert.equal(a.sep, 14); assert.equal(a.status, "verify", "over 10 minutes out");
   const gone = trail("LEAD1", 29.95, { ahead: [{ name: "BBBBB", lat: 28, lon: -83 }] });                             // the leader has just left our center
-  assert.equal(mitAlerts([gone, trail("FOL1", 30.1)], it, env()).alerts[0].sep, 9);
-  assert.equal(mitAlerts([gone, trail("FOL1", 30.1)], it, env()).streams[0].flights, 1);
+  assert.equal(mitAlerts([gone, trail("FOL1", 30.1, { ahead: [{ name: "BBBBB", lat: 28, lon: -83 }] })], it, env()).alerts[0].sep, 9);
+  assert.equal(mitAlerts([gone, trail("FOL1", 30.1, { ahead: [{ name: "BBBBB", lat: 28, lon: -83 }] })], it, env()).streams[0].flights, 1);
 });
 await t("MIT: props excluded; AS ONE joins two fixes, otherwise each is its own stream", () => {
   const b = trail("FOL1", 31.4, { type: "DH8D/L" });
