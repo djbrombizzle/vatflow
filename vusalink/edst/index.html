@@ -78,7 +78,7 @@ a{color:inherit}
 #edstbar .etb-btn{cursor:pointer}
 #edstbar .etb-btn:hover{background:#1a1a1a}
 #edstbar .etb-btn.active{background:#7d7d7d;color:#0a0a0a;border-color:#9a9a9a}
-#edstbar .etb-btn.sig,#edstbar .etb-btn.not{border-color:#d8d63f;color:#d8d63f}
+#edstbar .etb-btn.sig,#edstbar .etb-btn.not.new{border-color:#d8d63f;color:#d8d63f}
 #edstbar .etb-btn.sig{min-width:52px}
 #edstbar .etb-btn.sig.flash,#edstbar .etb-btn.not.flash{
   animation:sigflash 1s steps(2,start) infinite;
@@ -975,6 +975,8 @@ td.eh-bk{text-align:center;min-width:14px}
   background:#0a0a0a;border:1px solid #8a8a8a;color:#f0f0ec;font:inherit;padding:4px 6px;
 }
 #gimenu .gi-compose textarea:focus{outline:1px solid #9a9a9a}
+#gimenu .gi-msg{padding:4px 8px;color:#ff7a6b;background:#1a0d0b;border-top:1px solid #444;font-size:11px}
+#gimenu .gi-msg.hidden{display:none}
 #gimenu .gi-send{
   align-self:stretch;border:1px solid #8a8a8a;background:#4a4a4a;color:#fff;
   font:inherit;padding:0 12px;cursor:pointer;min-width:64px;
@@ -1795,6 +1797,16 @@ td.eh-bk{text-align:center;min-width:14px}
   max-height:min(420px,56vh);min-height:140px;overflow:auto;padding:4px 8px;background:#000;
 }
 #notmenu .not-empty{padding:18px 10px;color:#777;text-align:center}
+#notmenu .not-cov{padding:3px 8px;color:#8a9088;font-size:11px;border-bottom:1px solid #333}
+#notmenu .not-cov.hidden{display:none}
+#notmenu .not-scope button.not-ackall,#notmenu .not-nat{
+  border:1px solid #777;background:#1a1a1a;color:#d8d63f;padding:0 6px;font:inherit;font-size:11px;cursor:pointer;
+}
+#notmenu .not-nat{display:block;width:100%;color:#aeb6af;margin:8px 0 4px;padding:3px 6px;text-align:left}
+#notmenu .not-scope button.not-ackall:hover,#notmenu .not-nat:hover{background:#3a3a3a}
+#notmenu .not-scope .old{color:#ebe64a}
+#notmenu .not-item.atis .not-meta b{color:#9fe6e0}
+#notmenu .not-item.delay .not-meta b{color:#aeb6af}
 #notmenu .not-warn{padding:4px 8px;color:#d8d63f;font-size:11px;border-bottom:1px solid #333;background:#15150a}
 #notmenu .not-item{
   margin:2px 0;border-bottom:1px solid #1a1a1a;padding:6px 0 8px;line-height:1.35;position:relative;
@@ -2010,6 +2022,7 @@ html.list-mode #cpdlcListWin{
   <span class="etb-btn" id="crcTabAcl" title="Aircraft list">ACL</span>
   <span class="etb-btn hidden" id="crcBtnDside" title="Virtual D-Side (beta)">D-SIDE</span>
   <span class="etb-btn sig" id="crcBtnSig" title="SIGMETs for controlling FIR">SIG</span>
+  <span class="etb-btn" id="crcBtnGi" title="General Information (neighbor centers)">GI</span>
   <span class="etb-btn" id="crcBtnCpdlcAdv" title="CPDLC advisories / confirms">CPDLC<br>ADV</span>
   <span class="etb-btn" id="crcBtnCpdlcHist" title="CPDLC history for the highlighted aircraft">CPDLC<br>HIST</span>
   <span class="etb-btn" id="crcBtnCpdlcMsgout" title="Controller uplinks for the highlighted aircraft">CPDLC<br>MSGOUT</span>
@@ -2698,6 +2711,7 @@ html.list-mode #cpdlcListWin{
   </div>
   <div class="gi-scope" id="giScope">Neighbor centers (tier 1)</div>
   <div class="gi-list" id="giList"><div class="gi-empty">No messages</div></div>
+  <div class="gi-msg hidden" id="giMsg" role="alert"></div>
   <div class="gi-compose">
     <textarea id="giInput" maxlength="500" placeholder="Free-text note for neighboring controllers" rows="2"></textarea>
     <button type="button" class="gi-send" id="giSend">SEND</button>
@@ -2816,7 +2830,7 @@ html.list-mode #cpdlcListWin{
   <div class="not-sub hidden" id="notFilterMenu"></div>
   <div class="not-sub hidden" id="notSortMenu"></div>
   <div class="not-scope" id="notScope">
-    <span id="notScopeText">FIR — · ARTCC feed</span><span class="sup-n hidden" id="notSupN"></span>
+    <span id="notScopeText">FIR — · ARTCC feed</span><button type="button" class="not-ackall hidden" id="notAckAll" title="Acknowledge every new NOTAM"></button><span class="sup-n hidden" id="notSupN"></span>
     <span class="chips" id="notChips"></span>
   </div>
   <div class="not-add">
@@ -2824,7 +2838,9 @@ html.list-mode #cpdlcListWin{
     <input id="notIcao" maxlength="16" autocomplete="off" spellcheck="false" placeholder="GSP">
     <button type="button" class="not-btn" id="notGet" title="Load airport NOTAMs or find ID">GET</button>
     <button type="button" class="not-btn" id="notDest" title="Load highlighted ACL destination">DEST</button>
+    <button type="button" class="not-btn" id="notFaa" title="Opens the FAA's own NOTAM Search in a new tab, for every NOTAM. Copies the airport (typed, else selected aircraft's destination, else the last one added) to paste there">FAA SEARCH</button>
   </div>
+  <div class="not-cov hidden" id="notCov">Airports here: closures, delays, VATSIM ATIS and TFRs only. FAA SEARCH has every NOTAM.</div>
   <div class="not-warn hidden" id="notWarn"></div>
   <div class="not-list" id="notList"><div class="not-empty">No NOTAMs</div></div>
   <div class="not-ctx hidden" id="notCtx">
@@ -2834,7 +2850,7 @@ html.list-mode #cpdlcListWin{
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="../../shared/edst-sigmets.js"></script>
-<script src="../../shared/edst-notams.js"></script>
+<script src="../../shared/edst-notams.js?v=2"></script>
 <script src="../../ids/vatflow-hub.js"></script>
 <!-- CRC browser-tab mode: compact layout + CPDLC on-freq filter -->
 <script>
@@ -2974,6 +2990,7 @@ html.list-mode #cpdlcListWin{
       crcBtnCpdlcMsgout:'btnCpdlcMsgout',
       crcBtnCpdlcAll:'btnCpdlcAll',
       crcBtnSig:'btnSig',
+      crcBtnGi:'btnGi',
       crcBtnDside:'btnDside',
       crcTabAcl:'tabAcl',
     };
@@ -3276,6 +3293,7 @@ let planSeq=1,plansMod=null,plansFps=new Map(),plansTick=null;
 const planTrialNo={};                    // cs -> last trial plan number
 const prevRoutes={};                     // cs -> {route, at, fix}: the route before the last change
 const planRouteSeen=new Map();           // cs -> route in the last VATSIM refresh
+const fpAmends={};                       // cs -> {type|bcn|tas|rmk: {v, base}}: sent to CRC, not in the VATSIM plan yet
 const stopProbeAt={};                    // cs -> fix where the probe stops (Stop Probe at a fix)
 const planAckProb=new Map();             // "cs|partner" -> {muted, seen}: acknowledged problem (white), see setProbAck
 const planProbSeen=new Map();            // "planId|partner" -> first seen (NEW box)
@@ -3342,8 +3360,12 @@ try{ listSnapBc=new BroadcastChannel('vedst_cpdlc_list_snap'); }catch(_){}
 // GI (General Information) — free text synced via hub to tier-1 neighbor centers
 const giMessages=[];                     // [{id,ts,from,fromShort,cid,callsign,text}] newest last
 let giSince=0;                           // hub poll cursor (max seen id)
-const giReadIds=new Set((LS.get('vedst_gi_read_ids',[])||[]).map(Number).filter(n=>n>0));
-const giDeletedIds=new Set((LS.get('vedst_gi_deleted',[])||[]).map(Number).filter(n=>n>0));
+let giHead=0;                            // newest id on the hub at the last poll; lower than before = the hub restarted
+let giArtcc='';                          // center the messages were polled for
+// The hub numbers messages from 1 again when it restarts, so read and deleted ones are kept as "id@time" (giKey).
+const giReadIds=new Set((LS.get('vedst_gi_read',[])||[]).map(String));
+const giDeletedIds=new Set((LS.get('vedst_gi_del',[])||[]).map(String));
+const GI_BACKLOG_S=2*3600;               // older than this on the first poll: counts as read
 let giSelectedId=null;                   // only one message action menu at a time
 let giUnread=0;
 
@@ -4625,8 +4647,10 @@ async function pollOnce(){
     }
     // GI is best-effort — never mark the hub offline if only GI parsing fails
     if(hubMode()){
-      try{ingestGiBatch(res.gi||[],{silent:firstPoll});}
-      catch(giErr){console.warn('GI ingest failed',giErr);}
+      try{
+        if(giPollReset(res.giId))return;       // the next poll asks for everything again
+        ingestGiBatch(res.gi||[],{backlog:firstPoll});
+      }catch(giErr){console.warn('GI ingest failed',giErr);}
     }
   }catch(e){
     console.warn('poll failed',e);
@@ -5460,7 +5484,7 @@ function pruneOldFlights(){
   const now=Date.now();
   if(now-acPruneAt<15000)return;
   acPruneAt=now;
-  const stores=[assigned,interimAlt,hdgAssigned,spdAssigned,holdData,aclNotes,altAck,keepCs,prefAck,depMarks,depKeep,dsideAck];
+  const stores=[assigned,interimAlt,hdgAssigned,spdAssigned,holdData,aclNotes,altAck,keepCs,prefAck,depMarks,depKeep,dsideAck,fpAmends];
   const here=new Set();
   [liveFlights,testFlights,manual,hubGroundRows].forEach(L=>(L||[]).forEach(a=>{if(a&&a.cs)here.add(a.cs);}));
   const keys=new Set();stores.forEach(o=>Object.keys(o).forEach(k=>keys.add(k)));
@@ -5618,7 +5642,7 @@ paintWinOrder();
 ['xresmenu','ackmenu'].forEach(id=>{const m=document.getElementById(id);if(m)m.style.zIndex='92';});
 document.addEventListener('pointerdown',e=>{const w=e.target.closest&&e.target.closest('.edst-pop');if(w)raiseWin(w.id);},true);
 // Toolbar button of an open window (2.1): brings it forward when another window covers it, else closes it.
-const WIN_BTN={btnDside:'dsidemenu',crcBtnDside:'dsidemenu',tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',btnAltimSet:'altimmenu',btnWind:'windmenu',btnStatus:'outmenu',btnOutage:'outmenu'};
+const WIN_BTN={btnDside:'dsidemenu',crcBtnDside:'dsidemenu',tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',crcBtnGi:'gimenu',btnAltimSet:'altimmenu',btnWind:'windmenu',btnStatus:'outmenu',btnOutage:'outmenu'};
 document.addEventListener('click',e=>{
   let n=e.target;while(n&&!WIN_BTN[n.id])n=n.parentElement;
   const id=n&&WIN_BTN[n.id],w=id&&document.getElementById(id);
@@ -7361,7 +7385,7 @@ document.getElementById('rtFlightData').onclick=()=>{
 };
 document.getElementById('rtTfmMenu').onclick=()=>{
   if(!rtTarget||!tfmReroutes.has(rtTarget.cs))return;
-  comingSoon('TFM Reroute Menu (VATFLOW)');
+  comingSoon('TFM Reroute Menu (VATFLOW)',true);
 };
 document.getElementById('rtExit').onclick=()=>close('routemenu');
 document.querySelectorAll('#rtDirectOpts [data-rt-direct]').forEach(btn=>{
@@ -8559,7 +8583,7 @@ function toggleAltimMenu(){
   if(dest)dest.addEventListener('click',e=>{
     e.preventDefault();
     const a=selectedAircraft();
-    if(!a){comingSoon('Select an aircraft strip first');return;}
+    if(!a){flashStatus('Select an aircraft row first');return;}
     const d=wxDestFromAircraft(a);
     if(!d){comingSoon(a.cs+' has no destination airport');return;}
     addAltimSetting(d,'DEST '+a.cs);
@@ -8718,15 +8742,18 @@ document.querySelectorAll('[data-close="windmenu"]').forEach(el=>{
 const NOT_POLL_MS=90e3;
 const NOT_AIRPORT_MAX=10;
 let notLoading=false;
-let notCache={artcc:'',entries:[],error:null,warning:null,fetchedAt:0};
-const notAirportPins=[];           // [{icao, entries, warning, note}]
+const NOT_FAA_URL='https://notams.aim.faa.gov/notamSearch/nsapp.html#/';
+let notCache={artcc:'',entries:[],national:[],error:null,warning:null,fetchedAt:0,okAt:0};   // okAt: last good answer
+// [{icao, entries, warning, limited, note, auto, primed}]; auto: the selected aircraft's destination, added on opening
+const notAirportPins=(LS.get('vedst_not_pins',[])||[]).filter(x=>/^[A-Z]{4}$/.test(x)).slice(0,NOT_AIRPORT_MAX)
+  .map(icao=>({icao,entries:[],warning:null,limited:false,note:''}));
+let notShowNat=false;              // national (FDC) TFRs listed
 const notExpanded=new Set();
 const notSupAt=supLoad('vedst_not_sup');               // id -> when
 const notSuppressed=new Set(notSupAt.keys());
 const notSeenIds=new Set();
 const notNewIds=new Set();
 let notAlert=false;
-let notPrimed=false;
 let notPollTimer=null;
 let notFetchGen=0;
 let notFilter='all';
@@ -8753,11 +8780,6 @@ function notNormIcao(icao){
 function notEntryId(entry,idx){
   return String((entry&&(entry.id||entry.notamId))||('not-'+idx));
 }
-function notEntryKey(entry,idx){
-  return notEntryId(entry,idx)+'|'
-    +String((entry&&entry.location)||'')+'|'
-    +String((entry&&(entry.start||entry.end))||'');
-}
 function notShortText(entry){
   return String((entry&&entry.text)||'').trim();
 }
@@ -8770,19 +8792,22 @@ function notCanExpand(entry){
   const full=notFullText(entry);
   return !!full&&full!==short;
 }
+// NOT: plain with nothing new; yellow with the count until each new one is acknowledged; flashes until the window is opened.
 function syncNotButton(){
   const btn=document.getElementById('btnNot');
   if(!btn)return;
+  const n=notNewIds.size;
+  if(!n)notAlert=false;
   btn.classList.toggle('flash',!!notAlert);
-  btn.title=notAlert
-    ?'New NOTAM / TFR — click to view'
-    :'NOTAMs for controlling ARTCC';
+  btn.classList.toggle('new',n>0);
+  btn.innerHTML=n?('NOT<br>('+n+')'):'NOT';
+  btn.title=n?n+' new NOTAM'+(n===1?'':'s')+' / TFR not acknowledged: click to view':'NOTAMs and TFRs for the controlling ARTCC';
 }
 function clearNotAlert(){
-  if(!notAlert){syncNotButton();return;}
   notAlert=false;
   syncNotButton();
 }
+function ackNot(id){if(notNewIds.delete(String(id||'')))syncNotButton();}
 function hideNotMenus(){
   ['notMMenu','notFilterMenu','notSortMenu','notCtx'].forEach(id=>{
     const el=document.getElementById(id);
@@ -8799,49 +8824,31 @@ function syncNotHdrMeta(){
   const sl=(window.EdstNotams&&EdstNotams.sortLabel)?EdstNotams.sortLabel(notSort):notSort.toUpperCase();
   el.textContent=fl+' · '+sl;
 }
-function noteNotEntries(entries,art){
-  const list=Array.isArray(entries)?entries:[];
-  const keys=list.map((e,i)=>notEntryKey(e,i));
-  const artBare=notBareArtcc(art);
-  const prevBare=notBareArtcc(notCache.artcc);
-  if(prevBare&&artBare&&prevBare!==artBare){
-    notPrimed=false;
-    notSeenIds.clear();
-    notNewIds.clear();
-    clearNotAlert();
-  }
-  if(!notPrimed){
-    notSeenIds.clear();
-    keys.forEach(k=>notSeenIds.add(k));
-    notPrimed=true;
-    return;
-  }
-  const newcomers=keys.filter(k=>!notSeenIds.has(k));
-  notSeenIds.clear();
-  keys.forEach(k=>notSeenIds.add(k));
-  newcomers.forEach((k,i)=>{
-    const e=list[keys.indexOf(k)];
-    if(e)notNewIds.add(notEntryId(e,i));
+// Mark what we haven't seen before as new. `prime`: a first load, everything in it counts as seen. Delays and ATIS
+// notices (quiet) and suppressed ones never alert. A NOTAM number never changes its meaning, so the id is enough.
+function noteNotEntries(entries,prime){
+  let added=0;
+  (entries||[]).forEach((e,i)=>{
+    const id=notEntryId(e,i);
+    if(notSeenIds.has(id))return;
+    notSeenIds.add(id);
+    if(prime||e.quiet||notSuppressed.has(id))return;
+    notNewIds.add(id);added++;
   });
-  if(!newcomers.length)return;
-  if(notMenuOpen())clearNotAlert();
-  else{notAlert=true;syncNotButton();}
+  if(added){notAlert=!notMenuOpen();syncNotButton();}
 }
-function notFmtUntil(entry){
-  const end=entry&&entry.end;
-  if(end==null)return '';
-  const d=new Date(typeof end==='number'?(end<1e12?end*1000:end):end);
-  if(isNaN(d.getTime()))return '';
-  const dd=String(d.getUTCDate()).padStart(2,'0');
-  const hh=String(d.getUTCHours()).padStart(2,'0');
-  const mm=String(d.getUTCMinutes()).padStart(2,'0');
-  return ' · until '+dd+hh+mm+'Z';
+// Gone (expired, cancelled, another center, airport removed): no longer waiting to be acknowledged.
+function pruneNotNew(){
+  const live=new Set(allNotEntries().concat(notCache.national||[]).map((e,i)=>notEntryId(e,i)));
+  notNewIds.forEach(id=>{if(!live.has(id))notNewIds.delete(id);});
+  syncNotButton();
 }
 function notFmtMeta(entry){
   const id=entry.id||entry.notamId||'—';
   const loc=(entry.location||'').toUpperCase();
   const typ=(entry.type||'').toUpperCase();
-  return id+(loc?(' · '+loc):'')+(typ?(' · '+typ):'')+notFmtUntil(entry);
+  const w=window.EdstNotams&&EdstNotams.whenText?EdstNotams.whenText(entry):'';
+  return id+(loc?(' · '+loc):'')+(typ?(' · '+typ):'')+(w?' · '+w:'');
 }
 function allNotEntries(){
   const map=new Map();
@@ -8867,9 +8874,16 @@ function visibleNotEntries(){
     if(notSuppressed.has(id))sup.push(e);
     else active.push(e);
   });
+  (notCache.national||[]).forEach(e=>{if(notSuppressed.has(notEntryId(e))&&(!window.EdstNotams||EdstNotams.filterEntries([e],notFilter,new Date()).length))sup.push(e);});
   const sortFn=(arr)=>window.EdstNotams&&EdstNotams.sortEntries
     ?EdstNotams.sortEntries(arr,notSort):arr;
   return {active:sortFn(active),suppressed:sortFn(sup)};
+}
+// TFRs the FAA lists under FDC, after the center's own. Suppressed ones are left out and counted with the others.
+function visibleNotNational(){
+  let L=notCache.national||[];
+  if(window.EdstNotams&&EdstNotams.filterEntries)L=EdstNotams.sortEntries(EdstNotams.filterEntries(L,notFilter,new Date()),notSort);
+  return L.filter(e=>!notSuppressed.has(notEntryId(e)));
 }
 function renderNotChips(){
   const el=document.getElementById('notChips');
@@ -8898,6 +8912,7 @@ function renderNotItem(e,idx){
     +(isNew?' new':'')
     +(isSup?' suppressed':'')
     +(isHit?' hit':'')
+    +(e.source==='atis'?' atis':'')+(e.category==='delay'?' delay':'')
     +'" data-not-id="'+esc(id)+'">'
     +'<div class="not-meta">'+toggle+'<b>'+esc(notFmtMeta(e))+'</b></div>'
     +'<div class="not-text">'+esc(body||'')+'</div>'
@@ -8914,23 +8929,22 @@ function renderNotList(){
   const short=art?notBareArtcc(art):'—';
   const n=allNotEntries().length;
   if(scope){
-    if(notLoading)scope.textContent='FIR '+short+' · ARTCC feed — loading…';
-    else if(notCache.error)scope.textContent='FIR '+short+' · '+notCache.error;
-    else scope.textContent='FIR '+short+' · ARTCC feed'+(n?(' · '+n):'');
+    const old=notCache.error&&notCache.okAt;
+    scope.classList.toggle('old',!!old);
+    scope.textContent='FIR '+short+' · '+(notLoading&&!n?'loading…':old?'OLD · '+n+' · no update since '+zhm(notCache.okAt)+'Z':notCache.error||n);
   }
+  const ack=document.getElementById('notAckAll');
+  ack.classList.toggle('hidden',!notNewIds.size);
+  ack.textContent=notNewIds.size+' NEW · ACK ALL';
   const warnings=[];
   if(notCache.warning)warnings.push(notCache.warning);
   notAirportPins.forEach(p=>{if(p.warning)warnings.push(p.icao+': '+p.warning);});
   if(warn){
-    if(warnings.length){
-      warn.classList.remove('hidden');
-      warn.textContent=warnings.join(' · ');
-    }else{
-      warn.classList.add('hidden');
-      warn.textContent='';
-    }
+    warn.classList.toggle('hidden',!warnings.length);
+    warn.textContent=warnings.join(' · ');
   }
-  if(notLoading&&!n){
+  document.getElementById('notCov').classList.toggle('hidden',!notAirportPins.some(p=>p.limited));
+  if(notLoading&&!n&&!notCache.okAt){
     list.innerHTML='<div class="not-empty">Loading NOTAMs…</div>';
     return;
   }
@@ -8940,12 +8954,15 @@ function renderNotList(){
   }
   const {active,suppressed}=visibleNotEntries();
   supCount('notSupN',suppressed.length,notViewSuppress,'NOTAM');
-  const liveIds=new Set([...active,...suppressed].map((e,i)=>notEntryId(e,i)));
+  const nat=visibleNotNational();
+  const liveIds=new Set([...active,...suppressed,...nat].map((e,i)=>notEntryId(e,i)));
   [...notExpanded].forEach(id=>{if(!liveIds.has(id))notExpanded.delete(id);});
+  const natHtml=!nat.length?'':'<button type="button" class="not-nat" id="notNat">'+nat.length+' NATIONAL TFR'+(nat.length===1?'':'S')
+    +' (no one center) · '+(notShowNat?'HIDE':'VIEW')+'</button>'+(notShowNat?nat.map((e,i)=>renderNotItem(e,'n'+i)).join(''):'');
   if(!active.length&&!(notViewSuppress&&suppressed.length)){
     list.innerHTML='<div class="not-empty">'+(suppressed.length?'No other NOTAMs':'No NOTAMs')
       +(short&&short!=='—'?' for '+esc(short):'')
-      +'. Type an ICAO (e.g. GSP) or use DEST.</div>';
+      +'. Type an ICAO (e.g. GSP) or use DEST.</div>'+natHtml;
     return;
   }
   let html=active.map((e,i)=>renderNotItem(e,i)).join('');
@@ -8953,14 +8970,15 @@ function renderNotList(){
     html+='<div class="not-sep">SUPPRESSED</div>'
       +suppressed.map((e,i)=>renderNotItem(e,'s'+i)).join('');
   }
-  list.innerHTML=html;
+  html+=natHtml;
+  if(list._html!==html||!list.querySelector('.not-item,.not-nat')){list._html=html;list.innerHTML=html;}
 }
 function toggleNotExpand(id){
   id=String(id||'');
   if(!id)return;
   if(notExpanded.has(id))notExpanded.delete(id);
   else notExpanded.add(id);
-  notNewIds.delete(id);
+  ackNot(id);
   renderNotList();
 }
 function setNotSuppressed(id,on){
@@ -8969,7 +8987,7 @@ function setNotSuppressed(id,on){
   if(on){notSuppressed.add(id);notSupAt.set(id,Date.now());}
   else{notSuppressed.delete(id);notSupAt.delete(id);}
   LS.set('vedst_not_sup',Object.fromEntries(notSupAt));
-  notNewIds.delete(id);
+  ackNot(id);
   hideNotMenus();
   renderNotList();
 }
@@ -8991,59 +9009,73 @@ function showNotCtx(id,x,y){
   ctx.style.left=left+'px';
   ctx.style.top=top+'px';
 }
+function saveNotPins(){LS.set('vedst_not_pins',notAirportPins.filter(p=>!p.auto).map(p=>p.icao));}
 function removeNotAirport(icao){
   icao=notNormIcao(icao);
   const idx=notAirportPins.findIndex(p=>p.icao===icao);
   if(idx<0)return;
   notAirportPins.splice(idx,1);
+  saveNotPins();pruneNotNew();
   renderNotList();
 }
-async function addNotAirport(icao,note){
+// A failed lookup keeps the airport's last list and says so.
+async function loadNotPin(pin,force){
+  try{
+    const result=await EdstNotams.fetchNotamsForIcao(pin.icao,{force:!!force});
+    pin.entries=result.entries||[];
+    pin.warning=result.warning||null;
+    pin.limited=!!result.limited;
+    noteNotEntries(pin.entries,!pin.primed);
+    pin.primed=true;
+  }catch(e){
+    pin.warning='lookup failed'+(pin.primed?', list is old':'')+' ('+((e&&e.message)||'no answer')+')';
+  }
+}
+// auto: the selected aircraft's destination, added when the window opens. Only one of those is kept.
+async function addNotAirport(icao,note,auto){
   icao=notNormIcao(icao);
-  if(!icao||!/^[A-Z]{4}$/.test(icao)){comingSoon('Enter a 3–4 letter airport code');return;}
+  if(!icao||!/^[A-Z]{4}$/.test(icao)){flashStatus('Enter a 3 or 4 letter airport code');return;}
   if(!window.EdstNotams||typeof EdstNotams.fetchNotamsForIcao!=='function'){
-    comingSoon('NOTAMs module failed to load');return;
+    flashStatus('NOTAMs module failed to load');return;
   }
   let pin=notAirportPins.find(p=>p.icao===icao);
+  if(auto&&!pin){const i=notAirportPins.findIndex(p=>p.auto);if(i>=0)notAirportPins.splice(i,1);}
   if(!pin&&notAirportPins.length>=NOT_AIRPORT_MAX){
-    comingSoon('NOTAMS holds up to '+NOT_AIRPORT_MAX+' airport lookups');
+    if(!auto)flashStatus('NOTAMS holds up to '+NOT_AIRPORT_MAX+' airports: remove one first');
     return;
   }
   if(!pin){
-    pin={icao,entries:[],warning:null,note:note||''};
+    pin={icao,entries:[],warning:null,limited:false,note:note||'',auto:!!auto};
     notAirportPins.push(pin);
-  }else if(note)pin.note=note;
+  }else{if(note)pin.note=note;if(!auto)pin.auto=false;}
+  saveNotPins();
   renderNotList();
-  try{
-    const result=await EdstNotams.fetchNotamsForIcao(icao,{force:true});
-    pin.entries=result.entries||[];
-    pin.warning=result.warning||null;
-  }catch(e){
-    pin.entries=[];
-    pin.warning=(e&&e.message)||'Airport NOTAM fetch failed';
-  }
+  await loadNotPin(pin,true);
+  pruneNotNew();
   renderNotList();
 }
 function findNotInList(query){
   if(!window.EdstNotams||!EdstNotams.findNotamIds)return;
-  const ids=EdstNotams.findNotamIds(allNotEntries(),query);
+  const nat=EdstNotams.findNotamIds(visibleNotNational(),query);
+  const ids=EdstNotams.findNotamIds(allNotEntries(),query).concat(nat);
+  if(nat.length)notShowNat=true;
   notFindHits=ids;
   if(ids.length){
     const first=ids[0];
     notExpanded.add(first);
-    notNewIds.delete(first);
+    ackNot(first);
   }
   renderNotList();
   if(ids.length){
     const first=ids[0];
     const el=document.querySelector('#notList .not-item[data-not-id="'+String(first).replace(/"/g,'')+'"]');
     if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest'});
-  }else comingSoon('No matching NOTAM id in current list');
+  }else flashStatus('No matching NOTAM number in the list');
 }
 async function submitNotInput(){
   const input=document.getElementById('notIcao');
   const raw=(input&&input.value)||'';
-  if(!String(raw).trim()){comingSoon('Enter an ICAO or NOTAM id');return;}
+  if(!String(raw).trim()){flashStatus('Enter an airport or a NOTAM number');return;}
   if(window.EdstNotams&&EdstNotams.looksLikeNotamId&&EdstNotams.looksLikeNotamId(raw)){
     findNotInList(raw);
   }else{
@@ -9055,67 +9087,56 @@ async function refreshNotams(force,opts){
   opts=opts||{};
   const silent=!!opts.silent;
   const art=notArtcc();
-  if(!art){
-    notCache={artcc:'',entries:[],error:'Set or verify an ARTCC to load NOTAMs.',warning:null,fetchedAt:Date.now()};
+  const fail=(id,why)=>{
+    // Keep the last list for the same center: an outage is not "no NOTAMs".
+    const same=notCache.artcc===id;
+    notCache={artcc:id,entries:same?notCache.entries:[],national:notCache.national||[],error:why,warning:null,
+      fetchedAt:Date.now(),okAt:same?notCache.okAt:0};
+  };
+  if(!art||!window.EdstNotams||typeof EdstNotams.fetchNotamsForArtcc!=='function'){
+    fail(art?notBareArtcc(art):'',art?'NOTAMs module failed to load.':'Set or verify an ARTCC to load NOTAMs.');
     if(!silent||notMenuOpen())renderNotList();
     return;
   }
-  if(!window.EdstNotams||typeof EdstNotams.fetchNotamsForArtcc!=='function'){
-    notCache={artcc:art,entries:[],error:'NOTAMs module failed to load.',warning:null,fetchedAt:Date.now()};
-    if(!silent||notMenuOpen())renderNotList();
-    return;
-  }
-  if(!force&&!silent&&notCache.artcc===notBareArtcc(art)&&notCache.fetchedAt&&(Date.now()-notCache.fetchedAt)<60e3
-    &&(notCache.entries||[]).length){
+  const bare=notBareArtcc(art);
+  if(!force&&!silent&&notCache.artcc===bare&&!notCache.error&&notCache.fetchedAt&&(Date.now()-notCache.fetchedAt)<60e3){
     if(notMenuOpen())renderNotList();
     return;
   }
-  const showLoading=!silent||!(notCache.entries&&notCache.entries.length);
-  if(showLoading){
-    notLoading=true;
-    if(notMenuOpen())renderNotList();
-  }
+  if(notCache.artcc!==bare){notCache={artcc:bare,entries:[],national:[],error:null,warning:null,fetchedAt:0,okAt:0};pruneNotNew();}
+  notLoading=true;
+  if(notMenuOpen()&&!notCache.okAt)renderNotList();
   const gen=++notFetchGen;
-  try{
-    const result=await EdstNotams.fetchNotamsForArtcc(art,{force:!!force});
-    if(gen!==notFetchGen)return;
-    svc('NOTAMS',!result.error,{why:result.error||''});
-    const entries=result.entries||[];
-    noteNotEntries(entries,result.artcc||art);
-    notCache={
-      artcc:result.artcc||notBareArtcc(art),
-      entries:entries,
-      error:result.error||null,
-      warning:result.warning||null,
-      fetchedAt:Date.now(),
-    };
-  }catch(e){
-    if(gen!==notFetchGen)return;
-    svc('NOTAMS',false,{why:(e&&e.message)||''});
-    notCache={
-      artcc:notBareArtcc(art),
-      entries:notCache.entries||[],
-      error:(e&&e.message)||'Failed to fetch NOTAMs',
-      warning:null,
-      fetchedAt:Date.now(),
-    };
+  let result;
+  try{result=await EdstNotams.fetchNotamsForArtcc(art,{force:!!force});}
+  catch(e){result={error:(e&&e.message)||'Failed to fetch NOTAMs'};}
+  if(gen!==notFetchGen)return;
+  svc('NOTAMS',!result.error,{why:result.error||''});
+  if(result.error)fail(bare,result.error);
+  else{
+    const entries=(result.entries||[]).concat(result.local||[]),national=result.national||[];
+    noteNotEntries(entries.concat(national),!notCache.okAt);
+    notCache={artcc:bare,entries,national,error:null,warning:result.warning||null,fetchedAt:Date.now(),okAt:Date.now()};
   }
   notLoading=false;
+  if(opts.pins&&!result.error){
+    for(const p of notAirportPins.slice())await loadNotPin(p,force&&!silent);
+  }
+  pruneNotNew();
   if(notMenuOpen())renderNotList();
-  syncNotButton();
 }
 function scheduleNotPoll(){
   if(notPollTimer)clearTimeout(notPollTimer);
   notPollTimer=setTimeout(async()=>{
     try{
-      if(notArtcc())await refreshNotams(true,{silent:true});
+      if(notArtcc())await refreshNotams(false,{silent:true,pins:true});
     }catch(_){}
     scheduleNotPoll();
   },NOT_POLL_MS);
 }
 function startNotPolling(){
   scheduleNotPoll();
-  if(notArtcc())refreshNotams(true,{silent:true}).catch(()=>{});
+  if(notArtcc())refreshNotams(false,{silent:true,pins:true}).catch(()=>{});
 }
 function buildNotSubMenu(el,items,current,onPick){
   if(!el)return;
@@ -9134,10 +9155,7 @@ function openNotFilterMenu(){
   const el=document.getElementById('notFilterMenu');
   const sort=document.getElementById('notSortMenu');
   if(sort)sort.classList.add('hidden');
-  const items=(window.EdstNotams&&EdstNotams.FILTERS)||[
-    {id:'all',label:'ALL'},{id:'tfr',label:'TFR & AIRSPACE'},
-    {id:'navaid',label:'NAVAID'},{id:'airport',label:'AIRPORT'}
-  ];
+  const items=window.EdstNotams?EdstNotams.filtersFor(allNotEntries(),notFilter):[{id:'all',label:'ALL'}];
   buildNotSubMenu(el,items,notFilter,id=>{
     notFilter=id;hideNotMenus();renderNotList();
   });
@@ -9173,7 +9191,7 @@ function openNotMenu(){
   if(a){
     const dest=typeof wxDestFromAircraft==='function'?wxDestFromAircraft(a):notNormIcao(a.arr);
     if(dest&&!notAirportPins.some(p=>p.icao===dest))
-      addNotAirport(dest,'DEST '+(a.cs||''));
+      addNotAirport(dest,'DEST '+(a.cs||''),true);
   }
   const input=document.getElementById('notIcao');
   if(input)setTimeout(()=>input.focus(),30);
@@ -9184,8 +9202,7 @@ function openNotMenu(){
   const ref=document.getElementById('notRefresh');
   if(ref)ref.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
-    refreshNotams(true);
-    notAirportPins.slice().forEach(p=>addNotAirport(p.icao,p.note||''));
+    refreshNotams(true,{pins:true});
   });
   const get=document.getElementById('notGet');
   const input=document.getElementById('notIcao');
@@ -9197,11 +9214,22 @@ function openNotMenu(){
   if(dest)dest.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
     const a=typeof selectedAircraft==='function'?selectedAircraft():null;
-    if(!a){comingSoon('Select an aircraft strip first');return;}
+    if(!a){flashStatus('Select an aircraft row first');return;}
     const d=typeof wxDestFromAircraft==='function'?wxDestFromAircraft(a):notNormIcao(a.arr);
-    if(!d){comingSoon((a.cs||'Aircraft')+' has no destination airport');return;}
+    if(!d){flashStatus((a.cs||'Aircraft')+' has no destination airport');return;}
     addNotAirport(d,'DEST '+a.cs);
   });
+  document.getElementById('notFaa').addEventListener('click',e=>{
+    e.preventDefault();e.stopPropagation();
+    const typed=notNormIcao((input&&input.value)||''),a=selectedAircraft(),last=notAirportPins[notAirportPins.length-1];
+    const apt=/^[A-Z]{4}$/.test(typed)?typed:(a&&wxDestFromAircraft(a))||(last&&last.icao)||'';
+    window.open(NOT_FAA_URL,'_blank','noopener');
+    if(!apt){flashStatus('FAA NOTAM Search opened');return;}
+    Promise.resolve().then(()=>navigator.clipboard.writeText(apt))
+      .then(()=>flashStatus('FAA NOTAM Search opened: '+apt+' copied, paste it there'))
+      .catch(()=>flashStatus('FAA NOTAM Search opened: search for '+apt));
+  });
+  document.getElementById('notAckAll').addEventListener('click',e=>{e.stopPropagation();notNewIds.clear();syncNotButton();renderNotList();});
   const mbtn=document.getElementById('notMBtn');
   const mmenu=document.getElementById('notMMenu');
   if(mbtn&&mmenu)mbtn.addEventListener('click',e=>{
@@ -9233,6 +9261,7 @@ function openNotMenu(){
     list.addEventListener('click',e=>{
       const chipX=e.target.closest('[data-not-chip-x]');
       // chips are outside list — handled below
+      if(e.target.closest('#notNat')){e.preventDefault();e.stopPropagation();notShowNat=!notShowNat;renderNotList();return;}
       const tog=e.target.closest('[data-not-toggle]');
       if(tog&&list.contains(tog)){
         e.preventDefault();e.stopPropagation();
@@ -9244,7 +9273,7 @@ function openNotMenu(){
       if(e.target.closest('.not-toggle'))return;
       e.preventDefault();
       const id=item.getAttribute('data-not-id');
-      notNewIds.delete(id);
+      ackNot(id);
       showNotCtx(id,e.clientX,e.clientY);
       renderNotList();
     });
@@ -9253,7 +9282,7 @@ function openNotMenu(){
       if(!item||!list.contains(item))return;
       e.preventDefault();
       const id=item.getAttribute('data-not-id');
-      notNewIds.delete(id);
+      ackNot(id);
       showNotCtx(id,e.clientX,e.clientY);
     });
   }
@@ -9286,79 +9315,89 @@ function giMenuOpen(){
   const el=document.getElementById('gimenu');
   return !!(el&&!el.classList.contains('hidden'));
 }
+function giKey(m){return m.id+'@'+Math.floor(+m.ts||0);}
 function giFmtTime(ts){
   const d=new Date((ts||0)*1000);
   if(isNaN(d.getTime()))return '--:--';
-  const hh=String(d.getUTCHours()).padStart(2,'0');
-  const mm=String(d.getUTCMinutes()).padStart(2,'0');
-  return hh+mm+'z';
+  const t=d.toISOString(),day=t.slice(0,10)===new Date().toISOString().slice(0,10)?'':t.slice(5,7)+'/'+t.slice(8,10)+' ';
+  return day+t.slice(11,13)+t.slice(14,16)+'z';
+}
+// The hub restarted (its numbers started over) or we work another center: start from its first message again.
+// True when there is nothing in this answer to use.
+function giPollReset(head){
+  const art=airspaceId()||hubArtcc||'';
+  if(giArtcc&&art&&art!==giArtcc){
+    giArtcc=art;giMessages.length=0;giSelectedId=null;giSince=0;giHead=+head||0;
+    recountGiUnread();if(giMenuOpen())renderGiList();
+    return true;
+  }
+  if(art)giArtcc=art;
+  head=Number(head);
+  if(!Number.isFinite(head))return false;
+  const restarted=head<giHead||head<giSince;
+  giHead=head;
+  if(restarted)giSince=0;
+  return restarted;
+}
+function giNote(text){
+  const el=document.getElementById('giMsg');if(!el)return;
+  el.textContent=text||'';el.classList.toggle('hidden',!text);
 }
 function giArtccLabel(m){
   return (m&& (m.fromShort||m.from||'')).toString().replace(/^K/,'')||'----';
 }
 function persistGiState(){
-  const trim=ids=>{
-    const a=[...ids].map(Number).filter(n=>n>0).sort((x,y)=>x-y);
-    return a.length>300?a.slice(a.length-300):a;
-  };
-  LS.set('vedst_gi_read_ids',trim(giReadIds));
-  LS.set('vedst_gi_deleted',trim(giDeletedIds));
+  const at=k=>+k.split('@')[1]||0,trim=ids=>[...ids].sort((x,y)=>at(x)-at(y)).slice(-300);
+  LS.set('vedst_gi_read',trim(giReadIds));
+  LS.set('vedst_gi_del',trim(giDeletedIds));
 }
 function giVisibleMessages(){
-  return giMessages.filter(m=>m&&m.id!=null&&!giDeletedIds.has(m.id));
+  return giMessages.filter(m=>m&&m.id!=null&&!giDeletedIds.has(giKey(m)));
 }
 function giIsMine(m){
   const myCid=(settings.cid||'').trim();
   return !!(myCid&&String(m.cid||'')===myCid);
 }
 function giIsUnread(m){
-  if(!m||m.id==null||giDeletedIds.has(m.id))return false;
+  if(!m||m.id==null||giDeletedIds.has(giKey(m)))return false;
   if(giIsMine(m))return false;
-  return !giReadIds.has(m.id);
+  return !giReadIds.has(giKey(m));
 }
 function updateGiBadge(){
-  const btn=document.getElementById('btnGi');if(!btn)return;
+  const btn=document.getElementById('btnGi'),crc=document.getElementById('crcBtnGi');if(!btn)return;
   const n=giUnread|0;
   btn.classList.toggle('gi-unread',n>0);
   btn.innerHTML=n>0?('GI<br>('+n+')'):'GI';
+  if(crc)crc.innerHTML=btn.innerHTML;      // its class and title are mirrored
   btn.title=n>0?(n+' unread General Information message'+(n===1?'':'s')):'General Information (neighbor centers)';
 }
 function recountGiUnread(){
   giUnread=giVisibleMessages().filter(giIsUnread).length;
   updateGiBadge();
 }
-function markGiMessageRead(id){
-  id=Number(id);if(!id)return;
-  giReadIds.add(id);
-  if(giSelectedId===id)giSelectedId=null;
+function markGiMessageRead(key){
+  if(!key)return;
+  giReadIds.add(key);
+  if(giSelectedId===key)giSelectedId=null;
   persistGiState();
   recountGiUnread();
   renderGiList();
 }
-function deleteGiMessage(id){
-  id=Number(id);if(!id)return;
-  giDeletedIds.add(id);
-  giReadIds.add(id);
-  if(giSelectedId===id)giSelectedId=null;
-  const ix=giMessages.findIndex(m=>m.id===id);
+function deleteGiMessage(key){
+  if(!key)return;
+  giDeletedIds.add(key);
+  giReadIds.add(key);
+  if(giSelectedId===key)giSelectedId=null;
+  const ix=giMessages.findIndex(m=>giKey(m)===key);
   if(ix>=0)giMessages.splice(ix,1);
   persistGiState();
   recountGiUnread();
   renderGiList();
 }
-function markGiIdsRead(ids){
-  let changed=false;
-  (ids||[]).forEach(id=>{
-    id=Number(id);if(!id||giReadIds.has(id))return;
-    giReadIds.add(id);changed=true;
-  });
-  if(changed)persistGiState();
-  recountGiUnread();
-}
-function selectGiMessage(id){
-  id=Number(id)||null;
-  // Only one message selected at a time; click again to deselect.
-  giSelectedId=(id&&giSelectedId===id)?null:id;
+// Click: select (one at a time). Click it again: acknowledge, as on ERAM.
+function selectGiMessage(key){
+  if(key&&giSelectedId===key){markGiMessageRead(key);return;}
+  giSelectedId=key||null;
   renderGiList();
 }
 function renderGiList(){
@@ -9373,11 +9412,11 @@ function renderGiList(){
     list.innerHTML='<div class="gi-empty">No messages</div>';
     return;
   }
-  if(giSelectedId!=null&&!visible.some(m=>m.id===giSelectedId))giSelectedId=null;
+  if(giSelectedId!=null&&!visible.some(m=>giKey(m)===giSelectedId))giSelectedId=null;
   const rows=[...visible].reverse().map(m=>{
     const mine=giIsMine(m);
     const unread=giIsUnread(m);
-    const sel=giSelectedId===m.id;
+    const sel=giSelectedId===giKey(m);
     const who=esc(m.callsign||m.cid||'CTRL');
     const fac=esc(giArtccLabel(m));
     const cls=['gi-item'];
@@ -9391,7 +9430,7 @@ function renderGiList(){
         +'<button type="button" data-gi-act="delete">DELETE</button>'
         +'</div>';
     }
-    return '<div class="'+cls.join(' ')+'" data-gi-id="'+m.id+'">'
+    return '<div class="'+cls.join(' ')+'" data-gi-id="'+giKey(m)+'">'
       +'<div class="gi-meta"><b>'+fac+'</b> · '+who+' · '+giFmtTime(m.ts)+'</div>'
       +'<div class="gi-text">'+esc(m.text||'')+'</div>'
       +actions+'</div>';
@@ -9401,27 +9440,22 @@ function renderGiList(){
 function ingestGiBatch(batch,opts){
   opts=opts||{};
   if(!batch||!batch.length)return;
-  const known=new Set(giMessages.map(m=>m.id));
-  const addedIds=[];
+  const known=new Set(giMessages.map(giKey)),old=Date.now()/1000-GI_BACKLOG_S;
+  let added=0;
   batch.forEach(m=>{
-    if(!m||m.id==null||known.has(m.id)||giDeletedIds.has(m.id))return;
-    giMessages.push(m);
-    known.add(m.id);
+    if(!m||m.id==null)return;
     if(m.id>giSince)giSince=m.id;
-    addedIds.push(m.id);
-    // Own sends are already "read"; never flash the badge for them.
-    if(giIsMine(m))giReadIds.add(m.id);
+    const k=giKey(m);
+    if(known.has(k)||giDeletedIds.has(k))return;
+    giMessages.push(m);known.add(k);added++;
+    // Our own are read already; so is an old message from before we signed in.
+    if(giIsMine(m)||(opts.backlog&&(+m.ts||0)<old))giReadIds.add(k);
   });
-  if(!addedIds.length)return;
-  giMessages.sort((a,b)=>(a.id||0)-(b.id||0));
+  if(!added)return;
+  giMessages.sort((a,b)=>(a.ts||0)-(b.ts||0)||(a.id||0)-(b.id||0));
   if(giMessages.length>200)giMessages.splice(0,giMessages.length-200);
-  if(opts.silent){
-    // First hub backlog: treat historical notes as already read.
-    markGiIdsRead(addedIds);
-  }else{
-    persistGiState();
-    recountGiUnread();
-  }
+  persistGiState();
+  recountGiUnread();
   if(giMenuOpen())renderGiList();
 }
 function openGiMenu(){
@@ -9437,9 +9471,10 @@ function openGiMenu(){
     close('gimenu');
     return;
   }
-  giSelectedId=null;
+  giSelectedId=null;giNote('');
   renderGiList();
-  const r=btn.getBoundingClientRect();
+  const crc=document.getElementById('crcBtnGi');
+  const r=(document.body.classList.contains('crc-mode')&&crc?crc:btn).getBoundingClientRect();
   placePop(menu,r.left,r.bottom+4);
   const inp=document.getElementById('giInput');
   if(inp)setTimeout(()=>inp.focus(),30);
@@ -9449,8 +9484,11 @@ async function sendGiMessage(){
   const btn=document.getElementById('giSend');
   const text=(inp&&inp.value||'').trim();
   if(!text)return;
-  if(!hubMode()){comingSoon('Sign in to use GI');return;}
+  giNote('');
+  if(!hubMode()){giNote('NOT SENT: sign in first');return;}
+  if(testMode()){giNote('NOT SENT: TEST MODE');return;}
   if(!canControl()){
+    giNote('NOT SENT: your position is not verified yet');
     applyVerify({ok:false,code:verifyCode,method:verifyMethod},true);
     setHoppie(true,verifyMethod==='vnas'?'vNAS verify to send GI':'verify position to send GI');
     return;
@@ -9460,9 +9498,11 @@ async function sendGiMessage(){
     const res=await api('/api/gi',{text});
     if(res&&res.needVerify){
       applyVerify({ok:false,code:res.verifyCode,method:res.verifyMethod||verifyMethod,vnasMessage:res.error},true);
+      giNote('NOT SENT: '+(res.error||'your position is not verified'));
       return;
     }
     if(!res||!res.ok){
+      giNote('NOT SENT: '+((res&&res.error)||'the hub refused it'));
       logMsg('err','GI',(res&&res.error)||'send failed');
       return;
     }
@@ -9470,6 +9510,7 @@ async function sendGiMessage(){
     if(res.gi)ingestGiBatch([res.gi],{});
     else renderGiList();
   }catch(e){
+    giNote('NOT SENT: no answer from the hub. Try again');
     logMsg('err','GI','proxy error: '+e.message);
   }finally{
     if(btn)btn.disabled=false;
@@ -9491,7 +9532,7 @@ async function sendGiMessage(){
       e.preventDefault();
       e.stopPropagation();
       const item=act.closest('.gi-item');
-      const id=item&&Number(item.dataset.giId);
+      const id=item&&item.dataset.giId;
       if(!id)return;
       if(act.dataset.giAct==='read')markGiMessageRead(id);
       else if(act.dataset.giAct==='delete')deleteGiMessage(id);
@@ -9500,7 +9541,7 @@ async function sendGiMessage(){
     const item=e.target.closest('.gi-item');
     if(!item)return;
     e.preventDefault();
-    selectGiMessage(Number(item.dataset.giId));
+    selectGiMessage(item.dataset.giId);
   });
   updateGiBadge();
 })();
@@ -10129,14 +10170,14 @@ function syncGpdBar(){
   const cs=gpdSelectedCs();
   const a=cs?planAc(cs):null;
   const p=planSelected();
-  const trial=!!(p&&p.kind==='trial'&&!(p.trial&&p.trial.ptime));
+  const trial=!!(p&&p.kind==='trial'&&!(p.trial&&p.trial.ptime)),canAm=trial&&plansMod.crcAmendLines(p.trial).length>0;
   setGpdBtn('gpdPlanOpts',!!cs||trial,cs?'Plan Options for '+cs:'Select an aircraft (click its ACID) first');
   setGpdBtn('gpdHold',!!a,'Hold Data Menu for the selected aircraft');
   setGpdBtn('gpdShow',!!gpdAlertSel,gpdAlertSel?'Show '+gpdAlertSel.cs+' '+gpdAlertSel.type.toUpperCase()+' alert':'Select an alert indicator (line 0) first');
   setGpdBtn('gpdShowAll',!!cs,cs?(gpdShown.has(cs)?'Remove ':'Show ')+cs+"'s route and alerts":'Select an aircraft first');
   setGpdBtn('gpdGraphic',!!(a&&planAirborne(a)),'Graphic Menu: a route trial plan through points picked on the GPD');
   setGpdBtn('gpdCleanUp',gpdShown.size>0||!!alertShowFilter||gpdTrials().length>0||!!gpdGraphic,'Remove route lines, trial plan routes and alerts from the GPD');
-  setGpdBtn('gpdSendAm',trial,trial?'Send '+planLabel(p)+' as an amendment':'Select a trial plan (its label on the GPD) first');
+  setGpdBtn('gpdSendAm',canAm,canAm?'Send '+planLabel(p)+' as an amendment':trial?'Nothing to send: CRC has no command for a Mach speed':'Select a trial plan (its label on the GPD) first');
   setGpdBtn('gpdSendInt',trial&&p.trial.alt!=null,'Send the trial plan with its altitude as an interim (QQ)');
   setGpdBtn('gpdTemplate',true,cs?'Amendment Template for '+cs:'Flight Plan Template');
   setGpdBtn('gpdSuppress',true,gpdCfg.suppress?'Restore full data blocks':'Show only symbol and altitude for aircraft without a route display',gpdCfg.suppress?'Restore':'Suppress');
@@ -10946,7 +10987,7 @@ import('../../shared/artcc-scope.js').then(m=>m.fetchArtccBoundaries('../../').t
   .catch(e=>console.warn('ARTCC boundaries',e));
 import('../../shared/edst-acl-route.js?v=5').then(m=>{aclRtMod=m;try{renderBoard();}catch(_){}})
   .catch(e=>console.warn('ACL route module',e));
-import('../../shared/edst-plans.js?v=6').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
+import('../../shared/edst-plans.js?v=7').then(m=>{plansMod=m;if(plansIsOpen())renderPlans();refreshPlanFps(false);})
   .catch(e=>console.warn('Plans Display module failed',e));
 function planById(id){return plans.find(p=>p.id===id)||null;}
 function planSelected(){return planSel?planById(planSel.id):null;}
@@ -10964,14 +11005,16 @@ function planDep(cs){return (depItems||[]).find(r=>r.cs===cs)||null;}
 function planFp(cs){
   const f=plansFps.get(cs);
   if(f){
-    const r=routeAmends[cs];
-    return r&&routeKey(f.route)===r.base?{...f,route:r.body,arr:r.arr||f.arr}:f;
+    const r=routeAmends[cs],am=fpAmends[cs],o={};
+    // Amended here: shown until the VATSIM plan changes.
+    if(am)Object.keys(am).forEach(k=>{if(String(f[k]||'')===am[k].base)o[k]=am[k].v;else delete am[k];});
+    return {...f,...o,...(r&&routeKey(f.route)===r.base?{route:r.body,arr:r.arr||f.arr}:{})};
   }
   const a=planAc(cs),d=planDep(cs),r=a||d||{};
-  return {cs,vatsimCid:r.rawCid||r.cid||'',type:r.type||'----',icaoType:'',tas:0,alt:String(r.cruise||(d&&d.alt)||''),
+  return {cs,vatsimCid:r.rawCid||r.cid||'',type:r.type||'----',icaoType:'',tas:+r.tas||0,alt:String(r.cruise||(d&&d.alt)||''),
     dep:(r.dep||'').toUpperCase(),arr:(r.arr||'').toUpperCase(),altn:'',
     route:String(r._routeRaw||r.route||'').toUpperCase().replace(/\s+/g,' ').trim(),
-    rmk:'',deptime:(d&&d.deptime)||'',enroute:'',rules:'I',bcn:(a?a.assignedSquawk:r.squawk)||''};
+    rmk:r.rmk||'',deptime:(d&&d.deptime)||'',enroute:'',rules:'I',bcn:(a?a.assignedSquawk:r.squawk)||''};
 }
 //============================================================ outages (ERAM TI 6110.101 ch. 13-14)
 // Every data source reports each fetch here: svc(name, ok, {why}). Two failures in a row: DOWN.
@@ -11215,7 +11258,6 @@ function openPlans(auto){
 function closePlans(){
   close('plansub');close('plansmenu');
   const b=document.getElementById('btnPlans');if(b)b.classList.remove('active-plans');
-  if(plansTick){clearInterval(plansTick);plansTick=null;}
 }
 // kind: current | proposed | prev | trial | am. Current, proposed and previous route replace that aircraft's
 // entry of the same kind; a new AM replaces the old one (6.3.5).
@@ -11245,8 +11287,10 @@ function cleanUpPlans(){
   planSel=null;close('plansub');
   if(!plans.length)closePlans();else renderPlans();
 }
+// Runs while there are plans, window open or not: trial plans are on the GPD too, and expire and are probed there.
 function plansTickFn(){
-  if(!plansIsOpen()||!plansMod){if(!plansIsOpen()&&plansTick){clearInterval(plansTick);plansTick=null;}return;}
+  if(!plansMod)return;
+  if(!plans.length&&!plansIsOpen()){clearInterval(plansTick);plansTick=null;return;}
   const now=Date.now(),n=plans.length;
   // Trial plans expire; accepted AM plans go away on their own (6.1.3).
   plans=plans.filter(p=>!(p.kind==='trial'&&p.expires<=now)&&!(p.kind==='am'&&p.accepted&&now-(p.sentAt||p.created)>plansMod.AM_KEEP_MS));
@@ -11255,10 +11299,13 @@ function plansTickFn(){
     const a=planAc(cs);
     if(a&&planAirborne(a)&&!routeFixNames(a).includes(stopProbeAt[cs])){stopProbeCs.add(cs);delete stopProbeAt[cs];}
   });
+  // A proposed plan is a current plan once the aircraft is airborne.
+  const off=plans.filter(p=>p.kind==='proposed'&&planAirborne(planAc(p.cs)));
+  off.forEach(p=>{plans=plans.filter(q=>!(q.kind==='current'&&q.cs===p.cs));p.kind='current';});
   plans.forEach(p=>{if(p.kind==='trial'&&!(p.trial&&p.trial.ptime)&&now-(p.probedAt||0)>15000&&!p.probing)probeTrialPlan(p);});
-  if(plans.length!==n){
+  if(plans.length!==n||off.length){
     if(planSel&&!planById(planSel.id))planSel=null;
-    if(!plans.length){closePlans();return;}
+    if(!plans.length&&plansIsOpen())closePlans();
     renderPlans();return;
   }
   document.querySelectorAll('#pdList [data-timer]').forEach(el=>{
@@ -11267,7 +11314,7 @@ function plansTickFn(){
 }
 
 // Trial plan probe: the same conflict probe as the ACL, with the trial's altitude / speed / route for this
-// aircraft against traffic within 200 NM.
+// aircraft against the traffic it can meet in the 20 minutes the probe looks ahead (two jets head-on: 350 NM).
 async function probeTrialPlan(p){
   const t=p.trial||{};
   p.probing=true;
@@ -11295,7 +11342,7 @@ async function probeTrialPlan(p){
     [].concat(displayList()||[],liveFlights||[]).forEach(o=>{
       if(!o||!o.cs||seen.has(o.cs)||o.lat==null||o.lon==null)return;
       seen.add(o.cs);
-      if(plansMod.distNm(a.lat,a.lon,o.lat,o.lon)<=200)pool.push(o);
+      if(plansMod.distNm(a.lat,a.lon,o.lat,o.lon)<=350)pool.push(o);
     });
     const asg=Object.assign({},assigned),itm=Object.assign({},interimAlt);
     if(t.alt!=null){if(t.int)itm[me.cs]=t.alt;else{asg[me.cs]=t.alt;delete itm[me.cs];}}
@@ -11437,11 +11484,11 @@ function setPdBtn(id,on,tip){
 }
 function syncPlansBar(){
   const p=planSelected(),prob=planSel&&planSel.prob;
-  const trial=!!(p&&p.kind==='trial'&&!(p.trial&&p.trial.ptime));
+  const trial=!!(p&&p.kind==='trial'&&!(p.trial&&p.trial.ptime)),canAm=trial&&plansMod.crcAmendLines(p.trial).length>0;
   setPdBtn('pdOptions',!!p&&p.kind!=='am',p?'Plan Options for '+planLabel(p):'Select a plan first');
   setPdBtn('pdShow',!!prob,prob?'Show '+p.cs+' / '+prob+' on the GPD; again removes it':'Select a problem first');
   setPdBtn('pdShowAll',!!p&&(p.kind==='current'||p.kind==='trial'),'Show the selected flight and its alerts on the GPD');
-  setPdBtn('pdSendAm',trial,trial?'Send the trial plan as an amendment (CRC: QZ / AM)':'Select a trial plan first');
+  setPdBtn('pdSendAm',canAm,canAm?'Send the trial plan as an amendment (CRC: QZ / AM)':trial?'Nothing to send: CRC has no command for a Mach speed':'Select a trial plan first');
   setPdBtn('pdSendInt',trial&&p.trial.alt!=null,'Send the trial plan with its altitude as an interim (CRC: QQ)');
   setPdBtn('pdTools',true,'Restrictions, for the selected plan');
   setPdBtn('pdTemplate',true,p?'Amendment Template for '+p.cs:'Flight Plan Template');
@@ -11581,7 +11628,7 @@ function openPlanAltMenu(p){
     const norv=nonRvsm(p.cs,(planAc(p.cs)||{}).type);
     const r2=psRow(B);
     const inp=document.createElement('input');inp.maxLength=4;inp.size=6;inp.value=base?plansMod.pad3(base):'';
-    inp.title='Altitude 010-600, Enter to send. R prefix: reported altitude (ignored)';
+    inp.title='Altitude 010-600, Enter to send';
     r2.appendChild(inp);
     const L=document.createElement('div');L.className='ps-list';B.appendChild(L);
     for(let fl=600;fl>=10;fl-=10){
@@ -11597,7 +11644,7 @@ function openPlanAltMenu(p){
       else planSendAmend(p.cs,{alt:fl,int:st.int},null);
     }
     inp.addEventListener('keydown',e=>{
-      if(e.key==='Enter'){e.preventDefault();go(parseInt(inp.value.replace(/^R/i,''),10));}
+      if(e.key==='Enter'){e.preventDefault();const v=inp.value.trim();if(/^\d{1,3}$/.test(v))go(+v);else flashStatus(/^R/i.test(v)?'Reported altitude (R) is not available: nothing sent':'Altitude must be 010 to 600');}
       else if(e.key==='Escape')close('plansub');
     });
     psExit(B);
@@ -11780,7 +11827,7 @@ function planSendAmend(cs,changes,fromPlan,override){
   const echoes=[];
   lines.forEach(l=>{
     const e={line:l,state:hostEchoResults?'sending':'passed',why:''};
-    if(crcEcho(l,true,(ok,why)=>{e.state=ok?'typed':'failed';e.why=why;amEchoUpdate(am);}))echoes.push(e);
+    if(crcEcho(l,true,(ok,why)=>{e.state=ok?'typed':'failed';e.why=why;if(!ok)noteFpAmend(cs,l,null);amEchoUpdate(am);})){echoes.push(e);noteFpAmend(cs,l,ch);}
   });
   let st;
   if(echoes.length)st=plansMod.amEchoStatus(echoes,extra);
@@ -11793,6 +11840,13 @@ function planSendAmend(cs,changes,fromPlan,override){
   am=postPlan('am',cs,{trial:ch,result:st.result,accepted:st.accepted,echoes,extra});
   renderBoard();
   if(planDep(cs)&&!depmenu.classList.contains('hidden'))renderDepRows(depItems,document.getElementById('depFind').value);
+}
+// One AM line sent to CRC: the readout shows the new value now. ch null: it wasn't typed, back to the plan's own.
+function noteFpAmend(cs,line,ch){
+  const k={TYP:'type',BCN:'bcn',SPD:'tas',RMK:'rmk'}[(line.match(/^AM \S+ ([A-Z]+)/)||[])[1]],f=plansFps.get(cs);
+  if(!k)return;
+  if(!ch){if(fpAmends[cs])delete fpAmends[cs][k];return;}
+  if(f)(fpAmends[cs]=fpAmends[cs]||{})[k]={v:k==='tas'?ch.spd:k==='rmk'?ch.rmk||'':ch[k],base:String(f[k]||'')};
 }
 // vUSALink App answered for one line of an amendment: update its .AM entry. It clears itself 30 s after everything
 // went in; anything that didn't stays up, in red.
@@ -11847,8 +11901,11 @@ function openPlanTemplate(p){
       if(!amend){
         const ncs=v('AID');
         if(!ncs||!v('RTE')){note.textContent='AID and RTE are required.';note.classList.add('ps-err');return;}
+        if(v('BCN')&&!/^[0-7]{4}$/.test(v('BCN'))){note.textContent='BCN must be 4 octal digits.';note.classList.add('ps-err');return;}
+        if(v('SPD')&&!/^\d{2,3}$/.test(v('SPD'))){note.textContent='SPD not understood.';note.classList.add('ps-err');return;}
         manual=manual.filter(x=>(x.cs||'').toUpperCase()!==ncs);
-        manual.unshift({cs:ncs,type:v('TYP')||'----',alt:parseInt(v('ALT'),10)||350,hs:'/',route:v('RTE'),_routeRaw:v('RTE'),source:'manual'});
+        manual.unshift({cs:ncs,type:v('TYP')||'----',alt:parseInt(v('ALT'),10)||350,hs:'/',route:v('RTE'),_routeRaw:v('RTE'),source:'manual',
+          ...(v('BCN')?{assignedSquawk:v('BCN')}:{}),tas:+v('SPD')||0,rmk:v('RMK')});
         persist();close('plansub');renderBoard();
         postPlan('current',ncs);
         flashStatus(ncs+' added to the Aircraft List (EDST only)');
@@ -11864,9 +11921,12 @@ function openPlanTemplate(p){
       if(v('ALT')&&v('ALT')!==vals.ALT){const al=parseInt(v('ALT'),10);if(!(al>=10&&al<=600)){note.textContent='ALT must be 010 to 600.';note.classList.add('ps-err');return;}ch.alt=al;}
       if(v('RTE')&&v('RTE')!==String(vals.RTE).toUpperCase())ch.route=v('RTE');
       if(v('RMK')!==String(vals.RMK).toUpperCase())ch.rmk=v('RMK');
-      if(!Object.keys(ch).length){close('plansub');return;}
+      if(!Object.keys(ch).length){note.textContent='Nothing changed: nothing to send.';note.classList.remove('ps-err');return;}
       const dest=ch.route?plansMod.routeDest(ch.route):'';
-      close('plansub');
+      // The template stays up for the next change (6.3.5); a question takes its place.
+      const sent=F.filter(k=>k!=='AID'&&v(k)!==String(vals[k]).toUpperCase());
+      F.forEach(k=>{vals[k]=v(k);});
+      note.textContent=sent.join(', ')+' passed on: see the .AM plan for the result.';note.classList.remove('ps-err');
       if(dest&&fp.arr&&dest!==fp.arr)planConfirm('AM Change Destination Menu',p,'Are you sure you want to change the destination? ('+fp.arr+' to '+dest+')','YES','NO',()=>planSendAmend(cs,ch,null));
       else planSendAmend(cs,ch,null);
     }
@@ -12901,13 +12961,10 @@ function focusMcaFromMore(){
   syncMoreMenuUi();
 })();
 
-function comingSoon(label){
-  const t=document.getElementById('statusText');
-  if(t){const prev=t.textContent;t.textContent=(label||'Feature')+' — coming soon';
-    setTimeout(()=>{if(t.textContent.endsWith('coming soon'))t.textContent=prev;},1800);}
-}
+// A status line message; with stub: a button whose function isn't built.
+function comingSoon(label,stub){flashStatus((label||'Feature')+(stub?' \u2014 coming soon':''));}
 document.querySelectorAll('[data-stub]').forEach(el=>{
-  el.addEventListener('click',e=>{e.preventDefault();comingSoon(el.dataset.stub||el.textContent.trim());});
+  el.addEventListener('click',e=>{e.preventDefault();comingSoon(el.dataset.stub||el.textContent.trim(),true);});
 });
 
 function updateAuthChip(){

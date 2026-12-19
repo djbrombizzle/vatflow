@@ -2,8 +2,11 @@
  * EDST NOTAMS — ARTCC TFR feed + on-demand airport lookup via hub.
  *
  * Hub endpoints (POST JSON):
- *   /hub/notams { artcc: "KZJX" }
- *   /hub/notams { icao: "KGSP" }
+ *   /hub/notams { artcc: "KZJX" } -> entries (the center's TFRs), national (TFRs the FAA lists under FDC),
+ *     local (airport closures, real-world delays and VATSIM ATIS outages in the center)
+ *   /hub/notams { icao: "KGSP" }  -> entries, coverage "full" | "limited" (no NOTAM provider on the hub), problem
+ * An entry with `quiet` never alerts. An older hub leaves national, local and coverage out.
+ * Tests: node scripts/test-edst-notams.mjs
  */
 (function (global) {
   "use strict";
@@ -14,8 +17,9 @@
   var FILTERS = [
     { id: "all", label: "ALL" },
     { id: "tfr", label: "TFR & AIRSPACE" },
-    { id: "navaid", label: "NAVAID" },
     { id: "airport", label: "AIRPORT" },
+    { id: "delay", label: "DELAYS" },
+    { id: "navaid", label: "NAVAID" },
   ];
 
   var SORTS = [
@@ -144,6 +148,8 @@
         return {
           artcc: bareArtcc(data.artcc || art),
           entries: entries,
+          national: Array.isArray(data.national) ? data.national : [],
+          local: Array.isArray(data.local) ? data.local : [],
           error: null,
           warning: data.warning || null,
           faaConfigured: !!data.faaConfigured,
@@ -169,9 +175,48 @@
       return {
         icao: normalizeIcao(data.icao || id),
         entries: Array.isArray(data.entries) ? data.entries : [],
-        warning: data.warning || null,
+        limited: data.coverage !== "full",
+        // an older hub has no `problem`, only the warning
+        warning: (data.coverage ? data.problem : data.warning) || null,
         faaConfigured: !!data.faaConfigured,
       };
+    });
+  }
+
+  var MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+  /** "DEC 22 2200Z", with the year when it isn't this one. */
+  function fmtWhen(value, now) {
+    var d = parseTime(value);
+    if (!d) return "";
+    function p(n) {
+      return String(n).padStart(2, "0");
+    }
+    return (
+      MON[d.getUTCMonth()] + " " + d.getUTCDate() +
+      (d.getUTCFullYear() === (now || new Date()).getUTCFullYear() ? "" : " " + d.getUTCFullYear()) +
+      " " + p(d.getUTCHours()) + p(d.getUTCMinutes()) + "Z"
+    );
+  }
+
+  /** "FROM ... UNTIL ...": the start only while it is still ahead; NO END DATE for a permanent one. */
+  function whenText(entry, now) {
+    now = now || new Date();
+    var out = [];
+    var start = parseTime(entry && entry.start);
+    if (start && start > now) out.push("FROM " + fmtWhen(start, now));
+    if (entry && entry.permanent) out.push("NO END DATE");
+    else if (entry && parseTime(entry.end)) out.push("UNTIL " + fmtWhen(entry.end, now));
+    return out.join(" ");
+  }
+
+  /** Filters worth offering: NAVAID only when something is in it (it needs a NOTAM provider on the hub). */
+  function filtersFor(entries, current) {
+    return FILTERS.filter(function (f) {
+      return (
+        f.id !== "navaid" || f.id === current ||
+        (entries || []).some(function (e) { return matchesFilter(e, "navaid"); })
+      );
     });
   }
 
@@ -298,5 +343,7 @@
     sortLabel: sortLabel,
     isExpired: isExpired,
     parseTime: parseTime,
+    whenText: whenText,
+    filtersFor: filtersFor,
   };
 })(typeof window !== "undefined" ? window : globalThis);

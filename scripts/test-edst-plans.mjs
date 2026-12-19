@@ -73,6 +73,8 @@ eq(directRoute("KATL PENCL SOT J14 LVL AML KIAD", "LVL", "KATL", "KIAD"), "LVL A
 eq(directRoute("PENCL SOT", "ZZZ", "", ""), "ZZZ PENCL SOT", "direct-to a fix not on the route");
 eq(routeDest("SEY VALRE HAARP3 KLGA"), "KLGA", "destination at the end of a route");
 eq(routeDest("SEY VALRE"), "", "no destination");
+eq([routeDest("HECKK N17A BAYLI EGLL"), routeDest("URSUS UL780 SAEZ")], ["EGLL", "SAEZ"], "a foreign destination");
+eq(crcAmendLines({ spd: 78, mach: true }), [], "a Mach speed alone: nothing for CRC");
 
 const now = Date.UTC(2026, 10, 25, 13, 0);
 eq(hhmm(now), "1300", "hhmm");

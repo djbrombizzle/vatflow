@@ -232,11 +232,11 @@ export function directRoute(rt, fix, dep, arr) {
   return (i >= 0 ? t.slice(i) : [String(fix || "").toUpperCase()].concat(t)).join(" ");
 }
 
-/** The destination the route ends at, if its last token is an airport (4 letters, starts with K/P/C/M/T). */
+/** The destination the route ends at, if its last token is an airport: 4 letters (US and foreign); fixes have 5 letters and navaids 3 or 2. */
 export function routeDest(rt) {
   const t = routeTokens(rt);
   const last = t[t.length - 1] || "";
-  return /^[KPCMT][A-Z]{3}$/.test(last) ? last : "";
+  return /^[A-Z]{4}$/.test(last) ? last : "";
 }
 
 /** Great-circle distance (NM). */

@@ -88,6 +88,15 @@ free to change.
   - Outages (`shared/edst-outage.js`, tests `node scripts/test-edst-outage.mjs`): every fetch reports through
     `svc(name, ok, {why})`, also in its failure path; two failures in a row = DOWN. Sign-in errors aren't outages.
     `syncOld` marks title bars OLD after 90 s without traffic.
+  - NOTAMS window (`shared/edst-notams.js?v=N`, tests `node scripts/test-edst-notams.mjs`; hub `notam_feeds.py`): TFRs, FAA airport status and VATSIM
+    ATIS notices, none needing a key. Real-world delays and ATIS notices are `quiet`: they never alert. A failed poll keeps the last list
+    (`okAt`, OLD). New = an id not in `notSeenIds`; it stays in `notNewIds` (the count) until acknowledged (`ackNot`). The FAA's NOTAM Search
+    refuses programs: link to it (`notFaa`), never scrape it.
+  - GI: the hub numbers messages from 1 again after a restart. Keep read / deleted by `giKey` (id@time), and let `giPollReset` start over when
+    the hub's `giId` goes back or the center changes.
+  - `planFp` overlays `fpAmends[cs]` (TYP, BCN, SPD, RMK sent to CRC) until the VATSIM plan's value changes. `plansTickFn` runs while there are
+    plans, window open or not: trial plans are on the GPD too.
+  - `flashStatus` for messages; `comingSoon(label, true)` only for buttons that aren't built.
   - Suppressed SIGMETs and NOTAMs: `setSigSuppressed` / `setNotSuppressed`, kept 24 h. The list must always say how many are hidden (`supCount`).
   - Interim cleared: `QQ <FLID>` with no altitude (`delInt` in `crcAmendLines`, `delInterim` in `applyAltEffect`).
   - Conflict probe (`shared/edst-conflict-probe.js`, tests `node scripts/test-edst-conflict-probe.mjs`): bright = on
