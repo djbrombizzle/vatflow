@@ -157,6 +157,10 @@ is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it of
 - NTML forms: `via ZJX78COMBINED` = the flow handed to whoever works ZJX sector 78 (`receiver`: first sector past our line with a known
   controller; combined sectors from vNAS), spacing at our line; `via X STOP RRTE Y/Z` = `reroute` (RTE alerts; `/` = either, words in a row
   = all); `CLT DEPS TO MCO ...` limits it to those departures. Only restrictions the watched center itself provides are checked.
+- Helpers (`shared/dside-helpers.js`, pure): how to fix a MIT gap, frequency check, not descending (CONF, in dside-core), load forecast, neighbor
+  changes, relief briefing, emergency codes / disconnects, off route, what to say, urgent first. Each has a switch in OPTIONS (`DS_OPTS` in the
+  page; `dsCfg.cats` or `dsCfg.tools`): a new helper goes there too, and must do nothing when off. Not saved yet = on, except `DS_OFF`.
+  The frequency check needs a position (hub `pilotFreqs`) and says nothing about an aircraft whose frequency isn't known.
 - CENTER (`dsCfg.center`, or `?dside=ZJX`): watches a whole center with no position or sign-in. ALL A/C lists every aircraft checked, alert or not.
 - Tests `node scripts/test-dside.mjs`. Tuning: `node scripts/replay-dside.mjs [--sectors 78,15] [--at 180] [--list]` replays the recorded
   KMCO event of 9 Oct 2026. Run it after changing a threshold and compare the average number of alerts on screen.

@@ -71,19 +71,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ev = eventData(file), T0 = Date.parse(ev.t0), artcc = arg("--artcc", "ZJX"), mine = arg("--sectors", "");
   const rows = ["MCO VIA ZJAYX 20 MIT", "MCO VIA GRNCH / PRICY STAR 15 MIT"].map((r, i) => ({ id: "r" + i, requesting: "F11", providing: artcc, restriction: r, startAt: T0, stopAt: T0 + 6 * 3600e3 }));
   const d = await offlineDside(artcc, rows);
-  const uniq = new Map(); let n = 0, sum = 0, max = 0, ms = 0, wat = 0;
+  const uniq = new Map(), notes = new Map(); let n = 0, sum = 0, max = 0, ms = 0, wat = 0;
   for (let m = 60; m <= 300; m++) {
     const now = T0 + m * 60000, feed = feedAt(ev, m);
     const a = process.hrtime.bigint();
     const r = d.run(feed, { now, mine: mine ? mine.split(",") : null, horizonMin: +arg("--horizon", 15), cats: { DV: process.argv.includes("--dv") } });
     ms += Number(process.hrtime.bigint() - a) / 1e6;
     n++; sum += r.alerts.length; max = Math.max(max, r.alerts.length); wat += r.watched;
+    for (const x of r.notices) notes.set(x.key, x.text);
     for (const x of r.alerts) { const k = x.cs + "|" + x.key; if (!uniq.has(k)) uniq.set(k, { ...x, m, n: 0 }); uniq.get(k).n++; }
     if (+arg("--at", -1) === m) for (const x of r.alerts) console.log(`${String(Math.round(x.act)).padStart(4)}  ${x.cs.padEnd(8)} ${x.status.padEnd(6)} ${x.text}  [${x.src.join(", ")}]${x.unsure ? " ?" : ""}`);
   }
   const cat = {}, by = {};
-  for (const x of uniq.values()) { cat[x.cat] = (cat[x.cat] || 0) + 1; const k = x.cat + " " + x.text.replace(/: \d+ NM BEHIND \S+, NEED (\d+)/, " $1 MIT") + " [" + x.src.join(", ") + "]"; by[k] = (by[k] || 0) + 1; }
+  for (const x of uniq.values()) { cat[x.cat] = (cat[x.cat] || 0) + 1; const k = x.cat + " " + x.text.replace(/^\d+ NM OFF/, "# NM OFF").replace(/: \d+ NM BEHIND \S+, NEED (\d+)/, " $1 MIT") + " [" + x.src.join(", ") + "]"; by[k] = (by[k] || 0) + 1; }
   console.log(`${n} minutes, ${Math.round(wat / n)} aircraft watched on average, ${Math.round(ms / n)} ms a pass`);
   console.log(`alerts on screen: ${(sum / n).toFixed(1)} average, ${max} most; ${uniq.size} in all`, cat);
+  const load = d.run(feedAt(ev, 180), { now: T0 + 180 * 60000 }).load.slice(0, 5);
+  console.log("notices", notes.size, [...notes.values()].slice(0, 8), "\nload at 180:", load.map((r) => `${r.name} ${r.now}/${r.in15}/${r.in30} peak ${r.peak}`).join(", "));
   for (const [k, v] of Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, process.argv.includes("--list") ? 99 : 25)) console.log(String(v).padStart(4), k);
 }
