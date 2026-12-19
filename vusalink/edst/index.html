@@ -2024,7 +2024,7 @@ html.list-mode #cpdlcListWin{
     <span class="etb-btn" id="tabDep" title="Departure List">DEP&nbsp;00</span>
     <span class="etb-btn" id="btnGpd" title="Graphical Plan Display">GPD</span>
     <span class="etb-btn" id="btnPlans" title="Plans Display: flight plans, trial plans and amendments">PLANS</span>
-    <span class="etb-btn hidden" id="btnDside" title="Virtual D-Side (beta): upcoming restrictions, MIT and releases">D-SIDE</span>
+    <span class="etb-btn hidden" id="btnDside" title="Virtual D-Side: upcoming restrictions, MIT, releases and sector load">D-SIDE</span>
     <span class="etb-btn" id="btnWx" title="Weather report — METARs">WX<br>REPORT</span>
     <span class="etb-btn sig" id="btnSig" title="SIGMETs for controlling FIR">SIG</span>
     <span class="etb-btn not" id="btnNot" title="NOTAMs for controlling ARTCC">NOT</span>
@@ -2059,7 +2059,7 @@ html.list-mode #cpdlcListWin{
 <!-- CRC mode minimal bar: CPDLC-only controls, replaces full edstbar -->
 <div id="crcbar">
   <span class="etb-btn" id="crcTabAcl" title="Aircraft list">ACL</span>
-  <span class="etb-btn hidden" id="crcBtnDside" title="Virtual D-Side (beta)">D-SIDE</span>
+  <span class="etb-btn hidden" id="crcBtnDside" title="Virtual D-Side">D-SIDE</span>
   <span class="etb-btn sig" id="crcBtnSig" title="SIGMETs for controlling FIR">SIG</span>
   <span class="etb-btn" id="crcBtnGi" title="General Information (neighbor centers)">GI</span>
   <span class="etb-btn" id="crcBtnCpdlcAdv" title="CPDLC advisories / confirms">CPDLC<br>ADV</span>
@@ -2725,7 +2725,7 @@ html.list-mode #cpdlcListWin{
 <!-- EDST GI (General Information) -->
 <div id="dsidemenu" class="edst-pop hidden" role="region" aria-label="Virtual D-Side">
   <div class="edst-pop-hdr">
-    <span class="title">D-SIDE <i>BETA</i></span>
+    <span class="title">D-SIDE</span>
     <span class="x" data-close="dsidemenu" title="Close">X</span>
   </div>
   <div class="ds-bar">
@@ -13529,11 +13529,11 @@ document.querySelectorAll('[data-auth-chip]').forEach(chip=>{
 });
 window.addEventListener('vatflow-auth-changed',updateAuthChip);
 
-//============================================================ Virtual D-Side (beta)
+//============================================================ Virtual D-Side
 // What a radar associate would point out: SOP / LOA altitude restrictions coming up, pairs projected closer than an
 // active NTML MIT, departures that need a release. Advisory only: it never uplinks, amends or types into CRC; a click
 // opens the normal altitude menu. Logic in shared/dside-core.js, feeds in shared/dside-live.js (tests
-// node scripts/test-dside.mjs). Off unless the page was once opened with ?dside (?dside=0 turns it off again).
+// node scripts/test-dside.mjs). On for everyone; opening the page once with ?dside=0 turns it off in that browser, ?dside on again.
 // dsideByCs and dsideAck are declared with the board state: rows read them during start-up.
 // ?dside=ZJX also sets CENTER: that center's traffic, whole, with no position or sign-in needed (for testing and watching).
 const DS_NONE={alerts:[],streams:[],traffic:[],notices:[],load:[],departures:[],staff:new Map(),watched:0};
@@ -13572,7 +13572,7 @@ const dsideOn=(()=>{
     LS.set('vedst_dside_on',!/^(0|off)$/i.test(q.get('dside')));
     const c=dsCenterId(q.get('dside'));if(c){dsCfg.center=c;dsSave();}
   }
-  return !!LS.get('vedst_dside_on',false)&&!listMode();
+  return LS.get('vedst_dside_on',true)!==false&&!listMode();
 })();
 let dsMods=null,dsEng=null,dsRes=DS_NONE,dsMsg='',dsBusy=false,dsAgain=false,dsCfgRun='',dsSecOpen='',dsFocusCs='';
 // "ZJX", "KZJX" -> "ZJX"; anything else ''.
@@ -13608,6 +13608,7 @@ async function dsideTick(){
   if(testMode()&&!dsCenterId(dsCfg.center)){dsideSet(DS_NONE,'TEST MODE: TYPE A CENTER TO WATCH REAL TRAFFIC');return;}
   const art=dsArtcc();
   if(!art){dsideSet(DS_NONE,'TYPE A CENTER ABOVE, SUCH AS ZJX');return;}
+  if(!/^Z[A-Z]{2}$/.test(art)){dsideSet(DS_NONE,'US CENTERS ONLY. TYPE ONE ABOVE, SUCH AS ZJX');return;}
   if(!plansMod)return;
   dsBusy=true;
   try{
