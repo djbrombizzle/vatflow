@@ -141,6 +141,25 @@ await t("MIT: projected spacing at the fix", () => {
   assert.equal(mitAlerts([lead, trail("FOL1", 31.4)], [ntml("RSW VIA AAAAA 20 MIT", { providing: "ZTL" })], env()).alerts.length, 0, "not ours to provide");
   assert.equal(mitAlerts([lead, trail("FOL1", 31.4)], [ntml("RSW VIA AAAAA 20 MIT", { startAt: 1e12 + 3600e3 })], env()).alerts.length, 0, "starts after they pass");
   assert.equal(gap(10)[0].key, "mit|m1");
+  assert.equal(gap(16).length, 0, "short of 20, not under 15");
+  assert.equal(gap(14).length, 1);
+  const s = (nm) => mitAlerts([lead, trail("FOL1", 31.2 + nm / 60)], it, env()).streams[0];
+  assert.deepEqual([s(16).flights, s(16).pairs, s(16).under, Math.round(s(16).min.sep), s(16).min.lead], [2, 1, 0, 16, "LEAD1"]);
+  assert.equal(s(14).under, 1);
+  assert.equal(mitAlerts([lead], it, env()).streams[0].min, null);
+});
+await t("MIT: a fix past the center's edge is measured at the edge; no slack for being far out", () => {
+  const it = [ntml("RSW VIA BBBBB 20 MIT")];                       // BBBBB is 120 NM past the line at lat 30
+  const r = mitAlerts([trail("LEAD1", 31.2), trail("FOL1", 31.2 + 25 / 60, { gs: 560 })], it, env());
+  // 25 now, overtaking by 80 kt. At the line (9 min) 13 are left; at BBBBB it would have passed.
+  assert.ok(Math.abs(r.alerts[0].sep - 13) <= 1.5, "sep " + r.alerts[0].sep);
+  assert.match(r.alerts[0].text, /^ZJX LINE: 1\d NM BEHIND LEAD1, NEED 20$/);
+  const far = [trail("LEAD1", 32.3, { gs: 300 }), trail("FOL1", 32.3 + 14 / 60, { gs: 300 })];
+  const [a] = mitAlerts(far, it, env({ horizonMin: 30 })).alerts;
+  assert.equal(a.sep, 14); assert.equal(a.status, "verify", "over 10 minutes out");
+  const gone = trail("LEAD1", 29.95, { ahead: [{ name: "BBBBB", lat: 28, lon: -83 }] });                             // the leader has just left our center
+  assert.equal(mitAlerts([gone, trail("FOL1", 30.1)], it, env()).alerts[0].sep, 9);
+  assert.equal(mitAlerts([gone, trail("FOL1", 30.1)], it, env()).streams[0].flights, 1);
 });
 await t("MIT: props excluded; AS ONE joins two fixes, otherwise each is its own stream", () => {
   const b = trail("FOL1", 31.4, { type: "DH8D/L" });

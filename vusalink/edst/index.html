@@ -2558,7 +2558,7 @@ html.list-mode #cpdlcListWin{
     <span class="ds-cats">
       <button type="button" data-dscat="LOA" title="SOP and LOA altitude restrictions">LOA</button>
       <button type="button" data-dscat="DV" title="Descend-via reminders">D/V</button>
-      <button type="button" data-dscat="MIT" title="Projected spacing against NTML miles-in-trail">MIT</button>
+      <button type="button" data-dscat="MIT" title="Pairs projected under 75% of an NTML MIT (under 15 for a 20 MIT) at its fix or the center's edge, whichever comes first">MIT</button>
       <button type="button" data-dscat="CFR" title="Departures that need a release">CFR</button>
     </span>
   </div>
@@ -12229,6 +12229,15 @@ function dsAltNote(a){
   if(a.cat!=='LOA')return '';
   return a.cleared!=null?'ASSIGNED '+pad3(a.cleared):'VERIFY ALTITUDE';
 }
+// What was found for one MIT, so that "no alert" can't be read as "spacing is fine".
+function dsMitNote(s){
+  if(!s.flights)return 'NOBODY AIRBORNE OVER IT';
+  const n=s.flights+' AIRBORNE',rem=s.remind;
+  if(!s.pairs)return n+', NO PAIR IN THE NEXT '+(+dsCfg.ahead||20)+' MIN';
+  const m=s.min,g=Math.round(m.sep);
+  return n+' \u00b7 SMALLEST GAP '+g+' OF '+s.nm+' ('+m.cs+' BEHIND '+m.lead+', '+m.where+') \u00b7 '
+    +(m.sep>=s.nm?'ALL AT '+s.nm+' OR MORE':s.under?s.under+' UNDER '+rem:'NONE UNDER '+rem);
+}
 function renderDside(){
   const n=dsRes.alerts.length,due=dsRes.alerts.filter(a=>a.status==='due').length;
   ['btnDside','crcBtnDside'].forEach(id=>{const b=document.getElementById(id);if(b)b.innerHTML='D-SIDE'+(n?'<br>'+n:'');});
@@ -12254,7 +12263,7 @@ function renderDside(){
       }).join('');
   }else list.innerHTML=dsMsg?`<div class="ds-empty">${dsEsc(dsMsg)}</div>`:!n?'<div class="ds-empty">NOTHING COMING UP</div>'
     :dsRes.alerts.map((a,i)=>{
-      const sub=[a.off?a.off+' IS OFFLINE: YOURS TO ISSUE':'',dsAltNote(a),a.at!=null&&a.cat!=='CFR'?'AT FIX IN '+Math.max(0,Math.round(a.at)):'',a.src.join(', '),a.more?'+'+a.more+' LATER':''].filter(Boolean).join(' \u00b7 ').replace('AT FIX IN',a.text.startsWith('BDRY')?'BDRY IN':a.cat==='DV'?'SECTOR EXIT IN':'AT FIX IN');
+      const sub=[a.off?a.off+' IS OFFLINE: YOURS TO ISSUE':'',dsAltNote(a),a.at!=null&&a.cat!=='CFR'?'AT FIX IN '+Math.max(0,Math.round(a.at)):'',a.src.join(', '),a.more?'+'+a.more+' LATER':''].filter(Boolean).join(' \u00b7 ').replace('AT FIX IN',/^\S+ LINE:/.test(a.text)?'AT THE LINE IN':a.text.startsWith('BDRY')?'BDRY IN':a.cat==='DV'?'SECTOR EXIT IN':'AT FIX IN');
       return `<div class="ds-row${a.status==='due'?' due':''}${a.cs===dsFocusCs?' sel':''}" data-dsrow="${i}" title="${dsEsc(a.full)}">`
         +`<span class="t">${a.act<1?'NOW':Math.round(a.act)}</span><span>${dsEsc(a.cs)}</span><span class="x1">${dsEsc(a.text)}${a.unsure?' <span title="The rule has a condition this can\u2019t check. Hover the row for its text">?</span>':''}</span>`
         +`<span class="b"><button type="button" data-dsdo="ack" title="Acknowledge: don\u2019t show this again for this flight">ACK</button><button type="button" data-dsdo="snz" title="Hide for 5 minutes">5M</button></span>`
@@ -12265,7 +12274,7 @@ function renderDside(){
   const z=t=>new Date(t).toISOString().slice(11,16).replace(':','');
   const box=document.getElementById('dsNtml');
   box.classList.toggle('hidden',!dsCfg.ntml);
-  box.innerHTML=dsRes.streams.map(s=>`<div class="${s.active?'':'off'}">${dsEsc(s.text)} <i>${z(s.startAt)}-${z(s.stopAt)} ${dsEsc(s.to)}${s.kind==='mit'?' \u00b7 '+s.flights+' A/C, '+s.tight+' TIGHT':s.kind==='raw'?' \u00b7 NOT CHECKED: READ IT':''}</i></div>`).join('')||'<div class="off">NONE</div>';
+  box.innerHTML=dsRes.streams.map(s=>`<div class="${s.active?'':'off'}">${dsEsc(s.text)} <i>${z(s.startAt)}-${z(s.stopAt)} ${dsEsc(s.to)}${s.kind==='mit'?' \u00b7 '+dsMitNote(s):s.kind==='raw'?' \u00b7 NOT CHECKED: READ IT':''}</i></div>`).join('')||'<div class="off">NONE</div>';
 }
 function openDside(){
   const menu=document.getElementById('dsidemenu'),b=[...document.querySelectorAll('#btnDside,#crcBtnDside')].find(x=>x.offsetParent)||document.getElementById('btnDside');

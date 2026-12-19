@@ -13,10 +13,11 @@ export const STEP_NM = 4;
 export const DESCENT_NM_PER_1000 = 3;       // the usual 3:1 descent
 export const DESCENT_PAD_NM = 5;            // and a little time to say it
 export const CLIMB_FL_PER_MIN = 18;         // 1,800 fpm, to guess when a climb reaches a cap
-// How far under the MIT a projected gap has to be before it's worth a word. Replaying a recorded event (KMCO, 9 Oct 2026)
-// the projection was off by about 2 NM (median) up to 5 minutes ahead and 7 NM at 5-10, so the slack grows with time.
-export const MIT_SLACK_NM = 2;
-export const MIT_SLACK_PER_MIN = 0.6;
+// A pair projected under this share of the MIT is listed as a reminder: under 15 for a 20 MIT, under 23 for a 30 (Matt, Dec
+// 2026). The same at any time ahead. Replaying a recorded event (KMCO, 9 Oct 2026) the projection was off by about 2 NM
+// (median) up to 5 minutes ahead and 7 NM at 5-10, so pairs further out than MIT_FIRM_MIN show as less certain.
+export const MIT_REMIND = 0.75;
+export const MIT_FIRM_MIN = 10;
 export const MIT_LEAD_PAST_NM = 80;         // a leader this far past the fix no longer matters
 export const CFR_LEAD_MS = 30 * 60000;      // restrictions starting this soon count
 
@@ -282,15 +283,19 @@ export function loaAlerts(f, pr, env) {
 export function inForce(r, t) { return t >= (r.startAt || 0) && t < (r.stopAt || Infinity); }
 
 /**
- * NTML restrictions this center provides: {alerts, streams: [{id, text, kind, flights, tight, start, stop, active}]}.
- * ships: [{f, pr, passes}] (passes: its route goes through our center). Spacing is the follower's distance from the
- * fix when the leader gets there, at their present ground speeds; a leader already past the fix: the distance between them.
+ * NTML restrictions this center provides: {alerts, streams: [{id, text, kind, nm, remind, flights, pairs, under, min, ...}]}.
+ * flights: airborne, still to leave our center over it; pairs: those projected within the horizon; under: below `remind`;
+ * min: the smallest projected gap {sep, cs, lead, where}.
+ * ships: [{f, pr, passes}] (passes: its route goes through our center). Spacing is the in-trail distance when
+ * the leader reaches the restriction's fix or the edge of our center, whichever comes first (that is where we hand the
+ * stream over), at their present ground speeds; a leader already past it: the distance between them now.
  */
 export function mitAlerts(ships, items, env) {
   const alerts = [], streams = [];
   for (const it of items) {
     if (it.providing !== env.artcc || it.stopAt <= env.now) continue;
-    const st = { id: it.id, text: it.p.text, to: it.requesting, kind: it.p.kind, flights: 0, tight: 0,
+    const st = { id: it.id, text: it.p.text, to: it.requesting, kind: it.p.kind, nm: it.p.nm || null, remind: it.p.nm ? Math.round(it.p.nm * MIT_REMIND) : null,
+      flights: 0, pairs: 0, under: 0, min: null,
       startAt: it.startAt, stopAt: it.stopAt, active: it.startAt <= env.now };
     streams.push(st);
     if (it.p.kind !== "mit") continue;
@@ -305,31 +310,35 @@ export function mitAlerts(ships, items, env) {
         if (!on) continue;
         const d = pr.fixD.has(pt) ? pr.fixD.get(pt) : -distNm(f.lat, f.lon, on.lat, on.lon);
         if (d < -MIT_LEAD_PAST_NM) break;
+        const left = pr.entry == null, line = pr.exit != null && pr.exit < d;
+        const h = left ? 0 : Math.max(0, line ? pr.exit : d);      // nm to where we hand it over
         const kt = speedOf(f), g = it.p.asOne ? "*" : pt;
         if (!groups.has(g)) groups.set(g, []);
-        groups.get(g).push({ s, f, pr, pt, d, kt, t: d / kt * 60, unsure: c == null });
+        groups.get(g).push({ s, f, pr, where: line ? env.artcc + " LINE" : pt, d, kt, t: d / kt * 60, th: h / kt * 60, unsure: c == null });
         break;
       }
     }
     for (const list of groups.values()) {
-      list.sort((a, b) => a.t - b.t);
-      st.flights += list.filter((x) => x.d > 0).length;
+      list.sort((a, b) => a.th - b.th || a.d - b.d);                              // in the order we hand them over
+      st.flights += list.filter((x) => x.d > 0 && x.pr.entry != null).length;
       for (let i = 1; i < list.length; i++) {
         const lead = list[i - 1], x = list[i];
         if (x.d <= 0 || x.pr.entry == null) continue;                          // past the fix, or already out of our center
-        if (!inForce(it, env.now + x.t * 60000)) continue;
-        const sep = lead.d > 0 ? x.d - x.kt * lead.t / 60 : x.d - lead.d;
-        if (sep >= it.p.nm - MIT_SLACK_NM - MIT_SLACK_PER_MIN * Math.max(0, lead.t)) continue;
-        if (x.pr.entry / x.kt * 60 > env.horizonMin || lead.t > env.horizonMin) continue;
+        if (!inForce(it, env.now + x.th * 60000)) continue;
+        if (x.pr.entry / x.kt * 60 > env.horizonMin || lead.th > env.horizonMin) continue;
         if (env.mine && env.shapes && !x.pr.pts.some((p) => p.in && [...env.mine].some((s) => inRings(p.lat, p.lon, env.shapes.get(s))))) continue;
-        st.tight++;
+        const sep = Math.max(0, (x.d - x.kt * lead.th / 60) - (lead.d - lead.kt * lead.th / 60));
+        st.pairs++;
+        if (!st.min || sep < st.min.sep) st.min = { sep, cs: x.f.callsign, lead: lead.f.callsign, where: x.where };
+        if (sep >= st.remind) continue;
+        st.under++;
         // One per aircraft and restriction, whoever is ahead: a pair that swaps order isn't a new problem.
-        if (worst.has(x.f.callsign) && worst.get(x.f.callsign) <= x.t) continue;
-        worst.set(x.f.callsign, x.t);
+        if (worst.has(x.f.callsign) && worst.get(x.f.callsign) <= x.th) continue;
+        worst.set(x.f.callsign, x.th);
         alerts.push({ key: `mit|${it.id}`, cat: "MIT", cs: x.f.callsign, lead: lead.f.callsign,
-          act: Math.max(0, x.pr.entry / x.kt * 60), at: x.t, sep: Math.max(0, Math.round(sep)), need: it.p.nm,
-          status: lead.d <= 0 || lead.t < 10 ? "due" : "verify",
-          text: `${x.pt}: ${Math.max(0, Math.round(sep))} NM BEHIND ${lead.f.callsign}, NEED ${it.p.nm}`,
+          act: Math.max(0, x.pr.entry / x.kt * 60), at: x.th, sep: Math.round(sep), need: it.p.nm,
+          status: lead.th < MIT_FIRM_MIN ? "due" : "verify",
+          text: `${x.where}: ${Math.round(sep)} NM BEHIND ${lead.f.callsign}, NEED ${it.p.nm}`,
           src: [`NTML ${it.requesting}:${it.providing}`], unsure: x.unsure || lead.unsure || !!it.p.note, full: it.p.text });
       }
     }
