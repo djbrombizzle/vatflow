@@ -206,7 +206,7 @@ export function condHolds(t, f, path, resolve, has) {
 
 /**
  * The rules a flight has to meet: [{rule: {op, fl, say, soft, any}, d, where, src, extra}] for loaAlerts.
- * env: {artcc, mine, inner, shapes: Map(sector -> rings), artccAt(lat, lon), resolve(name) -> [lat, lon] | null, dest: [lat, lon] | null, path}
+ * env: {artcc, mine, inner, shapes: Map(sector -> rings), strata: Map(sector -> "low" | "high" | "both"), artccAt(lat, lon), resolve(name) -> [lat, lon] | null, dest: [lat, lon] | null, path}
  */
 export function matchVnas(f, pr, rules, env) {
   const out = [], rt = new Set(String(f.route || "").toUpperCase().split(/[\s.\/]+/));
@@ -237,7 +237,7 @@ export function matchVnas(f, pr, rules, env) {
       ({ d, where } = hits[0]);
     } else if (isCenter(r.to) && !own) d = pr.exit;
     else if (own) {
-      const pass = r.from.map((s) => leaving(pr, env.shapes && env.shapes.get(s))).filter((x) => x != null);
+      const pass = r.from.map((s) => [s, leaving(pr, env.shapes && env.shapes.get(s))]).filter(([s, x]) => x != null && inStratum(env.strata, s, heightAt(f, pr, x))).map(([, x]) => x);
       if (!pass.length) continue;
       d = Math.min(...pass); where = r.from.length === 1 ? `LEAVING ${r.from[0]}` : "SECTOR LINE";
     } else {
@@ -253,7 +253,7 @@ export function matchVnas(f, pr, rules, env) {
     if (rings.length && rings.length === r.from.length) {
       const pts = pr.pts.filter((p) => p.d >= d - OWNER_NM && p.d <= d + 4);
       if (!pts.some((p) => rings.some((x) => inRings(p.lat, p.lon, x)))) continue;
-    } else unsure = true;
+    } else if (r.from.length) unsure = true;
     out.push({ r, d, where, about, unsure });
   }
   return settle(out, env);
@@ -270,6 +270,17 @@ function spot(w, pr, resolve) {
   const p = pr.pts[i], c = Math.cos(ll[0] * Math.PI / 180);
   if ([...w.dir].some((k) => DIRS[k][0] * (p.lat - ll[0]) + DIRS[k][1] * (p.lon - ll[1]) * c < 0)) return null;
   return { d: p.d, where: `${w.nm} NM ${w.dir ? w.dir + " OF" : "FROM"} ${w.fix}` };
+}
+
+/** Roughly how high (hundreds of feet) it is after d NM: climbing to its filed altitude, 3:1 down to the destination. */
+function heightAt(f, pr, d) {
+  const top = Math.max(f.filed || 0, f.alt || 0) || 350;
+  return Math.min(top, (f.alt || 0) + d * 2.5, Math.max(0, pr.total - d) / 3 * 10 + 30);
+}
+/** Could it be in that sector there? Only a sector that is low (or high) everywhere, and a flight well above (below) it, says no. */
+function inStratum(strata, s, h) {
+  const k = strata && strata.get(s);
+  return !k || (k === "low" ? h <= 290 : k === "high" ? h >= 190 : true);
 }
 
 /** Where the path leaves an outline after being in it. */

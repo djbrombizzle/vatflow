@@ -417,6 +417,11 @@ await t("vNAS restrictions: which ones a flight has to meet", async () => {
   assert.deepEqual(gr({ applicableAirports: ["P80 Arrivals"], groupName: "HHOOD#" }, [["HHOOD# STAR", ["KPDX"]]]), [[["KPDX"], [["HHOOD#"]]]]);
   assert.deepEqual(gr({ applicableAirports: ["S46 Arrivals"], route: "KSEA, KTCM" }, []), [[["KSEA", "KTCM"], []]]);
   assert.deepEqual(gr({ applicableAirports: ["DLH", "DLH SATS"] }, []), [[["DLH", "KDLH"], []]], "the part that is known");
+  // Between our own sectors: one that is only low isn't for a flight high above it. No sector named: any of ours.
+  const inn = R({ requestingFacilityId: "ZTL", requestingSectorIds: ["22"], owningSectorIds: ["06"], locationRestriction: null });
+  const st = (k) => txt(run([inn], f(), { inner: true, strata: new Map([["06", k]]) })).length;
+  assert.deepEqual([st("high"), st("low"), st("both")], [1, 0, 1]);
+  assert.deepEqual(txt(run([R({ owningSectorIds: [] })])), [["BDRY", "aob", 230, false]]);
   // Either of two places; not on a STAR it can't take.
   const ei = R({ locationRestriction: { type: "Fix", location: "NOPEE or ABCDE" } });
   assert.deepEqual(txt(run([ei])), [["ABCDE", "aob", 230, false]]);

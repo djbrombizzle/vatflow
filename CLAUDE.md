@@ -211,9 +211,12 @@ is opened once with `?dside` (stored in `vedst_dside_on`; `?dside=0` turns it of
   gets `KEEP_MIN` past the horizon, a MIT alert stays until the whole restriction is back, and `steady` in dside-live holds one for a minute.
   Changing a setting calls `forget()`. Whole center with CENTER typed also shows rows between its own sectors (`inner`); working it alone doesn't.
 - CENTER (`dsCfg.center`, or `?dside=ZJX`): watches a whole center with no position or sign-in. ALL A/C lists every aircraft checked, alert or not.
-- vNAS restrictions (`shared/dside-vnas.js`, OPTIONS `vnas`): for centers in `VNAS_CENTERS` (ZTL, a test) and not in `PACKS`, from the hub's
-  `/hub/vnas-restrictions?artcc=` (vNAS allows only its own sites to read its API in a browser). A rule that can't be checked gets `skip` and is listed as NOT
-  CHECKED; one with a condition we can't read is `unsure` (the `?`). An approach control's boundary with no fix is an estimate (`APPROACH_NM`), also unsure.
+- vNAS restrictions (`shared/dside-vnas.js`, OPTIONS `vnas`): every center in `VNAS_CENTERS` (all but ZJX and ZDC, which are in `PACKS`), from the hub's
+  `/hub/vnas-restrictions?artcc=` (vNAS allows only its own sites to read its API in a browser). The Restrictions window uses the same list and reader
+  (`vnasRule`, `routeHas`, `condHolds`): run both test files after a change. A rule that can't be checked gets `skip` and is listed as NOT CHECKED; one with a
+  condition we can't read is `unsure` (the `?`). A route is taken as coded only when every part looks like a fix, navaid, airway or procedure (`coded`, `WORDS`).
+  An approach control's boundary with no fix is an estimate (`APPROACH_NM`), also unsure. Sector outlines have no altitudes: `strata` only tells low from high.
+- The number left of an alert (`act`, heading ACT IN) is the minutes until something has to be said; `at` is when it reaches the restriction.
 - Tests `node scripts/test-dside.mjs`. Tuning: `node scripts/replay-dside.mjs [--sectors 78,15] [--at 180] [--list]` replays the recorded
   KMCO event of 9 Oct 2026. Run it after changing a threshold and compare the average number of alerts on screen.
 - It reads the raw VATSIM feed the page already has (`lastFeed()` in `edst-plans.js`), not the hub's list, which stops 20 NM outside the center.
