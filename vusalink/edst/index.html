@@ -868,7 +868,7 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-view{white-space:nowrap}
 #dsidemenu #dsCtr{width:52px}
 #dsidemenu .ds-row .x3{grid-column:2/4;color:#d2d2cd;font-size:12px;padding-top:2px}
-#dsidemenu .ds-ac{display:grid;grid-template-columns:54px 92px 48px 116px 92px 1fr;gap:0 8px;padding:2px 8px;border-bottom:1px solid #1a1a1a;color:#8a9088}
+#dsidemenu .ds-ac{display:grid;grid-template-columns:66px 92px 48px 116px 92px 1fr;gap:0 8px;padding:2px 8px;border-bottom:1px solid #1a1a1a;color:#8a9088}
 #dsidemenu .ds-ac.has{color:#f0f0ec;cursor:pointer}
 #dsidemenu .ds-ac.has:hover{background:#151515}
 #dsidemenu .ds-ac.due span:last-child{color:#d8d63f}
@@ -12189,6 +12189,7 @@ const DS_OPTS=[
   ['ODD','cat','EMERGENCY / DISCONNECT','7500, 7600, 7700 and aircraft that vanish in your airspace'],
   ['OFFR','cat','OFF ROUTE','Left its filed route by 30 NM. Chatty in events with unfiled reroutes, so off at first'],
   ['script','tool','WHAT TO SAY','Click an alert for the line to say to the other controller'],
+  ['inner','tool','SECTOR TO SECTOR','With CENTER typed: restrictions between its own sectors too. Off: only what leaves the center'],
   ['rank','tool','URGENT FIRST','Most urgent on top. Off: by time only']];
 const DS_OFF={OFFR:1};
 function dsOpt(k){
@@ -12209,7 +12210,7 @@ const dsideOn=(()=>{
   }
   return !!LS.get('vedst_dside_on',false)&&!listMode();
 })();
-let dsMods=null,dsEng=null,dsRes=DS_NONE,dsMsg='',dsBusy=false,dsAgain=false,dsFocusCs='';
+let dsMods=null,dsEng=null,dsRes=DS_NONE,dsMsg='',dsBusy=false,dsAgain=false,dsCfgRun='',dsFocusCs='';
 // "ZJX", "KZJX" -> "ZJX"; anything else ''.
 function dsCenterId(t){const m=String(t||'').toUpperCase().trim().match(/^K?(Z[A-Z]{2})$/);return m?m[1]:'';}
 function dsSave(){LS.set('vedst_dside',dsCfg);}
@@ -12253,7 +12254,9 @@ async function dsideTick(){
     if((myPosition.callsign||'')&&vnasFeed.controllers.length)refreshMySectors();
     const f=plansMod.lastFeed();
     if(!f.raw||Date.now()-f.at>90000){dsideSet(DS_NONE,'NO TRAFFIC DATA: VATSIM FEED NOT REACHABLE');return;}
-    const res=dsEng.run(f.raw,{mine:dsSectors(art).list,horizonMin:+dsCfg.ahead||20,cats:dsCats(),vnas:vnasFeed.controllers,me:myPosition.callsign,
+    const cfg=JSON.stringify([art,dsSectors(art).list,dsCfg.center,dsCfg.sectors,dsCfg.ahead,dsCats(),dsCfg.tools]);
+    if(cfg!==dsCfgRun){dsCfgRun=cfg;dsEng.forget();}          // a changed setting shows at once
+    const res=dsEng.run(f.raw,{mine:dsSectors(art).list,inner:!!dsCenterId(dsCfg.center)&&dsOpt('inner'),horizonMin:+dsCfg.ahead||20,cats:dsCats(),vnas:vnasFeed.controllers,me:myPosition.callsign,
       freqs:!dsCenterId(dsCfg.center)&&myPosition.freqMhz!=null&&Number.isFinite(myPosition.freqMhz)?{mine:myPosition.freqMhz,of:cs=>pilotFreqs.get(cs)||null}:null,
       tools:{load:dsOpt('load'),loadAt:+dsCfg.loadAt||15,staff:dsOpt('staff'),rank:dsOpt('rank')},
       cleared:cs=>blockAlt[cs]?blockAlt[cs][1]:clearedAlt(cs),
@@ -12334,7 +12337,7 @@ function renderDside(){
       +ac.slice().sort((x,y)=>dsideByCs.has(y.cs)-dsideByCs.has(x.cs)).map(x=>{
         const l=dsideByCs.get(x.cs)||[],st=l.some(a=>a.status==='due')?' due':'';
         return `<div class="ds-ac${l.length?' has'+st:''}" data-dsac="${dsEsc(x.cs)}"><span>${x.entry<0.5?'NOW':Math.round(x.entry)+' MIN'}</span><span>${dsEsc(x.cs)}</span><span>${dsEsc(x.type)}</span><span>${dsEsc(x.dep.replace(/^K/,'')+'-'+x.arr.replace(/^K/,''))}</span><span>${pad3(x.alt)}/${x.filed!=null?pad3(x.filed):'---'}</span>`
-          +`<span>${l.length?dsEsc(l.map(a=>a.text).join(' \u00b7 ')):x.noRoute?'ROUTE NOT READ: NOT CHECKED':'\u2014'}</span></div>`;
+          +`<span>${l.length?dsEsc(l.map(a=>a.text).join(' \u00b7 ')):x.noRoute?'ROUTE NOT READ: NOT CHECKED':x.next?dsEsc(x.next.state==='later'?'LATER: '+x.next.text+' IN '+Math.round(x.next.act):'MEETS '+x.next.text):'\u2014'}</span></div>`;
       }).join('');
   }else list.innerHTML=dsMsg?`<div class="ds-empty">${dsEsc(dsMsg)}</div>`:!n?'<div class="ds-empty">NOTHING COMING UP</div>'
     :dsRes.alerts.map((a,i)=>{

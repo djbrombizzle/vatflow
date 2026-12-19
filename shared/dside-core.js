@@ -20,6 +20,9 @@ export const CLIMB_FL_PER_MIN = 18;         // 1,800 fpm, to guess when a climb 
 // (median) up to 5 minutes ahead and 7 NM at 5-10, so pairs further out than MIT_FIRM_MIN show as less certain.
 export const MIT_REMIND = 0.75;
 export const MIT_FIRM_MIN = 10;
+// An alert on screen stays until it is this far past the horizon, so one sitting on the line doesn't blink. A MIT alert
+// stays, with the gap as it is now, until the gap is back to the whole restriction.
+export const KEEP_MIN = 3;
 export const MIT_LEAD_PAST_NM = 80;         // a leader this far past the fix no longer matters
 export const CFR_LEAD_MS = 30 * 60000;      // restrictions starting this soon count
 
@@ -172,10 +175,11 @@ const recv = (to) => { const l = String(to || "").split("/"); return l.every((x)
 /**
  * Is this SOP row ours to do? The giving sector is ours and the receiving one isn't.
  * Rows between two sectors one controller works go away, so does every internal row when working the whole center.
+ * inner: watching a center, not working it: every sector's rows.
  */
-export function rowIsOurs(row, mine) {
+export function rowIsOurs(row, mine, inner = false) {
   const to = recv(row[5]);
-  if (!mine) return !to.length;
+  if (!mine) return inner || !to.length;
   if (!mine.has(pad2(row[0]))) return false;
   return !(to.length && to.every((s) => mine.has(s)));
 }
@@ -201,7 +205,9 @@ function loaText(rule, where) {
 export function loaAlerts(f, pr, env) {
   if (pr.entry == null) return [];
   const kt = speedOf(f), min = (nm) => nm / kt * 60, cls = engineClass(f.type);
-  if (min(pr.entry) > env.horizonMin) return [];
+  if (min(pr.entry) > env.horizonMin + KEEP_MIN) return [];
+  const kept = (key) => (env.shown && env.shown(f.callsign, key) ? KEEP_MIN : 0);
+  const note = (state, rule, where, act) => env.trace && env.trace(f.callsign, { state, text: loaText(rule, where), act, cat: rule.op === "via" ? "DV" : "LOA" });
   const out = new Map();
   const add = (rule, d, where, src, extra = {}) => {
     const st = altStatus(rule, f), act = min(actNm(rule, f, d));
@@ -211,10 +217,11 @@ export function loaAlerts(f, pr, env) {
         out.set("conf", { key: `conf|${where}|${rule.fl}`, cat: "CONF", cs: f.callsign, act: 0, at: min(d), status: "due", src: [src], cleared: f.cleared, alt: f.alt,
           text: `NOT DESCENDING: ASSIGNED ${fmtFl(f.cleared)}, STILL ${fmtFl(f.alt)}`, unsure: false, off: "", full: `For ${loaText(rule, where)}. ${extra.full || ""}` });
       }
+      note("met", rule, where, act);
       return;
     }
-    if (act > env.horizonMin) return;
     const key = rule.op === "via" ? "loa|via" : `loa|${where}|${rule.op}|${rule.fl}${extra.off ? "|" + extra.off : ""}`;
+    if (Math.max(act, min(pr.entry)) > env.horizonMin + kept(key)) { note("later", rule, where, act); return; }
     const prev = out.get(key);
     if (prev) { if (!prev.src.includes(src)) prev.src.push(src); prev.unsure = prev.unsure && !!extra.unsure; return; }
     out.set(key, { key, cat: rule.op === "via" ? "DV" : "LOA", cs: f.callsign, act, at: min(d), status: st, text: loaText(rule, where),
@@ -229,7 +236,7 @@ export function loaAlerts(f, pr, env) {
   const hit = env.hit ? env.hit(f, pr) : null;
   for (const m of env.sop ? env.sop(f) : []) {
     const row = m.row, from = pad2(row[0]);
-    if (!rowIsOurs(row, env.mine)) continue;
+    if (!rowIsOurs(row, env.mine, env.inner)) continue;
     if (hit && !hit.has(from)) continue;
     const rule = parseAltRule(row[4], cls);
     if (!rule) continue;
@@ -380,13 +387,14 @@ export function mitAlerts(ships, items, env) {
         const lead = list[i - 1], x = list[i];
         if (x.d <= 0 || x.pr.entry == null) continue;                          // past the fix, or already out of our center
         if (!inForce(it, env.now + x.th * 60000)) continue;
-        if (x.pr.entry / x.kt * 60 > env.horizonMin || lead.th > env.horizonMin) continue;
+        const keep = !!(env.shown && env.shown(x.f.callsign, `mit|${it.id}`)), far = env.horizonMin + (keep ? KEEP_MIN : 0);
+        if (x.pr.entry / x.kt * 60 > far || lead.th > far) continue;
         if (env.mine && env.shapes && !x.pr.pts.some((p) => p.in && [...env.mine].some((s) => inRings(p.lat, p.lon, env.shapes.get(s))))) continue;
         const sep = Math.max(0, (x.d - x.kt * lead.th / 60) - (lead.d - lead.kt * lead.th / 60));
         st.pairs++;
         if (!st.min || sep < st.min.sep) st.min = { sep, cs: x.f.callsign, lead: lead.f.callsign, where: x.where };
-        if (sep >= st.remind) continue;
-        st.under++;
+        if (sep < st.remind) st.under++;
+        if (Math.round(sep) >= (keep ? it.p.nm : st.remind)) continue;
         // One per aircraft and restriction, whoever is ahead: a pair that swaps order isn't a new problem.
         if (worst.has(x.f.callsign) && worst.get(x.f.callsign) <= x.th) continue;
         worst.set(x.f.callsign, x.th);
@@ -476,7 +484,13 @@ export function cfrAlerts(ground, items, env) {
  * [{cs, type, dep, arr, alt, filed, entry (minutes, 0 = inside), noRoute}]}. Each flight gets its next LOA restriction only; `more` counts the later ones.
  */
 export function buildDside({ flights = [], ground = [], items = [] }, env) {
-  const alerts = [], ships = [], traffic = [];
+  const alerts = [], ships = [], traffic = [], next = new Map();
+  // What the list of all aircraft says about one without an alert: its next restriction and when, or one it already meets.
+  env = { ...env, trace: (cs, n) => {
+    if (env.cats && env.cats[n.cat] === false) return;
+    const p = next.get(cs);
+    if (!p || (n.state === "later" && (p.state !== "later" || n.act < p.act))) next.set(cs, n);
+  } };
   const want = (a) => !(env.cats && env.cats[a.cat] === false) && !(env.acked && env.acked(a.cs, a.key));
   for (const f of flights) {
     const pr = project(f, env.inside);
@@ -491,12 +505,14 @@ export function buildDside({ flights = [], ground = [], items = [] }, env) {
   const m = mitAlerts(ships, items, env), byCs = new Map();
   for (const a of m.alerts.filter(want)) {           // the soonest fix only: GRNCH after ZJAYX is the same gap
     const b = byCs.get(a.cs);
-    if (!b || a.at < b.at) byCs.set(a.cs, a);
+    const rank = (x) => x.at - (env.shown && env.shown(x.cs, x.key) ? KEEP_MIN : 0);      // don't swap between two fixes
+    if (!b || rank(a) < rank(b)) byCs.set(a.cs, a);
   }
   const rr = rerouteAlerts(ships, ground, items, env);
   for (const s of m.streams) if (rr.found.has(s.id)) s.flights = rr.found.get(s.id);
   alerts.push(...byCs.values(), ...rr.alerts.filter(want), ...cfrAlerts(ground, items, env).filter(want));
   alerts.sort((a, b) => a.act - b.act || a.cs.localeCompare(b.cs));
+  for (const x of traffic) x.next = next.get(x.cs) || null;
   traffic.sort((a, b) => a.entry - b.entry || a.cs.localeCompare(b.cs));
   return { alerts, streams: m.streams, traffic, ships };
 }
