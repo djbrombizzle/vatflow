@@ -68,3 +68,27 @@ assert.deepEqual(r[0], { o: "KATL", toEvent: 5, deps: 6, peakHr: 8 });
 
 assert.equal(pct([1, 2, 3, 4], 0.5), 2.5);
 console.log("event-ground tests passed");
+
+// Replay (scripts/lib/demand-replay.mjs).
+const { calibrate, forecast, actual, toHours, unseenAt } = await import("./lib/demand-replay.mjs");
+// One airborne flight landing at 20, one parked (conn 0, off 30, land 50) and one not connected yet (lands 55).
+const R = [
+  { conn: -100, seen: "gnd", move: -80, off: -70, land: 20 },
+  { conn: 0, seen: "gnd", move: 25, off: 30, land: 50 },
+  { conn: 40, seen: "gnd", move: 45, off: 48, land: 55 },
+];
+const cal = { parked: [30, 40, 50], taxi: [5], unseen: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [i * 15, i * 15 >= 45 ? 0.5 : 0])) };
+// At T=5 (flight time 20): airborne lands at 20 -> bin 1. NOW15: off 20, lands 40 -> bin 2. STATE: median 40, off 45, lands 65 -> bin 4.
+const o5 = { nBins: 5 };
+assert.deepEqual(forecast(R, 5, "NOW15", cal, o5), [0, 1, 1, 0, 0]);
+assert.deepEqual(forecast(R, 5, "STATE", cal, o5), [0, 1, 0, 0, 1]);
+const sp = forecast(R, 5, "SPREAD", cal, o5);
+assert.equal(Math.round(sp.reduce((a, b) => a + b, 0) * 1e6) / 1e6, 2);
+// POPUP scales each bin by 1 / (1 - unseen share at the bin's middle lead).
+forecast(R, 5, "POPUP", cal, o5).forEach((x, i) => assert.ok(Math.abs(x - sp[i] / (1 - unseenAt(cal, (i + 0.5) * 15))) < 1e-9));
+assert.deepEqual(actual(R, 5, o5), [0, 1, 0, 2, 0]);
+assert.deepEqual(toHours([1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 3]), [4, 8, 3]);
+assert.equal(unseenAt(cal, 30), 0);
+assert.equal(unseenAt(cal, 999), 0.5);
+assert.ok(calibrate(F).parked.length > 0);
+console.log("demand replay tests passed");

@@ -12,3 +12,6 @@ departure they made in the window (to anywhere).
 
 Not in StatSim, so not here: the P-time, clearance (squawk), the tuned frequency, prefiles, and pilots who
 connected and never departed. Those need the live recorder.
+
+`node scripts/replay-event-demand.mjs` replays every file here and scores departure-time models against the
+landings that happened (hourly and 15-minute bins), each event calibrated on the others (`scripts/lib/demand-replay.mjs`).
