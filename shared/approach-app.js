@@ -16,7 +16,8 @@ import { traconRules, makeResolver, crossingAlerts, handoffFtFor, trailLimits, t
 import { chartMvaAt, mvaAlerts } from "./approach-mva.js";
 import { approachesFor, wxVsApproaches } from "./approach-minima.js";
 import { parseRestriction } from "./dside-ntml.js";
-import { runwaysFromAtis } from "./atis-runways.js";
+import { setVatsimAtis, atisRunways, ensureDatis } from "./taxi-atis.js";
+import { fetchStations } from "./datis-fetch.js";
 import { parseMetar } from "./cab-view-core.js";
 import { fetchArtccBoundaries, artccForPoint } from "./artcc-scope.js";
 
@@ -34,9 +35,10 @@ const S = {
   tracon: "", name: "", rings: [], airports: [], primary: null, artcc: null, prefixes: [],
   runways: null, fixes: null, navaids: null, resolve: null, approaches: null, mva: null, mvaFac: "",
   rules: { give: [], receive: [], skipped: [], center: null }, rulesErr: "", ntml: [], ntmlErr: "",
-  flights: [], ground: [], online: [], atis: {}, metars: {}, rvr: {}, elev: {}, arrRwys: {},
+  flights: [], ground: [], online: [], atis: {}, metars: {}, rvr: {}, elev: {}, arrRwys: {}, rwySrc: {},
   log: createClimbLog(), seqs: [], out: {}, feedAt: 0, feedErr: "", limits: { ...SPLIT_DEFAULTS }, sel: null,
-  view: { cLat: 0, cLon: 0, nmPerPx: 0.25 }, layers: { mva: true, tags: true, others: false }, timers: []
+  view: { cLat: 0, cLon: 0, nmPerPx: 0.25 }, layers: { mva: true, tags: true, others: false }, timers: [],
+  ceilingFt: +(localStorage.getItem("vatflow_approach_ceiling") || 17000), ntmlAt: 0
 };
 window.approachPage = S;
 
@@ -63,7 +65,7 @@ async function open(id) {
   if (!feat) { $("loading").textContent = `NO TRACON "${id}" IN THE BOUNDARY DATA`; $("loading").classList.add("err"); return; }
   for (const t of S.timers) clearInterval(t);
   S.timers = [];
-  Object.assign(S, { tracon: id, name: feat.properties.name || id, rings: traconRings(feat), seqs: [], out: {}, flights: [], ground: [], atis: {}, metars: {}, rvr: {}, arrRwys: {},
+  Object.assign(S, { tracon: id, name: feat.properties.name || id, rings: traconRings(feat), seqs: [], out: {}, flights: [], ground: [], atis: {}, metars: {}, rvr: {}, arrRwys: {}, rwySrc: {},
     rules: { give: [], receive: [], skipped: [], center: null }, rulesErr: "", ntml: [], mva: null, mvaFac: "", sel: null });
   S.log = createClimbLog();
   localStorage.setItem("vatflow_approach_tracon", id);
@@ -151,11 +153,10 @@ async function pollFeed() {
       const text = (a.text_atis || []).join(" ");
       if (!S.atis[icao] || /_A_ATIS$/.test(a.callsign)) S.atis[icao] = { text, cs: a.callsign, freq: a.frequency };
     }
-    S.arrRwys = {};
-    for (const ap of S.airports) {
-      const t = S.atis[ap.icao];
-      if (t) S.arrRwys[ap.icao] = runwaysFromAtis(t.text, ap.ends.map((e) => e[0])).arr;
-    }
+    // Runways in use: VATFLOW's shared reading (taxi-atis.js), the VATSIM ATIS first, else the FAA D-ATIS
+    setVatsimAtis(j.atis || []);
+    readRunways();
+    for (const ap of datisFields()) ensureDatis(ap.icao, ap.ends.map((e) => e[0])).then((got) => { if (got && id === S.tracon) { readRunways(); compute(); render(); } });
     // positions open in the TRACON: <prefix>_..._APP / _DEP
     const pre = new Set(S.prefixes.concat(S.airports.map((a) => a.icao.replace(/^K/, ""))));
     S.online = (j.controllers || []).filter((c) => /_(APP|DEP)$/.test(c.callsign) && pre.has(c.callsign.split("_")[0]) && c.facility === 5)
@@ -165,12 +166,45 @@ async function pollFeed() {
   render();
 }
 
+/**
+ * Fields worth asking for a D-ATIS: the ones on atis.info's station list. Most satellites have none, and asking each
+ * one costs a burst of failed requests.
+ */
+let datisStations = null, stationsAsked = false;
+function datisFields() {
+  const prim = new Set(S.prefixes.flatMap((p) => ["K" + p, "P" + p, p]));
+  if (!stationsAsked) { stationsAsked = true; fetchStations().then((l) => { if (l && l.length) datisStations = new Set(l); }).catch(() => 0); }
+  const listed = (a) => datisStations.has(a.icao) || datisStations.has(a.icao.replace(/^K/, ""));
+  // until the station list is in: the main fields and any with a long runway (where D-ATIS usually is)
+  return S.airports.filter((a) => (datisStations ? listed(a) : prim.has(a.icao) || a.longestFt >= 8000));
+}
+
+function readRunways() {
+  S.arrRwys = {}; S.rwySrc = {};
+  for (const ap of S.airports) {
+    const r = atisRunways(ap.icao, ap.ends.map((e) => e[0]));
+    // a departure-only reading still tells the flow: land on those when no arrival runway is named
+    const arr = r.arr.length ? r.arr : r.dep;
+    if (arr.length) { S.arrRwys[ap.icao] = arr; S.rwySrc[ap.icao] = r.label + (r.code ? " " + r.code : "") + (r.arr.length ? "" : " (DEP RWYS)"); continue; }
+    // no ATIS names a runway: land into a wind of 5 kt or more (true headings both); calm = the flow traffic lines up on
+    const m = S.metars[ap.icao] && parseMetar(S.metars[ap.icao]);
+    if (m && m.windDir != null && m.windKt >= 5) {
+      // the ends best lined up with the wind (and their parallels), not every end with a headwind
+      const off = (e) => Math.abs(((e[3] - m.windDir + 540) % 360) - 180);
+      const best = Math.min(...ap.ends.map(off));
+      const into = best < 90 ? ap.ends.filter((e) => off(e) <= best + 15).map((e) => e[0]) : [];
+      if (into.length) { S.arrRwys[ap.icao] = into; S.rwySrc[ap.icao] = `NO ATIS: INTO THE WIND ${String(m.windDir).padStart(3, "0")}/${m.windKt}`; }
+    }
+  }
+}
+
 async function pollMetars() {
   const ids = S.airports.map((a) => a.icao);
   if (!ids.length) return;
   try {
     const t = await getText("https://metar.vatsim.net/metar.php?id=" + ids.join(","));
     for (const line of t.split("\n").map((l) => l.trim()).filter(Boolean)) S.metars[line.split(" ")[0]] = line;
+    readRunways(); compute();
   } catch (_) { /* keeps the last */ }
   render();
 }
@@ -197,8 +231,10 @@ async function pollVnas() {
 async function pollNtml() {
   try {
     const j = await getJson(`${HUB}/hub/ntml`);
-    S.ntml = (j.items || []).map((x) => ({ ...x, p: parseRestriction(x.restriction) })); S.ntmlErr = "";
+    S.ntml = (j.items || []).map((x) => ({ ...x, p: parseRestriction(x.restriction) })); S.ntmlAt = Date.now();
+    S.ntmlErr = j.enabled === false ? "NTML IS OFF ON THE HUB" : j.error ? "NTML: " + j.error : "";
   } catch (_) { S.ntmlErr = "NTML NOT REACHABLE"; }
+  render();
 }
 
 /* ---------------------------------------------------------------- the tools */
@@ -241,7 +277,8 @@ function render() {
   $("stat").textContent = S.feedErr || (S.feedAt ? `FEED ${fmtZ(S.feedAt)} · ${S.flights.length} AIRBORNE · ${S.ground.length} ON THE GROUND` : "LOADING…");
   $("stat").classList.toggle("err", !!S.feedErr);
   $("online").textContent = S.online.length ? S.online.map((o) => `${o.callsign} ${o.freq}`).join(" · ") : "NO APPROACH POSITION ONLINE";
-  renderSeq(); renderCenter(); renderDeps(); renderWx(); renderMva(); renderSplit();
+  renderSeq(); renderCenter(); renderNtml(); renderDeps(); renderWx(); renderMva(); renderSplit();
+  $("ceilVal").textContent = S.ceilingFt >= 30000 ? "ALL" : fl3(S.ceilingFt);
   const n = (S.out.center || []).length + (S.out.climb || []).length + (S.out.trail || []).length + (S.out.mva || []).length;
   document.title = (n ? `(${n}) ` : "") + `Approach ${S.tracon} — VATFLOW`;
   draw();
@@ -256,7 +293,7 @@ function renderSeq() {
   let n = 0, html = "";
   for (const s of S.seqs) {
     if (!s.runways.some((r) => r.list.length)) continue;
-    const rwSrc = (S.arrRwys[s.icao] || []).length ? "ATIS" : "BY TRAFFIC";
+    const rwSrc = S.rwySrc[s.icao] || "NO ATIS: BY TRAFFIC";
     html += `<div class="sub">${s.icao} <span class="muted">LANDING ${s.runways.map((r) => r.id).join(" ") || "?"} (${rwSrc})</span></div>`;
     for (const rw of s.runways) {
       if (!rw.list.length) continue;
@@ -286,9 +323,31 @@ function renderCenter() {
   const lines = (list, give) => list.map((x) => `<li>${give ? "→ " + esc(x.to) : "← " + esc(x.owner)}${(give ? x.toSectors : x.from).length ? " " + esc((give ? x.toSectors : x.from).join("/")) : ""}: ${esc(x.text)}${x.mit ? ` <b>${x.mit} MIT</b>` : ""}</li>`).join("");
   html += `<details><summary>LOA FROM vNAS (${S.artcc || "?"}): WE GIVE ${r.give.length} · WE GET ${r.receive.length}${r.skipped.length ? ` · ${r.skipped.length} NOT CHECKED` : ""}</summary>`
     + `<ul class="rules">${lines(r.give, true)}${lines(r.receive, false)}${r.skipped.map((s) => `<li class="muted">NOT CHECKED (${esc(s.why)}): ${esc(s.text)}</li>`).join("")}</ul></details>`;
-  const ntml = S.ntml.filter((x) => x.providing === S.tracon || x.requesting === S.tracon);
-  if (ntml.length) html += `<div class="sub">NTML</div>` + ntml.map((x) => `<div>${esc(x.providing)} → ${esc(x.requesting)}: ${esc(x.restriction)}${x.p.kind === "raw" ? ' <span class="muted">(NOT CHECKED)</span>' : ""}</div>`).join("");
   $("ctrBody").innerHTML = html;
+}
+
+/** NTML from the hub (the vATCSCC Discord channel, ntml-discord.js on the hub): what this TRACON and its center have to give or get. */
+function renderNtml() {
+  const now = Date.now(), up = (x) => String(x || "").toUpperCase();
+  const ours = new Set(S.airports.map((a) => a.icao));
+  const covers = (p) => (p.dests || []).some((d) => ours.has(d) || ours.has("K" + d));
+  const rows = S.ntml.filter((x) => !(x.stopAt <= now)).map((x) => {
+    const prov = up(x.providing), req = up(x.requesting);
+    const role = prov === S.tracon ? "WE GIVE" : req === S.tracon ? "WE GET" : prov === S.artcc || req === S.artcc ? (covers(x.p) ? "OUR FIELDS" : "CENTER") : covers(x.p) ? "OUR FIELDS" : "";
+    return role ? { x, role, prov, req } : null;
+  }).filter(Boolean);
+  const rank = { "WE GIVE": 0, "WE GET": 1, "OUR FIELDS": 2, CENTER: 3 };
+  rows.sort((a, b) => rank[a.role] - rank[b.role] || (a.x.startAt || 0) - (b.x.startAt || 0));
+  head("ntml", "NTML", rows.length, rows.some((r) => r.role === "WE GIVE") ? "hot" : "");
+  const hhmm = (t) => (t ? fmtZ(t) : "");
+  let html = S.ntmlErr ? `<div class="bad">${esc(S.ntmlErr)}</div>` : "";
+  html += rows.length ? rows.map(({ x, role, prov, req }) => {
+    const live = !x.startAt || x.startAt <= now;
+    return `<div class="al ${role === "WE GIVE" ? "warn" : ""}"><span class="chip tag">${role}</span> <b>${esc(prov)} → ${esc(req)}</b> ${esc(up(x.restriction))}`
+      + ` <span class="muted">${live ? "UNTIL " + hhmm(x.stopAt) : hhmm(x.startAt) + "-" + hhmm(x.stopAt)}${x.p.kind === "raw" ? " · NOT CHECKED" : ""}</span></div>`;
+  }).join("") : `<div class="none">NO NTML LOGGED FOR ${esc(S.tracon)}${S.artcc ? " OR " + esc(S.artcc) : ""}</div>`;
+  html += `<div class="foot muted">FROM THE vATCSCC NTML DISCORD CHANNEL${S.ntmlAt ? ", CHECKED " + fmtZ(S.ntmlAt) : ""}. MIT WE GIVE IS CHECKED UNDER DEPARTURES.</div>`;
+  $("ntmlBody").innerHTML = html;
 }
 
 function renderDeps() {
@@ -323,6 +382,7 @@ function renderWx() {
     const rws = (S.arrRwys[a.icao] && S.arrRwys[a.icao].length ? S.arrRwys[a.icao] : (S.seqs.find((s) => s.icao === a.icao) || { runways: [] }).runways.map((r) => r.id));
     const ai = at ? atisInfo(at.text) : null;
     html += `<div class="sub">${a.icao} ${ai && ai.letter ? `<span class="chip">ATIS ${ai.letter}</span>` : ""} <span class="muted">${esc(raw || "NO METAR")}</span></div>`;
+    html += `<div class="muted">RUNWAYS ${S.arrRwys[a.icao] ? esc(S.arrRwys[a.icao].join(" ")) + " FROM " + esc(S.rwySrc[a.icao]) : "NOT IN AN ATIS: BY TRAFFIC"}</div>`;
     for (const x of al) { if (x.kind !== "NO_ATIS") hot++; html += `<div class="al ${x.kind === "ALTIMETER" ? "bad" : "warn"}">${esc(x.text)}</div>`; }
     if (!m || !S.approaches) continue;
     const mvaFt = S.mva ? (chartMvaAt(S.mva, a.lat, a.lon) || {}).ft : null;
@@ -416,10 +476,16 @@ function draw() {
     }
     const [ax, ay] = proj(a.lat, a.lon);
     g.fillStyle = "#6f8090"; g.fillText(a.icao, ax + 6, ay - 6);
+    if (S.arrRwys[a.icao]) { g.fillStyle = "#5fd38d"; g.fillText(`LDG ${S.arrRwys[a.icao].join(" ")} · ${S.rwySrc[a.icao]}`, ax + 6, ay - 18); }
   }
   g.lineWidth = 1; g.setLineDash([6, 5]); g.strokeStyle = "rgba(90,200,140,0.55)";
-  for (const s of S.seqs) for (const rw of s.runways) {
-    if (!rw.thr) continue;
+  const finals = [];
+  for (const a of S.airports) {
+    const seq = S.seqs.find((s) => s.icao === a.icao);
+    if (seq && seq.runways.length) seq.runways.forEach((rw) => rw.thr && finals.push(rw));
+    else for (const id of S.arrRwys[a.icao] || []) { const e = a.ends.find((x) => x[0] === id); if (e) finals.push({ id, thr: [e[1], e[2]], hdg: e[3] }); }
+  }
+  for (const rw of finals) {
     const h0 = ((rw.hdg + 180) * Math.PI) / 180, k = Math.cos((rw.thr[0] * Math.PI) / 180);
     const far = [rw.thr[0] + (Math.cos(h0) * 15) / 60, rw.thr[1] + (Math.sin(h0) * 15) / 60 / k];
     const [x1, y1] = proj(rw.thr[0], rw.thr[1]), [x2, y2] = proj(far[0], far[1]);
@@ -436,6 +502,7 @@ function draw() {
   for (const f of S.flights) {
     const arr = ours.has(f.arr), dep = ours.has(f.dep) && !arr;
     if (!arr && !dep && !S.layers.others) continue;
+    if (S.ceilingFt < 30000 && f.alt > S.ceilingFt && !hot.has(f.callsign) && S.sel !== f.callsign) continue;     // above the ceiling: hidden, unless alerting or picked
     const [x, y] = proj(f.lat, f.lon);
     if (x < -50 || y < -50 || x > w + 50 || y > h + 50) continue;
     const col = hot.get(f.callsign) || (S.sel === f.callsign ? "#fff36b" : arr ? "#5fd38d" : dep ? "#5cc8ff" : "#7c8792");
@@ -495,6 +562,11 @@ function wire() {
   document.addEventListener("change", (e) => {
     const k = e.target.dataset && e.target.dataset.k;
     if (k) { const v = parseInt(e.target.value, 10); if (v > 0) { S.limits[k] = v; compute(); render(); } }
+  });
+  $("ceil").value = String(Math.min(30000, S.ceilingFt));
+  $("ceil").addEventListener("input", (e) => {
+    S.ceilingFt = +e.target.value; localStorage.setItem("vatflow_approach_ceiling", String(S.ceilingFt));
+    $("ceilVal").textContent = S.ceilingFt >= 30000 ? "ALL" : fl3(S.ceilingFt); draw();
   });
   window.addEventListener("resize", draw);
   for (const b of document.querySelectorAll("[data-layer]")) b.classList.toggle("on", !!S.layers[b.dataset.layer]);
