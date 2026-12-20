@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBFM Timeline (TGUI) - VATFLOW</title>
+<style>
+  :root { --bg: #000; --pan: #15181c; --line: #4a4f57; --txt: #d8dde4; --dim: #8b929c; --unf: #f4e04d; --frz: #4aa8ff; --bad: #ff4d4d; --ok: #39d353; --blk: #7a5cff;
+          --mono: "Consolas", "Lucida Console", ui-monospace, Menlo, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); font: 12px var(--mono); overflow: hidden; }
+  button, select, input { font: 12px var(--mono); background: #23272e; color: var(--txt); border: 1px solid #555c66; padding: 2px 7px; border-radius: 2px; }
+  button:hover { background: #2f3540; cursor: pointer; }
+  button.on { background: #1f4f86; border-color: #4aa8ff; }
+  #top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 8px; background: var(--pan); border-bottom: 1px solid var(--line); }
+  #top .sim { color: #ffb347; font-weight: bold; letter-spacing: .5px; }
+  .chip { padding: 2px 7px; border: 1px solid #555c66; border-radius: 9px; white-space: nowrap; }
+  .chip.ok { color: var(--ok); border-color: #2a7a3a; } .chip.warn { color: #ffb347; border-color: #8a6420; } .chip.bad { color: var(--bad); border-color: #8a2a2a; }
+  #top .sp { flex: 1; }
+  #practice { display: none; padding: 3px 8px; background: #5a3d00; color: #ffd27a; text-align: center; font-weight: bold; }
+  #warn { padding: 2px 8px; min-height: 18px; color: #ffb347; background: #101214; border-bottom: 1px solid #22262b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #warn .c { color: var(--bad); }
+  #main { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; }
+  #lines { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; min-height: 200px; }
+  .tl { flex: 1 0 210px; display: flex; flex-direction: column; border-right: 1px solid #22262b; min-width: 210px; }
+  .tlh { padding: 3px 4px; background: #0d1014; border-bottom: 1px solid var(--line); text-align: center; cursor: context-menu; user-select: none; line-height: 1.35; }
+  .tlh b { color: #fff; font-size: 13px; }
+  .tlh .off { color: var(--bad); } .tlh .met { color: var(--ok); }
+  .tlb { flex: 1; position: relative; }
+  .tlb svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  svg text { font: 11px var(--mono); dominant-baseline: middle; user-select: none; }
+  .tag { cursor: pointer; }
+  .tag.sel rect.hl, .tag.hit rect.hl { stroke: #fff; stroke-width: 1.5; fill: rgba(255,255,255,.12); }
+  .tag rect.hl { fill: transparent; }
+  #load { height: 170px; border-top: 1px solid var(--line); background: #07090b; position: relative; display: flex; }
+  #load.hide { display: none; }
+  #loadSide { width: 170px; padding: 6px; border-right: 1px solid #22262b; line-height: 1.6; }
+  #loadSvgWrap { flex: 1; position: relative; }
+  #loadSvgWrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #menu { position: fixed; z-index: 50; background: #1b1f25; border: 1px solid #6b7480; min-width: 220px; box-shadow: 2px 3px 10px #000; display: none; }
+  #menu div { padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+  #menu div:hover { background: #2a5b93; }
+  #menu div.h { color: var(--dim); cursor: default; border-bottom: 1px solid #333; } #menu div.h:hover { background: none; }
+  #menu div.x { color: #777; cursor: default; } #menu div.x:hover { background: none; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 60; display: none; align-items: center; justify-content: center; }
+  .modal .box { background: #1b1f25; border: 1px solid #6b7480; padding: 12px 14px; min-width: 330px; max-width: 760px; max-height: 80vh; overflow: auto; }
+  .modal h3 { margin: 0 0 8px; font-size: 13px; color: #fff; }
+  .modal label { display: block; margin: 6px 0; } .modal label span { display: inline-block; width: 140px; color: var(--dim); }
+  .modal .btns { margin-top: 10px; text-align: right; display: flex; gap: 6px; justify-content: flex-end; }
+  .modal table { border-collapse: collapse; width: 100%; } .modal td, .modal th { padding: 2px 6px; border-bottom: 1px solid #2a2e35; text-align: left; white-space: nowrap; }
+  #drag { position: fixed; z-index: 40; pointer-events: none; background: #1b1f25; border: 1px solid var(--frz); padding: 4px 8px; display: none; }
+  #err { padding: 20px; color: var(--bad); display: none; }
+</style>
+</head>
+<body>
+<div id="main">
+  <div id="top">
+    <span class="sim" title="Not an FAA product. Estimates from the VATSIM feed for training and events.">VATFLOW TBFM: SIMULATION AID</span>
+    <select id="apt" title="Airport"></select>
+    <select id="cfg" title="Runway configuration"></select>
+    <label title="Timeline window">WIN <select id="win"><option>30</option><option>45</option><option selected>60</option><option>90</option><option>120</option></select></label>
+    <button id="btnMeter" title="Metering on or off for the whole airport">METERING</button>
+    <button id="btnLines" title="Choose the timelines">TIMELINES</button>
+    <input id="search" placeholder="FIND ACID" size="9" title="Highlights the flight on the timelines and the PGUI">
+    <span class="sp"></span>
+    <span id="chipLevel" class="chip">HUB</span>
+    <span id="chipAge" class="chip">FEED</span>
+    <span id="clock" class="chip"></span>
+    <button id="btnPractice" title="Try the tools without changing the shared schedule">PRACTICE</button>
+    <button id="btnSign">SIGN IN</button>
+    <button id="btnResAll" title="Recalculate every STA, frozen ones too (asks first)">RESCHEDULE ALL</button>
+    <button id="btnLoad" class="on">LOAD</button>
+    <button id="btnLog">LOG</button>
+    <button id="btnPgui">PGUI ↗</button>
+    <button id="btnAwd">AWD ↗</button>
+  </div>
+  <div id="practice">PRACTICE: changes stay in this browser and are not shared</div>
+  <div id="warn"></div>
+  <div id="err"></div>
+  <div id="lines"></div>
+  <div id="load">
+    <div id="loadSide">
+      <div><b>LOAD (next hour)</b></div>
+      <div>FLOW <select id="loadCsp"></select></div>
+      <div><span style="color:#8b929c">□</span> ETA &nbsp; <span style="color:#4aa8ff">■</span> STA</div>
+      <div><span style="color:#ff4d4d">—</span> ACCEPTANCE</div>
+      <div id="loadCur" style="color:#fff"></div>
+    </div>
+    <div id="loadSvgWrap"><svg id="loadSvg"></svg></div>
+  </div>
+</div>
+<div id="menu"></div>
+<div id="drag"></div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+
+<script type="module">
+import { createTbfmEngine, ERRORS } from "./shared/tbfm-live.js";
+import { loadBins, fmtDelay, activeConfig, rateAt } from "./shared/tbfm-core.js";
+import { initVatflowAuth, isSignedIn, login, authStatusLabel } from "./shared/vatflow-auth.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const qs = new URLSearchParams(location.search);
+const APT = (qs.get("apt") || localStorage.getItem("vatflow.tbfm.apt") || "KATL").toUpperCase();
+const MIN = 60e3;
+const LS_LINES = "vatflow.tbfm.lines." + APT;
+const z = (t, sec = false) => { const d = new Date(t); const h = String(d.getUTCHours()).padStart(2, "0"), m = String(d.getUTCMinutes()).padStart(2, "0"); return sec ? `${h}:${m}:${String(d.getUTCSeconds()).padStart(2, "0")}` : `${h}${m}`; };
+
+let winMin = +($("win").value = qs.get("win") || localStorage.getItem("vatflow.tbfm.win") || "60");
+let search = "", hits = new Set(), dragging = null, loadCursor = null;
+let lineSel = null; try { lineSel = JSON.parse(localStorage.getItem(LS_LINES)); } catch (_) {}
+
+/* ---------- airport list ---------- */
+fetch("data/tbfm/index.json").then((r) => r.json()).catch(() => ["KATL"]).then((list) => {
+  if (!list.includes(APT)) list.unshift(APT);
+  $("apt").innerHTML = list.map((a) => `<option ${a === APT ? "selected" : ""}>${a}</option>`).join("");
+});
+$("apt").onchange = () => { localStorage.setItem("vatflow.tbfm.apt", $("apt").value); location.search = "?apt=" + $("apt").value; };
+$("win").onchange = () => { winMin = +$("win").value; localStorage.setItem("vatflow.tbfm.win", winMin); draw(); };
+$("btnPgui").onclick = () => window.open("tbfm-pgui.html?apt=" + APT, "vatflow-pgui-" + APT);
+$("btnAwd").onclick = () => window.open("awd.html?apt=" + APT, "vatflow-awd");
+$("btnLoad").onclick = () => { $("load").classList.toggle("hide"); $("btnLoad").classList.toggle("on"); draw(); };
+$("search").oninput = () => { search = $("search").value.trim().toUpperCase(); draw(); };
+$("search").onkeydown = (e) => { if (e.key === "Enter" && hits.size) E.select([...hits][0], true); };
+
+/* ---------- engine ---------- */
+const E = createTbfmEngine({ apt: APT, onUpdate: () => { if (!dragging) draw(); } });
+window.vatflowTbfm = E; // for the browser console
+E.start().then(() => { if (E.error) { $("err").style.display = "block"; $("err").textContent = E.error; } });
+initVatflowAuth().then(signLabel).catch(signLabel);
+function signLabel() { $("btnSign").textContent = isSignedIn() ? authStatusLabel() : "SIGN IN"; }
+$("btnSign").onclick = () => { if (!isSignedIn()) login(location.pathname + location.search); };
+$("btnPractice").onclick = () => { E.setPractice(!E.practice); };
+$("btnMeter").onclick = () => {
+  const on = E.view && E.view.metering === false;
+  act({ op: "metering", on }, `Metering ${on ? "ON" : "OFF"} for ${APT}`);
+};
+$("btnResAll").onclick = async () => {
+  const n = E.result ? E.result.flights.filter((f) => f.frozen && !f.manual).length : 0;
+  if (await confirmBox("RESCHEDULE ALL", `Recalculate every STA at ${APT}, including ${n} frozen flight(s)? Controllers may already have issued these times.`)) act({ op: "resched-all" }, "Reschedule all");
+};
+$("btnLog").onclick = showLog;
+$("cfg").onchange = () => act({ op: "config", runwayConfig: $("cfg").value }, "Runway configuration " + $("cfg").value);
+
+async function act(m, what) {
+  if (!E.canControl()) { flash(E.hubStatus === "ok" ? "VIEW ONLY: " + ERRORS.denied + ". Use PRACTICE to try it." : "HUB OFFLINE: use PRACTICE to try it in this browser."); return { ok: false }; }
+  const r = await E.op(m);
+  if (!r.ok) flash(`${what}: ${ERRORS[r.error] || r.error || "refused"}`);
+  return r;
+}
+let flashT = 0;
+function flash(t) { $("warn").innerHTML = `<span class="c">${esc(t)}</span>`; flashT = Date.now() + 6000; }
+
+/* ---------- timelines ---------- */
+function columns() {
+  if (!E.A || !E.config) return [];
+  const ac = activeConfig(E.config);
+  const all = [...Object.keys(E.A.meterFixes).map((k) => ({ csp: k, kind: "mf" })), ...ac.arrivals.map((r) => ({ csp: r, kind: "rwy" }))];
+  return lineSel ? all.filter((c) => lineSel.includes(c.csp)) : all;
+}
+$("btnLines").onclick = (e) => {
+  if (!E.A || !E.config) return;
+  const ac = activeConfig(E.config);
+  const all = [...Object.keys(E.A.meterFixes), ...ac.arrivals];
+  const cur = new Set(columns().map((c) => c.csp));
+  menu(e, [{ h: "TIMELINES" }, ...all.map((k) => ({ t: `${cur.has(k) ? "☑" : "☐"} ${k}`, f: () => {
+    cur.has(k) ? cur.delete(k) : cur.add(k);
+    lineSel = all.filter((x) => cur.has(x));
+    localStorage.setItem(LS_LINES, JSON.stringify(lineSel));
+    draw();
+  } })), { t: "SHOW ALL", f: () => { lineSel = null; localStorage.removeItem(LS_LINES); draw(); } }]);
+};
+
+function draw() {
+  tick();
+  const V = E.view;
+  if (!V || !E.config) { $("warn").innerHTML = `<span style="color:#8b929c">${E.error ? "" : "Loading navigation data, winds and the VATSIM feed… (no schedule until routes can be expanded)"}</span>`; return; }
+  $("practice").style.display = E.practice ? "block" : "none";
+  $("btnPractice").classList.toggle("on", E.practice);
+  $("btnMeter").textContent = V.metering === false ? "METERING OFF" : "METERING ON";
+  $("btnMeter").classList.toggle("on", V.metering !== false);
+  const cfgs = Object.keys(E.A.runwayConfigs || {});
+  const curCfg = activeConfig(E.config).name;
+  if ($("cfg").dataset.v !== cfgs.join() + curCfg) { $("cfg").innerHTML = cfgs.map((c) => `<option ${c === curCfg ? "selected" : ""}>${c}</option>`).join(""); $("cfg").dataset.v = cfgs.join() + curCfg; }
+  // warnings strip
+  if (Date.now() > flashT) {
+    const w = [...V.conflicts.map((c) => `<span class="c">CONFLICT ${esc(c.text)}</span>`), ...V.warnings.map(esc)];
+    $("warn").innerHTML = w.length ? w.join(" &nbsp;|&nbsp; ") : `<span style="color:#5d646e">${E.feedAt ? `${V.flights.length} arrivals scheduled · ${APT} ${esc(V.runwayConfig)}` : "Loading the VATSIM feed and navigation data…"}</span>`;
+  }
+  hits = new Set(search ? V.flights.filter((f) => f.id.includes(search)).map((f) => f.id) : []);
+  const cols = columns();
+  const host = $("lines");
+  if (host.dataset.cols !== cols.map((c) => c.csp).join()) {
+    host.innerHTML = cols.map((c) => `<div class="tl" data-csp="${c.csp}" data-kind="${c.kind}"><div class="tlh"></div><div class="tlb"><svg></svg></div></div>`).join("");
+    host.dataset.cols = cols.map((c) => c.csp).join();
+    for (const el of host.querySelectorAll(".tl")) wireLine(el);
+  }
+  for (const el of host.querySelectorAll(".tl")) drawLine(el, el.dataset.csp, el.dataset.kind);
+  drawLoad();
+}
+
+function tick() {
+  $("clock").textContent = z(Date.now(), true) + "Z";
+  const lv = $("chipLevel");
+  lv.textContent = E.levelText();
+  lv.className = "chip " + (E.practice ? "warn" : E.hubStatus !== "ok" ? "bad" : E.level === "view" ? "warn" : "ok");
+  const age = E.view && E.view.feedAt ? Math.round((Date.now() - E.view.feedAt) / 1000) : null;
+  const ag = $("chipAge");
+  ag.textContent = age == null ? "FEED …" : `FEED ${age}s`;
+  ag.className = "chip " + (age == null ? "" : age > 90 || E.feedOk === false ? "bad" : age > 45 ? "warn" : "ok");
+  ag.title = E.feedOk === false ? "The last VATSIM feed request failed; positions are projected from the last good one" : "Age of the VATSIM data";
+}
+setInterval(tick, 1000);
+
+function geom(svg) {
+  const r = svg.getBoundingClientRect();
+  const H = r.height, W = r.width, top = 8, bot = H - 10;
+  const t0 = Date.now() - 2 * MIN, t1 = Date.now() + winMin * MIN;
+  const y = (t) => bot - ((t - t0) / (t1 - t0)) * (bot - top);
+  const tAt = (py) => t0 + ((bot - py) / (bot - top)) * (t1 - t0);
+  return { W, H, top, bot, t0, t1, y, tAt, ax: W / 2 };
+}
+
+/** Spread tags so they don't overlap: each keeps its time position when it can, leader lines show where it belongs. */
+function spread(items, top, bot, h = 13) {
+  items.sort((a, b) => b.y - a.y);
+  let last = Infinity;
+  for (const it of items) { it.ty = Math.min(it.y, last - h); last = it.ty; }
+  // If the top ran out of room, push down from the top.
+  let lim = top + h / 2;
+  for (let i = items.length - 1; i >= 0; i--) { if (items[i].ty < lim) items[i].ty = lim; lim = items[i].ty + h; }
+  return items;
+}
+
+function flightsFor(csp, kind) {
+  return E.view.flights.filter((f) => (kind === "mf" ? f.mf === csp : f.rwy === csp));
+}
+function tagText(f, kind) {
+  const d = fmtDelay(kind === "mf" ? f.delay : f.delayRwy);
+  return { d, s: `${f.acid}${f.manual ? " M" : ""}${f.popup ? " P" : ""}${f.status === "gone" ? " D" : ""}` };
+}
+
+function drawLine(el, csp, kind) {
+  const V = E.view, C = E.config;
+  const svg = el.querySelector("svg");
+  const g = geom(svg);
+  const now = Date.now();
+  const rate = kind === "mf" ? rateAt(C.mfRate[csp], now) : rateAt(C.rwyRate[csp], now);
+  const off = kind === "mf" && (V.meteringOff || []).includes(csp);
+  const mit = kind === "mf" ? (C.mit[csp] ?? C.mitNm) : null;
+  el.querySelector(".tlh").innerHTML = `<b>${csp}</b> ${kind === "mf" ? "MF" : "RWY"}<br>${rate != null ? `RATE ${rate}/HR` : "NO RATE"}${mit != null ? ` · ${mit} MIT` : " · WAKE SEP"}<br>${kind === "mf" ? (off ? '<span class="off">UNMETERED</span>' : '<span class="met">METERING</span>') : (activeConfig(C).arrivals.includes(csp) ? '<span class="met">ACTIVE</span>' : '<span class="off">NOT ACTIVE</span>')}`;
+  const p = [];
+  // blocked intervals
+  for (const b of V.blocked.filter((b) => b.csp === csp)) {
+    const ya = Math.max(g.top, g.y(b.to)), yb = Math.min(g.bot, g.y(b.from));
+    if (yb > ya) p.push(`<rect x="${g.ax + 1}" y="${ya}" width="${g.W / 2 - 4}" height="${yb - ya}" fill="url(#hatch)" stroke="#7a5cff" data-block="${b.id}"><title>BLOCKED ${z(b.from)}–${z(b.to)}Z (right-click to remove)</title></rect>`);
+  }
+  // axis and ticks
+  p.push(`<line x1="${g.ax}" y1="${g.top}" x2="${g.ax}" y2="${g.bot}" stroke="#9aa3ad"/>`);
+  for (let t = Math.ceil(g.t0 / MIN) * MIN; t <= g.t1; t += MIN) {
+    const mm = new Date(t).getUTCMinutes();
+    const yy = g.y(t);
+    if (mm % 5 === 0) {
+      p.push(`<line x1="${g.ax - 6}" y1="${yy}" x2="${g.ax + 6}" y2="${yy}" stroke="#9aa3ad"/>`);
+      if (mm % 10 === 0) p.push(`<text x="${g.ax}" y="${yy - 7}" fill="#9aa3ad" text-anchor="middle" font-size="10">${z(t)}</text>`);
+    } else p.push(`<line x1="${g.ax - 3}" y1="${yy}" x2="${g.ax + 3}" y2="${yy}" stroke="#5d646e"/>`);
+  }
+  p.push(`<line x1="0" y1="${g.y(now)}" x2="${g.W}" y2="${g.y(now)}" stroke="#39d353" stroke-dasharray="3 3"/>`);
+  const fl = flightsFor(csp, kind);
+  const inWin = (t) => t != null && t >= g.t0 && t <= g.t1;
+  const etaT = (f) => (kind === "mf" ? f.eta.mf : f.eta.rwy), staT = (f) => f.sta ? (kind === "mf" ? f.sta.mf : f.sta.rwy) : null;
+  const left = spread(fl.filter((f) => inWin(etaT(f))).map((f) => ({ f, y: g.y(etaT(f)) })), g.top, g.bot);
+  const right = spread([
+    ...fl.filter((f) => inWin(staT(f))).map((f) => ({ f, y: g.y(staT(f)) })),
+    ...(kind === "mf" ? V.blockedSlots.filter((b) => b.csp === csp && inWin(b.t)).map((b) => ({ slot: b, y: g.y(b.t) })) : []),
+  ], g.top, g.bot);
+  for (const it of left) {
+    const f = it.f;
+    const cls = `tag${f.id === E.selected ? " sel" : ""}${hits.has(f.id) ? " hit" : ""}`;
+    const col = f.status === "gone" ? "#777" : "#c8ced6";
+    p.push(`<g class="${cls}" data-id="${esc(f.id)}"><line x1="${g.ax - 6}" y1="${it.y}" x2="${g.ax - 14}" y2="${it.ty}" stroke="#5d646e"/><rect class="hl" x="2" y="${it.ty - 6.5}" width="${g.ax - 18}" height="13"/>`
+      + `<text x="${g.ax - 16}" y="${it.ty}" fill="${col}" text-anchor="end">${esc(f.acid)} ${esc(f.type || "")}${f.lowConf ? "?" : ""}</text><title>${esc(hover(f, kind))}</title></g>`);
+  }
+  for (const it of right) {
+    if (it.slot) {
+      p.push(`<g data-slot="${it.slot.id}"><line x1="${g.ax + 6}" y1="${it.y}" x2="${g.ax + 14}" y2="${it.ty}" stroke="#7a5cff"/><text x="${g.ax + 16}" y="${it.ty}" fill="#a993ff">▬ BLOCKED ${esc(it.slot.label || "")}</text><title>Blocked slot ${z(it.slot.t, true)}Z (right-click to remove)</title></g>`);
+      continue;
+    }
+    const f = it.f;
+    const { d, s } = tagText(f, kind);
+    const bad = f.conflicts.length || f.warnings.some((w) => /NOT ACTIVE/.test(w));
+    const col = f.status === "gone" ? "#888" : bad ? "#ff4d4d" : f.unmetered ? "#c8ced6" : f.frozen ? "#4aa8ff" : "#f4e04d";
+    const cls = `tag${f.id === E.selected ? " sel" : ""}${hits.has(f.id) ? " hit" : ""}`;
+    const warn = f.warnings.length ? " !" : "";
+    p.push(`<g class="${cls}" data-id="${esc(f.id)}" data-sta="1"><line x1="${g.ax + 6}" y1="${it.y}" x2="${g.ax + 14}" y2="${it.ty}" stroke="${col}" opacity=".7"/><rect class="hl" x="${g.ax + 15}" y="${it.ty - 6.5}" width="${g.W / 2 - 18}" height="13"/>`
+      + `<text x="${g.ax + 16}" y="${it.ty}" fill="${col}">${esc(s)} <tspan fill="#fff">${f.unmetered ? "" : d.min}</tspan>${warn}</text><title>${esc(hover(f, kind))}</title></g>`);
+  }
+  svg.innerHTML = `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#7a5cff" stroke-width="2" opacity=".5"/></pattern></defs>` + p.join("");
+}
+
+function hover(f, kind) {
+  const d = fmtDelay(kind === "mf" ? f.delay : f.delayRwy);
+  const lines = [
+    `${f.acid} ${f.type || ""}/${f.wake} ${f.dep || ""}→${APT}${f.lowConf ? " (LOW CONFIDENCE ETA)" : ""}`,
+    `${f.mf} ETA ${z(f.eta.mf, true)}Z  STA ${f.sta ? z(f.sta.mf, true) : "—"}Z  DELAY ${fmtDelay(f.delay).mmss}`,
+    `RWY ${f.rwy || "—"} ETA ${z(f.eta.rwy, true)}Z  STA ${f.sta ? z(f.sta.rwy, true) : "—"}Z  DELAY ${fmtDelay(f.delayRwy).mmss}`,
+    f.sta && f.sta.oma ? `OUTER ARC STA ${z(f.sta.oma, true)}Z` : "",
+    `${f.unmetered ? "UNMETERED" : f.manual ? "MANUAL STA" : f.frozen ? "FROZEN" : "NOT FROZEN"}${f.popup ? " · POP-UP" : ""}${f.status === "gone" ? " · DISCONNECTED (slot held 5 min)" : ""}`,
+    f.air ? `${f.alt} FT ${f.gs} KT ${f.distApt} NM` : "NOT AIRBORNE",
+    ...f.conflicts.map((c) => "CONFLICT " + c), ...f.warnings,
+    `THIS TIMELINE: ${d.mmss}`,
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+/* ---------- mouse on a timeline ---------- */
+function wireLine(el) {
+  const svg = el.querySelector("svg");
+  const csp = el.dataset.csp, kind = el.dataset.kind;
+  svg.addEventListener("click", (e) => { const g = e.target.closest("g[data-id]"); if (g) E.select(g.dataset.id); });
+  svg.addEventListener("dblclick", (e) => { const g = e.target.closest("g[data-id]"); if (g) E.select(g.dataset.id, true); });
+  svg.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const t = geom(svg).tAt(e.clientY - svg.getBoundingClientRect().top);
+    const g = e.target.closest("g[data-id]");
+    if (g) return flightMenu(e, g.dataset.id, kind);
+    const s = e.target.closest("g[data-slot]");
+    const b = e.target.closest("[data-block]");
+    lineMenu(e, csp, kind, t, b && b.dataset.block, s && s.dataset.slot);
+  });
+  el.querySelector(".tlh").addEventListener("contextmenu", (e) => { e.preventDefault(); lineMenu(e, csp, kind, Date.now()); });
+  el.querySelector(".tlh").addEventListener("click", (e) => lineMenu(e, csp, kind, Date.now()));
+  // Drag an STA tag (meter fix timelines): preview, then set it on release after a confirmation.
+  svg.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || kind !== "mf") return;
+    const g = e.target.closest("g[data-sta]");
+    if (!g) return;
+    const id = g.dataset.id;
+    const f = E.result.flights.find((x) => x.id === id);
+    if (!f || !f.sta) return;
+    const y0 = e.clientY;
+    dragging = { id, csp, svg, t: f.sta.mf, moved: false };
+    const move = (ev) => {
+      if (Math.abs(ev.clientY - y0) < 4 && !dragging.moved) return;
+      dragging.moved = true;
+      const G = geom(svg);
+      const t = Math.round(G.tAt(ev.clientY - svg.getBoundingClientRect().top) / 1000) * 1000;
+      dragging.t = t;
+      const R = E.preview(id, t);
+      const changed = R.flights.filter((x) => { const o = E.result.flights.find((y) => y.id === x.id); return o && o.sta && x.sta && o.sta.mf !== x.sta.mf && x.id !== id; });
+      const dd = R.flights.reduce((a, x) => a + (x.delay || 0), 0) - E.result.flights.reduce((a, x) => a + (x.delay || 0), 0);
+      const me = R.flights.find((x) => x.id === id);
+      const cf = R.conflicts.filter((c) => c.ids.includes(id));
+      const box = $("drag");
+      box.style.display = "block";
+      box.style.left = ev.clientX + 14 + "px"; box.style.top = ev.clientY + 8 + "px";
+      box.innerHTML = `PREVIEW ${esc(id)} STA ${z(t, true)}Z (DELAY ${fmtDelay(me ? me.delay : 0).mmss})<br>${changed.length} other STA(s) move · total delay ${dd >= 0 ? "+" : ""}${fmtDelay(dd).mmss}${cf.length ? `<br><span style="color:#ff4d4d">${cf.map((c) => esc(c.text)).join("<br>")}</span>` : ""}<br><span style="color:#8b929c">release to set · Esc cancels</span>`;
+      const tag = g; tag.setAttribute("transform", `translate(0 ${G.y(t) - G.y(f.sta.mf)})`);
+    };
+    const up = async () => {
+      document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); document.removeEventListener("keydown", key);
+      $("drag").style.display = "none";
+      const d = dragging; dragging = null;
+      if (d && d.moved && !d.cancel && await confirmBox("SET STA", `Set ${id} STA at ${csp} to ${z(d.t, true)}Z? Other flights are rescheduled around it.`)) await act({ op: "manual", cs: id, t: d.t }, "Manual STA");
+      draw();
+    };
+    const key = (ev) => { if (ev.key === "Escape" && dragging) { dragging.cancel = true; up(); } };
+    document.addEventListener("mousemove", move); document.addEventListener("mouseup", up); document.addEventListener("keydown", key);
+  });
+}
+
+/* ---------- menus ---------- */
+function menu(e, items) {
+  const m = $("menu");
+  m.innerHTML = items.map((it, i) => it.h ? `<div class="h">${esc(it.h)}</div>` : `<div class="${it.f ? "" : "x"}" data-i="${i}">${esc(it.t)}</div>`).join("");
+  m.style.display = "block";
+  const W = m.offsetWidth, H = m.offsetHeight;
+  m.style.left = Math.min(e.clientX, innerWidth - W - 4) + "px"; m.style.top = Math.min(e.clientY, innerHeight - H - 4) + "px";
+  m.onclick = (ev) => { const d = ev.target.closest("[data-i]"); if (!d) return; const it = items[+d.dataset.i]; if (it.f) { hideMenu(); it.f(); } };
+  e.stopPropagation();
+}
+function hideMenu() { $("menu").style.display = "none"; }
+document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) hideMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideMenu(); closeModal(); } });
+
+function flightMenu(e, id, kind) {
+  const f = E.result.flights.find((x) => x.id === id);
+  if (!f) return;
+  E.select(id);
+  menu(e, [
+    { h: `${f.acid} ${f.mf} ${f.sta ? z(f.sta.mf, true) : ""}Z` },
+    { t: "SET STA MANUALLY…", f: () => setStaBox(f) },
+    { t: "FIND SLOT (next open after ETA)", f: async () => { const t = E.findSlot(id); if (t != null && await confirmBox("FIND SLOT", `Next open slot for ${id} at ${f.mf}: ${z(t, true)}Z (delay ${fmtDelay((t - f.eta.mf) / 1000).mmss}). Set it?`)) act({ op: "manual", cs: id, t }, "Find slot"); } },
+    { t: "FIND SLOT AFTER A TIME…", f: async () => { const v = await form("FIND SLOT AFTER", [{ k: "t", l: "Not before (HHMM Z)", v: z(f.sta ? f.sta.mf : f.eta.mf) }]); if (!v) return; const after = parseZ(v.t); const t = after && E.findSlot(id, after); if (t && await confirmBox("FIND SLOT", `Slot ${z(t, true)}Z for ${id}. Set it?`)) act({ op: "manual", cs: id, t }, "Find slot"); } },
+    f.manual ? { t: "CLEAR MANUAL STA", f: () => act({ op: "manual", cs: id, t: 0 }, "Clear manual STA") } : { t: "CLEAR MANUAL STA" },
+    { t: "RESCHEDULE THIS FLIGHT", f: () => act({ op: "resched", cs: id }, "Reschedule") },
+    { t: "SEQUENCE: THIS ONE BEFORE…", f: () => seqBox(f, true) },
+    { t: "SEQUENCE: THIS ONE AFTER…", f: () => seqBox(f, false) },
+    { t: "SHOW ON PGUI", f: () => { E.select(id, true); window.open("tbfm-pgui.html?apt=" + APT, "vatflow-pgui-" + APT); } },
+  ]);
+}
+
+function lineMenu(e, csp, kind, t, blockId, slotId) {
+  const C = E.config, V = E.view;
+  const isMf = kind === "mf";
+  const off = (V.meteringOff || []).includes(csp);
+  const tR = Math.round(t / MIN) * MIN;
+  const items = [{ h: `${csp} · ${z(tR)}Z` }];
+  items.push({ t: `ADD BLOCKED INTERVAL FROM ${z(tR)}Z…`, f: async () => { const v = await form("BLOCKED INTERVAL " + csp, [{ k: "from", l: "From (HHMM Z)", v: z(tR) }, { k: "to", l: "To (HHMM Z)", v: z(tR + 10 * MIN) }]); if (!v) return; const a = parseZ(v.from), b = parseZ(v.to, a); if (a && b) act({ op: "block-add", csp, from: a, to: b }, "Blocked interval"); else flash("Times not understood: use HHMM Zulu"); } });
+  if (blockId) items.push({ t: "REMOVE THIS BLOCKED INTERVAL", f: () => act({ op: "block-del", id: blockId }, "Remove block") });
+  for (const b of V.blocked.filter((b) => b.csp === csp && b.id !== blockId)) items.push({ t: `REMOVE BLOCK ${z(b.from)}–${z(b.to)}Z`, f: () => act({ op: "block-del", id: b.id }, "Remove block") });
+  if (isMf) {
+    items.push({ t: `ADD BLOCKED SLOT AT ${z(t, true)}Z…`, f: async () => { const v = await form("BLOCKED SLOT " + csp, [{ k: "t", l: "Time (HHMM or HH:MM:SS Z)", v: z(t, true) }, { k: "label", l: "Label (optional)", v: "" }]); if (!v) return; const tt = parseZ(v.t); if (tt) act({ op: "slot-add", csp, t: tt, label: v.label }, "Blocked slot"); } });
+    if (slotId) items.push({ t: "REMOVE THIS BLOCKED SLOT", f: () => act({ op: "slot-del", id: slotId }, "Remove slot") });
+  }
+  items.push({ t: `CHANGE ACCEPTANCE RATE FROM ${z(tR)}Z…`, f: async () => {
+    const cur = rateAt(isMf ? C.mfRate[csp] : C.rwyRate[csp], tR);
+    const v = await form(`RATE ${csp}`, [{ k: "rate", l: "Rate per hour", v: cur ?? "" }, { k: "from", l: "From (HHMM Z)", v: z(tR) }]);
+    if (!v) return;
+    const from = parseZ(v.from);
+    if (!(+v.rate > 0) || !from) return flash("Rate must be a number above 0 and the time HHMM Zulu");
+    act({ op: "rate", csp, kind: isMf ? "mf" : "rwy", rate: +v.rate, from }, "Rate");
+  } });
+  if (isMf) {
+    items.push({ t: "CHANGE STREAM SEPARATION (MIT)…", f: async () => { const v = await form(`SEPARATION ${csp}`, [{ k: "nm", l: "Miles in trail", v: C.mit[csp] ?? C.mitNm }]); if (v && +v.nm > 0) act({ op: "mit", csp, nm: +v.nm }, "Separation"); } });
+    items.push({ t: off ? "METERING ON AT THIS FIX" : "METERING OFF AT THIS FIX", f: () => act({ op: "metering", fix: csp, on: off }, "Metering " + csp) });
+  }
+  for (const c of V.seqConstraints.filter((c) => c.csp === csp)) items.push({ t: `REMOVE ${c.lead} BEFORE ${c.follow}`, f: () => act({ op: "seq-del", id: c.id }, "Remove constraint") });
+  menu(e, items);
+}
+
+/* ---------- small dialogs ---------- */
+function openModal(html) { $("modalBox").innerHTML = html; $("modal").style.display = "flex"; }
+function closeModal() { $("modal").style.display = "none"; if (modalDone) { modalDone(null); modalDone = null; } }
+let modalDone = null;
+$("modal").addEventListener("mousedown", (e) => { if (e.target === $("modal")) closeModal(); });
+function form(title, fields) {
+  return new Promise((res) => {
+    openModal(`<h3>${esc(title)}</h3>${fields.map((f) => `<label><span>${esc(f.l)}</span><input data-k="${f.k}" value="${esc(f.v)}" size="14"></label>`).join("")}<div class="btns"><button data-x>CANCEL</button><button data-ok class="on">OK</button></div>`);
+    modalDone = res;
+    const box = $("modalBox");
+    const ok = () => { const v = {}; for (const i of box.querySelectorAll("input")) v[i.dataset.k] = i.value.trim(); modalDone = null; $("modal").style.display = "none"; res(v); };
+    box.querySelector("[data-ok]").onclick = ok;
+    box.querySelector("[data-x]").onclick = closeModal;
+    box.querySelectorAll("input").forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter") ok(); }));
+    const first = box.querySelector("input"); if (first) { first.focus(); first.select(); }
+  });
+}
+function confirmBox(title, text) {
+  return new Promise((res) => {
+    openModal(`<h3>${esc(title)}</h3><div style="max-width:520px;line-height:1.5">${esc(text)}</div><div class="btns"><button data-x>CANCEL</button><button data-ok class="on">CONFIRM</button></div>`);
+    modalDone = (v) => res(!!v);
+    $("modalBox").querySelector("[data-ok]").onclick = () => { modalDone = null; $("modal").style.display = "none"; res(true); };
+    $("modalBox").querySelector("[data-x]").onclick = closeModal;
+  });
+}
+/** "HHMM" / "HH:MM" / "HH:MM:SS" Zulu -> ms, the occurrence nearest to `near` (default now). */
+function parseZ(s, near = Date.now()) {
+  const m = String(s || "").trim().match(/^(\d{1,2}):?(\d{2})(?::?(\d{2}))?Z?$/i);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  const d = new Date(near);
+  d.setUTCHours(+m[1], +m[2], +(m[3] || 0), 0);
+  let t = d.getTime();
+  if (t - near > 12 * 3600e3) t -= 86400e3; else if (near - t > 12 * 3600e3) t += 86400e3;
+  return t;
+}
+async function setStaBox(f) {
+  const v = await form(`SET STA ${f.acid} AT ${f.mf}`, [{ k: "t", l: "STA (HH:MM:SS Z)", v: z(f.sta ? f.sta.mf : f.eta.mf, true) }]);
+  if (!v) return;
+  const t = parseZ(v.t);
+  if (!t) return flash("Time not understood: use HHMM or HH:MM:SS Zulu");
+  act({ op: "manual", cs: f.id, t }, "Manual STA");
+}
+async function seqBox(f, before) {
+  const others = E.result.flights.filter((x) => x.superStream === f.superStream && x.id !== f.id).map((x) => x.id);
+  const v = await form(`SEQUENCE ${f.acid} ${before ? "BEFORE" : "AFTER"}`, [{ k: "o", l: `Other ACID (${f.mf})`, v: others[0] || "" }]);
+  if (!v || !v.o) return;
+  const o = v.o.toUpperCase();
+  if (!others.includes(o)) return flash(`${o} is not in the ${f.mf} stream`);
+  act({ op: "seq-add", csp: f.mf, lead: before ? f.id : o, follow: before ? o : f.id }, "Sequence constraint");
+}
+function showLog() {
+  const log = (E.view && E.view.log) || [];
+  openModal(`<h3>CHANGE LOG ${APT}${E.practice ? " (PRACTICE)" : ""}</h3><table><tr><th>TIME Z</th><th>WHO</th><th>CHANGE</th><th>DETAIL</th><th>OLD</th><th>NEW</th></tr>${log.map((l) => `<tr><td>${z(l.at, true)}</td><td>${esc(l.name || l.cid || "")}</td><td>${esc(l.op)}</td><td>${esc(l.detail)}</td><td>${esc(fmtV(l.old))}</td><td>${esc(fmtV(l.new))}</td></tr>`).join("") || '<tr><td colspan="6">No changes yet</td></tr>'}</table><div class="btns"><button data-x>CLOSE</button></div>`);
+  $("modalBox").querySelector("[data-x]").onclick = closeModal;
+}
+const fmtV = (v) => (typeof v === "number" && v > 1e12 ? z(v, true) + "Z" : v ?? "");
+
+/* ---------- load graph ---------- */
+function drawLoad() {
+  if ($("load").classList.contains("hide")) return;
+  const C = E.config, ac = activeConfig(C);
+  const opts = ["ALL", ...ac.arrivals, ...Object.keys(E.A.meterFixes)];
+  const sel = $("loadCsp");
+  if (sel.dataset.v !== opts.join()) { const cur = sel.value || "ALL"; sel.innerHTML = opts.map((o) => `<option ${o === cur ? "selected" : ""}>${o}</option>`).join(""); sel.dataset.v = opts.join(); }
+  const csp = sel.value === "ALL" ? null : sel.value;
+  const binMin = 5, now = Date.now();
+  const bins = loadBins(E.result, now, { binMin, hours: 1, csp });
+  // Acceptance per bin: the AAR (all) or the constraint point's rate.
+  const rateFor = (t) => {
+    if (!csp) { const r = ac.arrivals.map((rw) => rateAt(C.rwyRate[rw], t)).filter((x) => x != null); return r.length ? r.reduce((a, b) => a + b, 0) : C.aar; }
+    return E.A.meterFixes[csp] ? rateAt(C.mfRate[csp], t) : rateAt(C.rwyRate[csp], t);
+  };
+  const svg = $("loadSvg"), r = svg.getBoundingClientRect();
+  const W = r.width, H = r.height, pad = 22, top = 10;
+  const caps = bins.map((b) => (rateFor(b.t + binMin * MIN / 2) || 0) * binMin / 60);
+  const max = Math.max(4, ...bins.map((b) => Math.max(b.eta, b.sta)), ...caps) * 1.15;
+  const bw = (W - 40) / bins.length;
+  const yv = (v) => H - pad - (v / max) * (H - pad - top);
+  const p = [`<line x1="30" y1="${H - pad}" x2="${W}" y2="${H - pad}" stroke="#4a4f57"/>`];
+  for (let v = 0; v <= max; v += Math.max(1, Math.round(max / 4))) p.push(`<text x="26" y="${yv(v)}" fill="#8b929c" text-anchor="end" font-size="10">${v}</text><line x1="30" x2="${W}" y1="${yv(v)}" y2="${yv(v)}" stroke="#1a1e23"/>`);
+  bins.forEach((b, i) => {
+    const x = 32 + i * bw;
+    p.push(`<rect x="${x + 2}" y="${yv(b.sta)}" width="${bw * .45}" height="${H - pad - yv(b.sta)}" fill="#4aa8ff"/>`);
+    p.push(`<rect x="${x + 2 + bw * .45}" y="${yv(b.eta)}" width="${bw * .45}" height="${H - pad - yv(b.eta)}" fill="none" stroke="#8b929c"/>`);
+    p.push(`<line x1="${x}" x2="${x + bw}" y1="${yv(caps[i])}" y2="${yv(caps[i])}" stroke="#ff4d4d" stroke-width="2"/>`);
+    if (i % 2 === 0) p.push(`<text x="${x}" y="${H - 8}" fill="#8b929c" font-size="10">${z(b.t)}</text>`);
+  });
+  if (loadCursor != null) {
+    const i = Math.max(0, Math.min(bins.length - 1, Math.floor((loadCursor - 32) / bw)));
+    const x = 32 + i * bw + bw / 2;
+    p.push(`<line x1="${x}" x2="${x}" y1="${top}" y2="${H - pad}" stroke="#fff" stroke-dasharray="2 2"/>`);
+    const b = bins[i];
+    $("loadCur").innerHTML = `${z(b.t)}–${z(b.t + binMin * MIN)}Z<br>ETA ${b.eta} · STA ${b.sta}<br>ACCEPT ${caps[i].toFixed(1)}${b.sta > caps[i] + .01 ? ' <span style="color:#ff4d4d">OVER</span>' : ""}`;
+  } else $("loadCur").innerHTML = '<span style="color:#5d646e">Move the mouse over the graph for a bin</span>';
+  svg.innerHTML = p.join("");
+}
+$("loadCsp").onchange = drawLoad;
+$("loadSvg").addEventListener("mousemove", (e) => { loadCursor = e.clientX - $("loadSvg").getBoundingClientRect().left; drawLoad(); });
+addEventListener("resize", () => draw());
+setInterval(() => { if (!dragging && $("modal").style.display !== "flex") draw(); }, 5000);
+</script>
+</body>
+</html>

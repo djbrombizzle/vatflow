@@ -1138,6 +1138,8 @@ function menuDefs() {
     { label: "Weather", items: [
       lay("radar", "NEXRAD radar mosaic", drawRadar),
       lay("sigmet", "Convective SIGMETs (forecast boxes)", loadSigmets),
+      { sep: 1 },
+      { label: "Aviation Weather Display (AWD) \u2197", act: () => openTbfm("awd") },
     ] },
     { label: "Reroute", items: [
       { label: "National Playbook", act: () => openWin("playbook") },
@@ -1158,6 +1160,15 @@ function menuDefs() {
       { sep: 1 },
       { label: "Open IDST: issue CFR times \u2197", act: () => window.open("idst.html", "_blank") },
       { label: "Open FCA Builder: define FCAs \u2197", act: () => window.open("FCA-builderv02.html", "_blank") },
+    ] },
+    { label: "TBFM", items: [
+      { hd: `Time-based metering \u00b7 ${tbfmApt()} (simulation aid)` },
+      { label: "Timeline (TGUI) \u2197", act: () => openTbfm("tgui") },
+      { label: "Plan view map (PGUI) \u2197", act: () => openTbfm("pgui") },
+      { label: "Timeline + plan view \u2197", act: () => { openTbfm("tgui"); openTbfm("pgui"); } },
+      { label: "Weather display (AWD) \u2197", act: () => openTbfm("awd") },
+      { sep: 1 },
+      { label: "Metered airport\u2026", act: () => setTimeout(pickTbfmApt, 0) },
     ] },
     { label: "Tools", items: [
       { label: "Flight Schedule Monitor (FSM) \u2197", act: () => openFsm(S.fsmApt) },
@@ -1577,6 +1588,33 @@ function openFsm(icao, opts = {}) {
   if (fresh) { w.location.href = url; return; }
   w.focus();
   fsmChannel()?.postMessage({ t: "open", apt, gdt: !!opts.gdt });
+}
+/**
+ * TBFM (time-based metering) pages, each in its own named tab so a second click brings the open one
+ * back: tbfm-tgui.html (timelines), tbfm-pgui.html (map, follows the TGUI on the "vatflow-tbfm"
+ * BroadcastChannel) and awd.html (weather). Airports with an adaptation are listed in data/tbfm/index.json.
+ */
+let tbfmList = ["KATL"];
+fetch("data/tbfm/index.json").then((r) => (r.ok ? r.json() : null)).then((l) => { if (Array.isArray(l) && l.length) tbfmList = l; }).catch(() => {});
+function tbfmApt() {
+  let a = "";
+  try { a = localStorage.getItem("vatflow.tbfm.apt") || ""; } catch (_) {}
+  return tbfmList.includes(a) ? a : tbfmList[0];
+}
+function openTbfm(kind) {
+  const apt = tbfmApt();
+  const page = { tgui: "tbfm-tgui.html", pgui: "tbfm-pgui.html", awd: "awd.html" }[kind];
+  const name = kind === "awd" ? "vatflow-awd" : `vatflow-${kind}-${apt}`;
+  const w = window.open(`${page}?apt=${encodeURIComponent(apt)}`, name);
+  if (!w) toast("The browser blocked the new tab: allow pop-ups for VATFLOW");
+}
+function pickTbfmApt() {
+  const v = prompt(`Metered airport (adapted: ${tbfmList.join(", ")}):`, tbfmApt());
+  if (!v) return;
+  const apt = CC.normApt(v);
+  if (!tbfmList.includes(apt)) { toast(`${apt} has no TBFM adaptation yet (data/tbfm/${apt}.json)`); return; }
+  try { localStorage.setItem("vatflow.tbfm.apt", apt); } catch (_) {}
+  renderMenus();
 }
 /** The in-page quick view (the Command Center's own small FSM window and GDP model). */
 function openFsmQuick(icao) {
