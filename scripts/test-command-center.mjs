@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   alertLevel, alertList, airportStatus, aptMatches, arrivalDelay, arrivalFixOf, binEvents, demandBins,
-  departureTime, distNm, etaAlong, feaCrossings, flightColor, flightCountRows, freeAdvisory, gdpAdvisory,
+  climbAdjusted, departureTime, distNm, etaAlong, feaCrossings, flightColor, flightCountRows, freeAdvisory, gdpAdvisory,
   groundStopAdvisory, hhmmToMs, isMilitary, modelGdp, nextAdvisoryNumber, nextTelcon, normApt, normFlight,
   opsPlanAdvisory, parseFilterSpec, pathLengthNm, pointAlong, pointInRing, predictTrack, rerouteAdvisory,
   searchCdrs, searchPlays, sectorLoads, segmentsCross, trimPathFrom, OEP35, fmtZ, ddhhmm,
@@ -97,11 +97,29 @@ t("trimPathFrom keeps the route ahead of the aircraft", () => {
   assert.deepEqual(trimPathFrom([[1, 1]], 0, 0), [[0, 0], [1, 1]]);
 });
 
-t("departure time: filed ahead, overdue, airborne", () => {
+t("departure time: connected pilots ignore the P-time, prefiles use it", () => {
   assert.equal(departureTime(fl({}), NOW), null);
-  assert.equal(departureTime(fl({ air: false, deptime: "1900" }), NOW), NOW + 60 * MIN);
-  assert.equal(departureTime(fl({ air: false, deptime: "1700" }), NOW), NOW + 15 * MIN);
+  // Connected and parked: 24 min (the measured median), whatever the P-time; at least the taxi setting.
+  assert.equal(departureTime(fl({ air: false, gs: 0, deptime: "1900" }), NOW), NOW + 24 * MIN);
+  assert.equal(departureTime(fl({ air: false, gs: 0, deptime: "1700" }), NOW), NOW + 24 * MIN);
+  assert.equal(departureTime(fl({ air: false, gs: 0 }), NOW, 30), NOW + 30 * MIN);
+  // Taxiing: 8 min.
+  assert.equal(departureTime(fl({ air: false, gs: 12, deptime: "1900" }), NOW), NOW + 8 * MIN);
   assert.equal(departureTime(fl({ air: false, prefile: true, deptime: "1900" }), NOW), NOW + 70 * MIN);
+  assert.equal(departureTime(fl({ air: false, prefile: true, deptime: "1700" }), NOW), NOW);
+});
+
+t("climbAdjusted: climbing out uses 88% of the filed TAS", () => {
+  const dep = [25.79, -80.29], arr = [40.64, -73.78];
+  const f = fl({ gs: 165, alt: 460, fpAlt: 35000, tas: 435, lat: 25.8, lon: -80.3 });
+  assert.equal(climbAdjusted(f, dep, arr).gs, 383);
+  // Far from the origin but still climbing, nearer the origin than the destination.
+  assert.equal(climbAdjusted({ ...f, lat: 28, lon: -79, alt: 14000 }, dep, arr).gs, 383);
+  // Descending near the destination: unchanged.
+  assert.equal(climbAdjusted({ ...f, lat: 39.5, lon: -74.5, alt: 14000 }, dep, arr).gs, 165);
+  // Already fast, or on the ground: unchanged.
+  assert.equal(climbAdjusted({ ...f, gs: 420 }, dep, arr).gs, 420);
+  assert.equal(climbAdjusted({ ...f, air: false }, dep, arr).gs, 165);
 });
 
 t("predictTrack: airborne moves at groundspeed and descends near the end", () => {
@@ -111,7 +129,7 @@ t("predictTrack: airborne moves at groundspeed and descends near the end", () =>
   assert.ok(Math.abs(distNm(40, -80, tr[3].lat, tr[3].lon) - 240) < 2);
   assert.ok(tr.length < 13, "stops when it lands");
   assert.ok(tr[tr.length - 1].alt < 35000);
-  const prop = predictTrack(fl({ air: false, deptime: "1830" }), path, { now: NOW, horizonMin: 60, stepMin: 10 });
+  const prop = predictTrack(fl({ air: false, prefile: true, deptime: "1820" }), path, { now: NOW, horizonMin: 60, stepMin: 10 });
   assert.equal(prop[0].t, NOW + 30 * MIN);
   assert.equal(prop[0].alt, 0);
 });

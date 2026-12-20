@@ -13,6 +13,7 @@
  * time, so the module also loads in node; the UI kit comes from the shell's app object.
  */
 import * as F from "./fsm-core.js";
+import * as DF from "./demand-forecast.js";
 import * as X from "./fsm-flight-extra.js";
 
 const MIN = 60e3, HOUR = 3600e3;
@@ -830,7 +831,7 @@ function bindLegend(win, st) {
 /* ================================================================ Bar Graph */
 
 const BG_DEF = { bin: 60, hours: 10, arr: true, dep: false, stack: false, cnx: false, unas: true, legend: false, timeInd: true, cumInd: true, evtInd: true,
-  gsInd: true, arrFlow: false, depFlow: false, aarLine: true, adrLine: false, modelLine: true, track: true, cur: true, display: "ETA" };
+  gsInd: true, arrFlow: false, depFlow: false, aarLine: true, adrLine: false, modelLine: true, track: true, cur: true, display: "ETA", expected: true };
 const HOURS_SHOWN = [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 36];
 const BROWN = "#A0642D";
 
@@ -865,7 +866,7 @@ function bgMenus(st, W) {
       "-",
       ...(gdt ? [chk("Current Data", "cur")] : [chk("Arrival Data", "arr"), chk("Departure Data", "dep"), chk("Stack Departures", "stack", { off: !o.dep || !o.arr })]),
       "-",
-      chk("Show Cancellations", "cnx"), chk("Show Unassigned Slots", "unas"), { ...chk("Show Legend", "legend"), key: "Ctrl+L" },
+      chk("Show Cancellations", "cnx"), chk("Show Unassigned Slots", "unas"), chk("Show Expected (not connected yet)", "expected"), { ...chk("Show Legend", "legend"), key: "Ctrl+L" },
       "-",
       chk("Time Indicator", "timeInd"), chk("Cumulative GDP/AFP Indicators", "cumInd"), chk("Event GDP/AFP Indicators", "evtInd"), chk("GS Indicators", "gsInd"),
       "-",
@@ -1006,8 +1007,12 @@ function bgCompute(st, src) {
   const start = st.start, end = start + nBins * binMs;
   const catOf = (r) => catFor(st.tab, r, src.ctx);
   const series = src.series.map((parts) => parts.map((p) => ({ ...p, bins: binRows(p.rows, { start, binMs, nBins, timeOf: p.timeOf, catOf }) })));
+  // Arrivals the feed doesn't show yet (pilots not connected), from past events: outlined on top of the arrival bar.
+  const expected = mode !== "GDT" && o.arr && o.expected
+    ? DF.expectedUnseen(app.rows(apt).filter((r) => r.kind === "arr" && r.status !== "CNX" && !r.arrived).map((r) => ({ t: src.tOf(r), connected: !r.f?.prefile })), { now: Date.now(), start, binMin: o.bin, nBins })
+    : null;
   let maxV = 0;
-  for (const parts of series) for (let i = 0; i < nBins; i++) maxV = Math.max(maxV, parts.reduce((s, p) => s + p.bins[i].total, 0));
+  for (const parts of series) for (let i = 0; i < nBins; i++) maxV = Math.max(maxV, parts.reduce((s, p) => s + p.bins[i].total, 0) + (expected ? expected.expected[i] : 0));
   const scale = o.bin / 60;
   const hourOf = (t) => Math.floor(t / HOUR) * HOUR;
   const binT = (i) => start + i * binMs;
@@ -1054,7 +1059,7 @@ function bgCompute(st, src) {
       }
     }
   }
-  return { binMs, nBins, start, end, series, ax, aar, adr, model, flows, vlines, now, ctx: src.ctx };
+  return { binMs, nBins, start, end, series, ax, aar, adr, model, flows, vlines, now, ctx: src.ctx, expected };
 }
 
 /** GDT program parameters: the modeled ones (with rates per hour) when the session has been modeled. */
@@ -1119,7 +1124,8 @@ function bgSvg(st, g, W, H) {
       const x0 = ml + i * bw + bw * 0.1 + si * barW;
       let acc = 0;
       const total = parts.reduce((a, p) => a + p.bins[i].total, 0);
-      if (!total) continue;
+      const ex = si === 0 && g.expected ? g.expected.expected[i] : 0;
+      if (!total && ex < 0.5) continue;
       for (const p of parts) {
         const b = p.bins[i];
         for (const c of order) {
@@ -1134,7 +1140,11 @@ function bgSvg(st, g, W, H) {
         }
       }
       const yt = y(acc);
-      s += `<rect x="${x0.toFixed(1)}" y="${(yt - 4).toFixed(1)}" width="${barW.toFixed(1)}" height="7" fill="transparent" data-bin="${i}" data-tip="Total: ${total}"/>`;
+      if (ex >= 0.5) {
+        const fl = g.expected.floorFrom >= 0 && i >= g.expected.floorFrom;
+        s += `<rect x="${x0.toFixed(1)}" y="${y(acc + ex).toFixed(1)}" width="${barW.toFixed(1)}" height="${(yt - y(acc + ex)).toFixed(1)}" fill="none" stroke="#6fa8ff" stroke-width="1.2" stroke-dasharray="${fl ? "1 2" : "4 2"}" data-bin="${i}" data-tip="${esc(DF.expectedTip(ex, fl))}"/>`;
+      }
+      if (total) s += `<rect x="${x0.toFixed(1)}" y="${(yt - 4).toFixed(1)}" width="${barW.toFixed(1)}" height="7" fill="transparent" data-bin="${i}" data-tip="Total: ${total}"/>`;
     }
   }
   // Rate lines: the dashed model rate first, so an equal AAR hides it.

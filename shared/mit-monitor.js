@@ -7,6 +7,8 @@
  * gateMitAction) so both pages give the same numbers.
  */
 
+import { connectedWheelsUp, expectedUnseen, UNSEEN_HOLD_MIN } from "./demand-forecast.js";
+
 export const MIT_NOMINAL_KT = 360;     // 6 nm/min — typical descending arrival speed
 export const GATE_MIT_STEP_NM = 5;
 export const GATE_MIT_MAX_NM = 300;
@@ -159,7 +161,7 @@ export function calcGateMit(aar, gateDemand, unassignedDemand, kt) {
  *   includePrefiled  count prefiles in the demand (default true); either way each
  *             window reports how many there are
  * Returns { windows: [{ start, end, total, connected, airborne, prefiled, prefiledByGate, entries,
- * unassigned, expected }], peak } where entries is [[gate, n]] busiest first,
+ * unassigned, expected, unseen, unseenFloor }], peak } where entries is [[gate, n]] busiest first,
  * expected lists gates the prediction won, and peak is the index of the busiest
  * window (earliest on a tie).
  */
@@ -187,6 +189,15 @@ export function rollingGateDemand({ flights = [], now = Date.now(), horizonMin =
     const entries = Object.entries(gates).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
     const total = entries.reduce((n, [, d]) => n + d, 0) + unassigned;
     windows.push({ start, end, offsetMin: off, total, connected, airborne, prefiled, prefiledByGate, entries, unassigned, expected });
+  }
+  // Pilots not connected yet (shared/demand-forecast.js), per window: shown beside the known demand, not
+  // spread over gates (MIT is planned on known traffic). unseenFloor: the window reaches past 2 hours.
+  const slices = Math.ceil(horizonMin / 15);
+  const ex = expectedUnseen(flights.map(f => ({ t: f.eta, connected: !f.prefiled })), { now, start: now, binMin: 15, nBins: slices }).expected;
+  for (const w of windows) {
+    const a = Math.floor(w.offsetMin / 15), b = Math.ceil((w.offsetMin + windowMin) / 15);
+    w.unseen = Math.round(ex.slice(a, b).reduce((s, x) => s + x, 0) * 10) / 10;
+    w.unseenFloor = w.offsetMin + windowMin > UNSEEN_HOLD_MIN;
   }
   let peak = 0;
   windows.forEach((w, i) => { if (w.total > windows[peak].total) peak = i; });
@@ -330,7 +341,8 @@ export function buildMitMonitor({ airport, aptLL, prog, pilots = [], prefiles = 
       const depLL = airportLL(p.dep);
       const routeNm = depLL && aptLL ? gcNm(depLL[0], depLL[1], aptLL[0], aptLL[1]) * 1.12 : 300;
       const tas = p.tas > 80 ? p.tas : 420;
-      eta = now + (routeNm / tas) * 3600000 + 14 * 60000;    // assume departs now
+      // connected: when past events say a pilot on the ground really leaves (shared/demand-forecast.js); prefile: now
+      eta = (connected ? connectedWheelsUp(p.gs, now) : now) + (routeNm / tas) * 3600000 + 14 * 60000;
       status = connected ? "GROUND" : "PREFILE";
     }
     if (etaFor && status !== "ARRIVED") {

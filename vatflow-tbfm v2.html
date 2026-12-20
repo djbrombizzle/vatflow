@@ -37,6 +37,10 @@ window.VF_OverShare = overShareWarnings;
 window.VF_GateMitTimeline = gateMitTimeline;
 window.VF_GateMitSchedule = gateMitSchedule;
 </script>
+<script type="module">
+import * as DemandForecast from "./shared/demand-forecast.js";
+window.VF_DemandForecast = DemandForecast;
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script type="module">
 import * as FcaStore from "./shared/fca-store.js";
@@ -2967,9 +2971,13 @@ function computeFlow(target) {
       const flightTimeMs = (routeNm / gs) * 3600000 + 14 * 60000;
       const etd = now;   /* assume ready-to-go now; CFR time, if any, is the only delay */
       const pos = pilotPos(p, dep);
+      /* Demand chart only: when it will really leave, spread over what past events measured
+         (shared/demand-forecast.js). Metering keeps "ready now" so a CFR is only the delay. */
+      const DFc = window.VF_DemandForecast;
+      const demandSpread = DFc ? DFc.connectedWheelsUpSpread(p.groundspeed, now).map(([t, w]) => [t + flightTimeMs, w]) : null;
       pushFlight({ key:p.callsign, callsign:p.callsign, type:ac.type, wake:ac.wake, dep, gate,
         status:"GROUND", dist:routeNm, gs:p.groundspeed, eta:etd + flightTimeMs,
-        sta:etd + flightTimeMs, delay:0, flightTimeMs, est, vfr, hw, ...pos });
+        sta:etd + flightTimeMs, delay:0, flightTimeMs, est, vfr, hw, demandSpread, ...pos });
     }
   }
 
@@ -3111,25 +3119,37 @@ const DEMAND_BIN_COUNT = 8;  /* 2 hours */
 function buildDemandBins(flow, aar, binMin, binCount) {
   const step = binMin || DEMAND_BIN_MIN;
   const n = binCount || DEMAND_BIN_COUNT;
-  const counts = new Array(n).fill(0);
+  const counts = new Array(n).fill(0), air = new Array(n).fill(0);
   const now = flow.now;
   const windowMs = n * step * 60000;
+  const add = (t, w, isAir) => {
+    const dt = t - now;
+    if (dt < 0 || dt >= windowMs) return;
+    const b = Math.floor(dt / (step * 60000));
+    counts[b] += w;
+    if (isAir) air[b] += w;
+  };
+  const known = [];
   for (const f of flow.flights) {
     if (f.status === "ARRIVED" || !isMetered(f)) continue;
-    const dt = f.eta - now;
-    if (dt < 0 || dt >= windowMs) continue;
-    const b = Math.floor(dt / (step * 60000));
-    if (b >= 0 && b < n) counts[b]++;
+    /* A connected ground flight is spread over when past events say it will really leave. */
+    if (f.status === "GROUND" && f.demandSpread) for (const [t, w] of f.demandSpread) add(t, w, false);
+    else add(f.eta, 1, f.status === "AIRBORNE");
+    const t = f.status === "GROUND" && f.demandSpread ? f.demandSpread[4][0] : f.eta;
+    known.push({ t, connected: f.status !== "PROPOSED" });
   }
-  /* Hourly AAR expressed as capacity per bin */
-  const binCap = Math.max(1, Math.round(aar / (60 / step)));
-  return { counts, binCap, binMin: step, binCount: n, aar };
+  /* Pilots not connected yet: an outlined part on top, from past events. */
+  const DFc = window.VF_DemandForecast;
+  const exp = DFc ? DFc.expectedUnseen(known, { now, start: now, binMin: step, nBins: n }) : { expected: [], floorFrom: -1 };
+  /* Hourly AAR expressed as capacity per bin (exact: 30/hr is 7.5 per 15 min, not 8) */
+  const binCap = Math.max(0.25, aar / (60 / step));
+  return { counts: counts.map(x => Math.round(x * 10) / 10), air, expected: exp.expected, floorFrom: exp.floorFrom, binCap, binMin: step, binCount: n, aar };
 }
 
 function renderDemandChartSvg(bins) {
-  const { counts, binCap, aar } = bins;
+  const { counts, binCap, aar, air = [], expected = [], floorFrom = -1 } = bins;
   const n = counts.length;
-  const maxCount = Math.max(binCap * 2, ...counts, 1);
+  const maxCount = Math.max(binCap * 2, ...counts.map((c, i) => c + (expected[i] || 0)), 1);
   const W = 720, H = 280, padL = 8, padR = 72, padT = 12, padB = 8;
   const chartW = W - padL - padR;
   const chartH = H - padT - padB;
@@ -3167,7 +3187,24 @@ function renderDemandChartSvg(bins) {
       svg += '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + h +
         '" fill="' + over + '" rx="1" style="filter:drop-shadow(0 0 6px rgba(232,90,58,0.75))"/>';
     }
+    /* The part still on the ground or prefiled (not airborne) is hatched: its time is an estimate. */
+    const gnd = Math.max(0, c - (air[i] || 0));
+    if (gnd > 0.05) {
+      svg += '<rect x="' + x + '" y="' + yOf(c) + '" width="' + barW + '" height="' + ((gnd / maxCount) * chartH) +
+        '" fill="url(#dmdGnd)"><title>Ground and prefiled: ' + gnd.toFixed(1) + ' (time estimated)</title></rect>';
+    }
+    if (c > 0) svg += '<rect x="' + x + '" y="' + yOf(c) + '" width="' + barW + '" height="' + ((c / maxCount) * chartH) +
+      '" fill="transparent"><title>Known: ' + c + ' (airborne ' + Math.round(air[i] || 0) + ')</title></rect>';
+    const ex = expected[i] || 0;
+    if (ex >= 0.5) {
+      const fl = floorFrom >= 0 && i >= floorFrom;
+      svg += '<rect x="' + x + '" y="' + yOf(c + ex) + '" width="' + barW + '" height="' + ((ex / maxCount) * chartH) +
+        '" fill="none" stroke="#6fa8ff" stroke-width="1.5" stroke-dasharray="' + (fl ? "1 3" : "5 3") + '" rx="1"><title>' +
+        window.VF_DemandForecast.expectedTip(ex, fl).replace(/&/g, "&amp;").replace(/</g, "&lt;") + '</title></rect>';
+    }
   }
+  svg += '<defs><pattern id="dmdGnd" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+    '<line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,0.45)" stroke-width="2.5"/></pattern></defs>';
   svg += '</svg>';
   return svg;
 }
@@ -3786,7 +3823,9 @@ function renderMeterDemandView(flow) {
   const gateTl = renderGateTimeline(flow, mRate.aar, tmuRates[icao]);
   h += '</div>' +
     '<div class="meter-demand-hint">Bars = arrivals by ETA in each 15-minute bin. ' +
-    'Olive is at or below capacity (' + bins.binCap + '/bin from AAR ' + mRate.aar +
+    'Hatched = still on the ground or prefiled, spread over when past events say they really leave. ' +
+    'Dashed outline = pilots not connected yet, expected from past events (dotted past 2 hours: a floor). ' +
+    'Olive is at or below capacity (' + (Math.round(bins.binCap * 10) / 10) + '/bin from AAR ' + mRate.aar +
     '/hr). Red is over capacity. Window: next ' +
     (DEMAND_BIN_COUNT * DEMAND_BIN_MIN) + ' minutes.</div>' + gateTl + '</div>';
   return h;
@@ -9332,12 +9371,15 @@ function renderTMURateCalc() {
 function renderPeakDemandLine(live, aar) {
   const pk = live.windows[live.peak], first = live.windows[0];
   let h = '<div class="calcdetail" style="margin-top:8px;" title="Aircraft that want to land in the busiest hour ahead, by ETA. Not a landing rate or an AAR: ' +
-    'whatever is over the AAR lands later, held or slowed. Ground flights are assumed to depart now.">Peak arrival demand (not landings), next ' + rateCalc.lookaheadHr + ' hr: <b>' + pk.total + '/hr</b>';
+    'whatever is over the AAR lands later, held or slowed. Pilots connected on the ground are timed by what past events measured (about 24 min parked, 8 min taxiing). ' +
+    '+n = pilots not connected yet, expected from past events (a floor past 2 hours).">Peak arrival demand (not landings), next ' + rateCalc.lookaheadHr + ' hr: <b>' + pk.total + '/hr</b>' +
+    (pk.unseen >= 0.5 ? ' <span class="cell-dim">+' + (pk.unseenFloor ? '\u2265' : '~') + Math.round(pk.unseen) + ' not connected yet</span>' : '');
   if (pk.total) h += ' <span class="cell-dim">(' + demandBreakdown(pk) + ')</span>';
   if (pk.total) h += ' at ' + demandWinLabel(pk) + ' (' + demandWinWhen(pk) + ')';
   if (live.peak !== 0) h += ' \u00B7 next 60 min: ' + first.total;
+  const pkAll = pk.total + Math.round(pk.unseen || 0);
   if (aar > 0 && pk.total) {
-    h += ' \u2014 ' + (pk.total > aar ? '<span class="tmu-over">over AAR by ' + (pk.total - aar) + '</span>'
+    h += ' \u2014 ' + (pkAll > aar ? '<span class="tmu-over">over AAR by ' + (pkAll - aar) + (pkAll > pk.total ? ' with expected' : '') + '</span>'
       : '<span class="tmu-ok">within AAR</span>');
   }
   return h + '</div>';
@@ -9390,7 +9432,8 @@ function liveGateDemand(code, prog) {
   const flow = computeFlow(code);
   const roll = window.VF_RollingDemand;
   if (!flow || !roll) return null;
-  const flights = flow.flights.filter(f => f.status !== "ARRIVED" && isMetered(f)).map(f => ({ eta: f.eta, gate: f.gate, prefiled: f.status === "PROPOSED", airborne: f.status === "AIRBORNE" }));
+  /* Demand by when traffic really lands: a connected ground flight at the median of its spread (demandSpread). */
+  const flights = flow.flights.filter(f => f.status !== "ARRIVED" && isMetered(f)).map(f => ({ eta: f.demandSpread ? f.demandSpread[4][0] : f.eta, gate: f.gate, prefiled: f.status === "PROPOSED", airborne: f.status === "AIRBORNE" }));
   const r = roll({ flights, now: flow.now, horizonMin: rateCalc.lookaheadHr * 60, stepMin: DEMAND_WIN_STEP_MIN,
     expect: programExpect(prog), includePrefiled: rateCalc.countPrefiles });
   let sel = r.windows.findIndex(w => w.offsetMin === rateCalc.mitWindowOff);
