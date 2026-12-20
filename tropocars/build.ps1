@@ -13,8 +13,8 @@ $src = Get-ChildItem (Join-Path $PSScriptRoot 'src') -Filter *.cs | ForEach-Obje
     $src
 if ($LASTEXITCODE -ne 0) { throw "Build failed (TropoCARS)" }
 
-$testSrc = @('Sim.cs', 'SimConnectLink.cs', 'XPlaneLink.cs', 'Update.cs') | ForEach-Object { Join-Path $PSScriptRoot "src\$_" }
-& "$fw\csc.exe" /nologo /target:exe /platform:anycpu /warn:3 /codepage:65001 "/out:$out\TropoCARS.Tests.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll `
+$testSrc = @('Sim.cs', 'SimConnectLink.cs', 'XPlaneLink.cs', 'Update.cs', 'Api.cs') | ForEach-Object { Join-Path $PSScriptRoot "src\$_" }
+& "$fw\csc.exe" /nologo /target:exe /platform:anycpu /warn:3 /codepage:65001 "/out:$out\TropoCARS.Tests.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Security.dll `
     $testSrc (Join-Path $PSScriptRoot 'test\Tests.cs')
 if ($LASTEXITCODE -ne 0) { throw "Build failed (tests)" }
 & "$out\TropoCARS.Tests.exe"

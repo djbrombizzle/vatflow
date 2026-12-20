@@ -33,6 +33,16 @@ namespace TropoCars
         }
         static SimSample Parked(bool brake, bool engines) { SimSample s = S(true, 0); s.ParkingBrake = brake; s.EnginesRunning = engines; return s; }
 
+        static void BidsHere()
+        {
+            List<Bid> all = new List<Bid>();
+            foreach (string dep in new[] { "KDTW", "KBHM", "KDTW" }) { Bid b = new Bid(); b.Uid = dep + all.Count; b.Dep = dep; all.Add(b); }
+            List<Bid> here = Hub.BidsAt(all, "kdtw ");
+            Check(here.Count == 2 && here[0].Uid == "KDTW0" && here[1].Uid == "KDTW2", "only the bids that leave from the pilot's airport are offered");
+            Check(Hub.BidsAt(all, "KATL").Count == 0, "no bid from here: none offered");
+            Check(Hub.BidsAt(all, "").Count == 3 && Hub.BidsAt(all, null).Count == 3, "location not known: every bid");
+        }
+
         static void Tracker()
         {
             FlightTracker f = new FlightTracker();
@@ -347,7 +357,7 @@ namespace TropoCars
 
         static int Main()
         {
-            Tracker();
+            Tracker(); BidsHere();
             Updates();
             Position();
             XPlane();

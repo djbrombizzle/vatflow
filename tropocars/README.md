@@ -12,6 +12,8 @@ aircraft you fly.
 2. Run `TropoCARS.exe` and log in with your Tropo email and password. There is nothing to install.
    Windows may show a "Windows protected your PC" notice the first time, because the app is not signed:
    choose **More info**, then **Run anyway**.
+   TropoCARS offers only the bids that leave from the airport your pilot is at on the website. A bid from
+   another airport appears once you are there.
 3. Start your simulator. The top line turns green (`MSFS CONNECTED` or `X-PLANE CONNECTED`).
 4. Press **Start Flight** at the gate. The clock starts when you release the parking brake for pushback.
 5. Fly. After landing, shut down all engines (the clock stops) and press **End Flight**. The flight goes to

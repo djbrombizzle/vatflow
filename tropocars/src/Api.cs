@@ -11,7 +11,7 @@ namespace TropoCars
 {
     public static class AppInfo
     {
-        public const string Version = "1.2.0";
+        public const string Version = "1.2.1";
         public const string DefaultHub = "https://vatflow-hub-production.up.railway.app";
         public const string Site = "https://vatflow.io/tropo/";
     }
@@ -146,6 +146,15 @@ namespace TropoCars
                 }
                 if (b.Uid.Length > 0) list.Add(b);
             }
+            return list;
+        }
+        /// <summary>The bids that leave from where the pilot is. With no known location, all of them.</summary>
+        public static List<Bid> BidsAt(List<Bid> all, string location)
+        {
+            string here = (location ?? "").Trim();
+            if (here.Length == 0) return all;
+            List<Bid> list = new List<Bid>();
+            foreach (Bid b in all) if (string.Equals(b.Dep, here, StringComparison.OrdinalIgnoreCase)) list.Add(b);
             return list;
         }
         static string S(Dictionary<string, object> d, string key) { object v; return d.TryGetValue(key, out v) && v != null ? v.ToString() : ""; }

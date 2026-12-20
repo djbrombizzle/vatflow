@@ -25,6 +25,8 @@ namespace TropoCars
 
         List<Bid> bids = new List<Bid>();
         int bidIndex;
+        int elsewhere;   // bids that leave from another airport: not offered here
+        string elsewhereDep = "";
         Bid flying;                 // the bid being flown, null when not flying
         string flyingSim = "";
         string pilotName = "", location = "", notice = "";
@@ -319,7 +321,11 @@ namespace TropoCars
                 Dictionary<string, object> p = r.Obj("pilot");
                 pilotName = p != null && p.ContainsKey("name") ? p["name"].ToString() : "";
                 location = r.Str("location");
-                bids = Hub.ReadBids(r);
+                List<Bid> all = Hub.ReadBids(r);
+                bids = Hub.BidsAt(all, location);   // only the flights that leave from where the pilot is on the website
+                elsewhere = all.Count - bids.Count;
+                elsewhereDep = "";
+                foreach (Bid x in all) if (!bids.Contains(x)) { elsewhereDep = x.Dep; break; }
                 if (bidIndex >= bids.Count) bidIndex = 0;
                 if (notice.StartsWith("Could not")) notice = "";
                 if (settings.Pending != null) FilePending();
@@ -470,8 +476,10 @@ namespace TropoCars
 
             if (b == null)
             {
-                flightNo.Text = "No bids";
-                airline.Text = "Bid on a flight at vatflow.io/tropo, then press Refresh.";
+                flightNo.Text = elsewhere > 0 ? "No bid from " + location : "No bids";
+                airline.Text = elsewhere > 0
+                    ? (elsewhere == 1 ? "Your bid leaves from " + elsewhereDep + "." : "Your " + elsewhere + " bids leave from other airports.")
+                    : "Bid on a flight at vatflow.io/tropo, then press Refresh.";
                 route.Text = ""; aircraft.Text = "";
             }
             else
