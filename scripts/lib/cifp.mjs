@@ -150,3 +150,91 @@ export function parseCifp(lines, lookup = () => null) {
   }
   return { airways, procedures };
 }
+
+/*
+ * Approach procedures (PF, airport approach records). The identifier (cols 14-19) encodes the
+ * type and runway: first letter = ARINC 424 approach route type, then the runway and an optional
+ * variant letter (I27L, R09RY, H27LZ, Q07-Z, L22-Y). Circling-only procedures spell a word and a
+ * letter (VOR-A, VDM-B, RNV-A, RNVA, LDA-C). Col 20 of the final-approach records carries the route
+ * type itself (A = an approach transition); it wins over the first letter (LDA-C is X, VDM-A is D,
+ * GPS-A is P). Checked against FAACIFP18 2612 (KJFK S13L = VOR RWY 13L, KATL H08LZ = RNAV (RNP) Z).
+ * The CIFP carries no minima.
+ */
+export const APPROACH_TYPES = {
+  I: { type: "ILS", label: "ILS" },
+  L: { type: "LOC", label: "LOC" },
+  B: { type: "LOC/BC", label: "LOC BC" },
+  X: { type: "LDA", label: "LDA" },
+  U: { type: "SDF", label: "SDF" },
+  J: { type: "GLS", label: "GLS" },
+  R: { type: "RNAV", label: "RNAV (GPS)" },
+  H: { type: "RNP", label: "RNAV (RNP)" },
+  P: { type: "GPS", label: "GPS" },
+  D: { type: "VOR/DME", label: "VOR/DME" },
+  S: { type: "VOR", label: "VOR" },          // VOR approach flown on a VOR/DME or VORTAC
+  V: { type: "VOR", label: "VOR" },
+  T: { type: "TACAN", label: "TACAN" },
+  N: { type: "NDB", label: "NDB" },
+  Q: { type: "NDB/DME", label: "NDB/DME" },
+  G: { type: "IGS", label: "IGS" },
+};
+/* Circling-only identifiers: three-letter word -> route type letter */
+const CIRCLE_WORDS = { VOR: "V", VDM: "D", NDB: "N", NDM: "Q", LOC: "L", LBC: "B", LDA: "X", SDF: "U", GPS: "P", RNV: "R", RNP: "H", TAC: "T", ILS: "I", GLS: "J" };
+
+/**
+ * Parse an approach identifier. `routeType` (col 20 of a non-transition record) overrides the
+ * first letter when given. Returns {id, type, label, runway, variant, circling, name} or null
+ * (unknown letter, or a copter / point-in-space course such as R027).
+ */
+export function parseApproachId(id, routeType = null) {
+  id = String(id || "").trim().toUpperCase();
+  let m = /^([A-Z])(\d{2})([LRC])?(?:-?([A-Z]))?$/.exec(id);
+  let letter, runway = null, variant = null, circling = false;
+  if (m) {
+    const n = +m[2];
+    if (n < 1 || n > 36) return null;
+    letter = m[1]; runway = m[2] + (m[3] || ""); variant = m[4] || null;
+  } else if ((m = /^([A-Z]{3})-?([A-Z])$/.exec(id)) && CIRCLE_WORDS[m[1]]) {
+    letter = CIRCLE_WORDS[m[1]]; variant = m[2]; circling = true;
+  } else return null;
+  const t = APPROACH_TYPES[routeType && routeType !== "A" ? routeType : letter] || APPROACH_TYPES[letter];
+  if (!t) return null;
+  const name = circling ? `${t.label}-${variant}` : `${t.label}${variant ? " " + variant : ""} ${runway}`;
+  return { id, type: t.type, label: t.label, runway, variant, circling, name };
+}
+
+const APPROACH_ICAO = /^(K[A-Z0-9]{3}|P[A-Z]{3}|T[IJ][A-Z]{2}|NS[A-Z]{2})$/;   // US, Alaska/Pacific, PR/USVI, American Samoa
+const TYPE_ORDER = ["ILS", "GLS", "RNP", "RNAV", "LOC", "LDA", "SDF", "LOC/BC", "GPS", "VOR/DME", "VOR", "TACAN", "NDB/DME", "NDB", "IGS"];
+
+/**
+ * Approach procedures by airport and runway: { ICAO: { "27L": [{id, type, name}], CIRCLING: [...] } }.
+ * One entry per procedure identifier (its transitions share it). FAA local identifiers (1G3, S59)
+ * and copter courses are left out.
+ */
+export function parseApproaches(lines) {
+  const seen = new Map();   // "APT|ID" -> route type from a non-transition record, or null
+  for (const l of lines) {
+    if (l.length < 20 || l[0] !== "S" || l[4] !== "P" || l[12] !== "F") continue;
+    const apt = col(l, 7, 10);
+    if (!APPROACH_ICAO.test(apt)) continue;
+    const key = `${apt}|${col(l, 14, 19)}`, rt = l[19];
+    if (!seen.has(key) || (seen.get(key) == null && rt !== "A" && rt !== " ")) seen.set(key, rt !== "A" && rt !== " " ? rt : null);
+  }
+  const airports = {};
+  for (const [key, rt] of seen) {
+    const [apt, id] = key.split("|");
+    const p = parseApproachId(id, rt);
+    if (!p) continue;
+    const rwy = p.circling ? "CIRCLING" : p.runway;
+    ((airports[apt] ||= {})[rwy] ||= []).push({ id: p.id, type: p.type, name: p.name });
+  }
+  const sorted = {};
+  for (const apt of Object.keys(airports).sort()) {
+    const rw = airports[apt], out = {};
+    for (const r of Object.keys(rw).sort((a, b) => (a === "CIRCLING") - (b === "CIRCLING") || a.localeCompare(b))) {
+      out[r] = rw[r].sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.id.localeCompare(b.id));
+    }
+    sorted[apt] = out;
+  }
+  return sorted;
+}

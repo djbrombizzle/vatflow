@@ -239,6 +239,26 @@ windows). Opening the page once with `?dside=0` turns it off in that browser (`v
 - Alerts say "verify" when the EDST doesn't know the assigned altitude (`clearedAlt`), "due" only when it does.
 - `dsideByCs` and `dsideAck` are declared with the board state (rows read them during start-up); `dsideAck` is in `pruneOldFlights`' `stores`.
 
+## Cab View (cab-view.html) and cab/
+
+`cab/` holds copies of the VATFLOW Tower Cab's airport code (github.com/djbrombizzle/msfs-tower-cabs,
+`towers/vatflow-cab/package/html_ui/Pages/VCockpit/Instruments/VatflowTower/common/`): change them in the cab and copy
+them again (cab/README.md). The 3D view is `shared/cab-view-3d.js` (three.js from jsDelivr, pinned in the page's import map) over
+`shared/cab-view-core.js` (pure; tests `node scripts/test-cab-view.mjs`). Ground layers are drawn flat with no depth, in `ORDER`,
+and every ground triangle is turned to face up in `groundMesh`: a new ground layer goes through `groundMat` / `groundMesh`.
+The picked aircraft is the cab's `VATFLOW_SELECT` localStorage key (twr-ops.js), shared with ids.html. Display only: it sends nothing.
+
+## Approach page (approach.html)
+
+Tools for TRACON controllers, `?tracon=<id>` (boundary from `data/approach-boundaries.geojson`). Advisory only: it sends nothing to pilots,
+CRC or the hub. Pure modules with tests: `shared/approach-core.js` and `shared/approach-center.js` (`node scripts/test-approach.mjs`),
+`shared/approach-mva.js` (`test-approach-mva.mjs`), `shared/approach-minima.js` (`test-approach-minima.mjs`); the page is `shared/approach-app.js`.
+- What center wants reads the parent center's vNAS rules (`/hub/vnas-restrictions?artcc=`) through `traconRules`: owning = TRACON gives,
+  requesting = TRACON receives. It reuses `vnasRule` from `dside-vnas.js` with the owner as `artcc`; run `test-dside.mjs` too after changing that file.
+  A rule it can't check is listed as NOT CHECKED; an unknown flow or condition marks the alert `(?)`, never drops it in silence.
+- Minimums are TYPICAL (the CIFP has none): every place that shows them must say so. The MVA panel is a heads-up, not an MSAW: IFR only.
+- `data/mva` is built from the FAA's AIXM MVA charts and `data/nav/approaches.json` from the CIFP; refresh both with the nav data (every 56 days).
+
 ## FSM tab (fsm.html) and the Command Center
 
 The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) open `fsm.html?apt=…[&gdt=1]` in a tab named

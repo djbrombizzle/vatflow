@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cab View — VATFLOW</title>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<style>
+  :root { --vatflow-nav-h: 28px; --amber: #e8a838; --text: #d4dde6; --muted: #8a97a3; --line: #2a3644; --panel: rgba(8, 11, 16, 0.78);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); font-family: var(--mono); overflow: hidden; }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 700; }
+  #view { position: fixed; left: 0; right: 0; top: var(--vatflow-nav-h); bottom: 0; cursor: grab; touch-action: none; }
+  #view:active { cursor: grabbing; }
+  #view canvas { display: block; }
+  .cv-labels { position: absolute; inset: 0; pointer-events: none; }
+  .cv-tag { pointer-events: auto; cursor: pointer; font: 11px/1.25 var(--mono); color: #e8f5e8; text-shadow: 0 0 3px #000, 0 0 2px #000;
+    padding: 0 0 0 6px; border-left: 1px solid rgba(232, 245, 232, 0.6); white-space: nowrap; transform: translate(0, 0); }
+  .cv-tag b { display: block; font-weight: 600; letter-spacing: 0.04em; }
+  .cv-tag span { color: #b5c4b5; }
+  .cv-tag.sel { color: #fff36b; border-left-color: #fff36b; }
+  .cv-tag.sel span { color: #f2e68a; }
+
+  .bar { position: fixed; left: 8px; right: 8px; top: calc(var(--vatflow-nav-h) + 8px); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; z-index: 20; pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  .chip, .bar button, .bar select, .bar input { font: 12px var(--mono); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  .bar button, .bar select { cursor: pointer; }
+  .bar button:hover, .bar select:hover { border-color: var(--amber); }
+  .bar button.on { border-color: var(--amber); color: var(--amber); }
+  .bar input { width: 72px; text-transform: uppercase; }
+  .bar b { color: var(--amber); letter-spacing: 0.14em; }
+  .spacer { flex: 1; pointer-events: none !important; }
+
+  .compass { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--vatflow-nav-h) + 48px); z-index: 20; pointer-events: none;
+    font: 13px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 12px; letter-spacing: 0.08em; }
+  .compass b { color: var(--amber); }
+  .foot { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 20; display: flex; gap: 8px; align-items: flex-end; pointer-events: none; }
+  .metar { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 12px; max-width: 70%; }
+  .stat { margin-left: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 11px; color: var(--muted); text-align: right; }
+  .stat.err { color: #f87171; }
+  .help { position: fixed; right: 8px; top: calc(var(--vatflow-nav-h) + 48px); z-index: 20; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 12px; font-size: 11px; line-height: 1.7; color: var(--muted); display: none; max-width: 330px; }
+  .help b { color: var(--text); }
+  .help.show { display: block; }
+  .loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 30; pointer-events: none; font-size: 14px; letter-spacing: 0.14em; color: var(--amber); }
+  .loading.err { color: #f87171; }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+<div id="view"></div>
+<div class="loading" id="loading">LOADING…</div>
+
+<form class="bar" id="bar">
+  <b>CAB VIEW</b>
+  <input id="apt" maxlength="4" spellcheck="false" autocomplete="off" aria-label="Airport ICAO">
+  <button type="submit">OPEN</button>
+  <span class="chip" id="aptName"></span>
+  <span class="spacer"></span>
+  <select id="lookAt" aria-label="Look at"><option value="">LOOK AT…</option></select>
+  <button type="button" id="front" title="Back to the front window (H)">FRONT</button>
+  <button type="button" id="bino" title="Binoculars (B)">BINOCULARS</button>
+  <button type="button" id="follow" title="Keep the picked aircraft in view (F)">FOLLOW</button>
+  <button type="button" id="tags" class="on" title="Callsign tags (T)">TAGS</button>
+  <button type="button" id="frameBtn" class="on" title="Cab window frames (W)">FRAME</button>
+  <select id="time" aria-label="Time of day"><option value="">LIVE TIME</option><option value="13">DAY</option><option value="dusk">DUSK</option><option value="23">NIGHT</option></select>
+  <button type="button" id="helpBtn">?</button>
+</form>
+<div class="compass" id="compass"></div>
+<div class="help" id="help">
+  <b>Drag</b> to look round · <b>wheel</b> or <b>+ / −</b> to zoom<br>
+  <b>Arrows</b> turn and tilt · <b>H</b> front window · <b>B</b> binoculars<br>
+  <b>Click</b> an aircraft or its tag to pick it (picked on the IDS, strips and radars too) · <b>F</b> follow it<br>
+  <b>T</b> tags · <b>W</b> window frames<br><br>
+  Live VATSIM traffic. The public feed gives positions about every 15 s, so aircraft are moved
+  between updates and taxiing ones kept on the taxiway lines: what you see can be a few seconds off
+  CRC. Work traffic in CRC; this view sends nothing.<br><br>
+  Airport: VATFLOW Tower Cab data (OpenStreetMap contributors, ODbL; OurAirports). Ground is flat
+  at field elevation.
+</div>
+<div class="foot">
+  <div class="metar" id="metar"></div>
+  <div class="stat" id="stat"></div>
+</div>
+
+<!-- the Tower Cab's airport code (copies: see cab/README.md) -->
+<script src="cab/store.js"></script>
+<script src="cab/towers.js"></script>
+<script src="cab/faa-towers.js"></script>
+<script src="cab/airports/KDCA.js"></script>
+<script src="cab/airports/KATL.js"></script>
+<script src="cab/osm-airport.js"></script>
+<script src="cab/site.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+  import { mountVatflowNav } from "./shared/vatflow-nav.js";
+  import { start } from "./shared/cab-view-3d.js";
+  mountVatflowNav(document.getElementById("vatflowAppNav"), "cab-view");
+
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const icao = (params.get("apt") || localStorage.getItem("cabview_apt") || "KATL").toUpperCase();
+  $("apt").value = icao;
+  if (!params.get("apt")) { params.set("apt", icao); history.replaceState(null, "", "?" + params); }
+  $("bar").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const v = $("apt").value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,4}$/.test(v)) return;
+    localStorage.setItem("cabview_apt", v);
+    params.set("apt", v);
+    location.search = "?" + params;
+  });
+
+  function canWebGL() {
+    try { const c = document.createElement("canvas"); return !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { return false; }
+  }
+  const loading = $("loading");
+  function fail(msg) { loading.textContent = msg; loading.classList.add("err"); }
+  if (!canWebGL()) fail("THIS BROWSER CAN'T DRAW 3D (WEBGL IS OFF OR NOT SUPPORTED)");
+  else run().catch((e) => { console.error(e); fail("COULD NOT OPEN " + icao + ": " + String(e.message || e).toUpperCase()); });
+
+  async function run() {
+    let last = 0;
+    const cv = await start({
+      container: $("view"),
+      timeOverride: params.get("time") ? (params.get("time") === "dusk" ? "dusk" : +params.get("time")) : null,
+      onStatus: (t) => { loading.textContent = t; loading.style.display = t ? "" : "none"; },
+      onInfo: (s) => {
+        const now = performance.now();
+        if (now - last < 200) return;
+        last = now;
+        const hdg = String(Math.round(s.heading) % 360 || 360).padStart(3, "0");
+        $("compass").innerHTML = "HDG <b>" + hdg + "°</b> · ×" + s.zoom.toFixed(1) + (s.selected ? " · <b>" + s.selected + "</b>" + (s.follow ? " (FOLLOW)" : "") : "");
+        $("metar").textContent = s.metar || "METAR…";
+        const st = $("stat");
+        st.classList.toggle("err", !s.feedOk);
+        st.textContent = (s.feedOk ? "VATSIM " + (s.feedAge === null ? "…" : s.feedAge + "S") : "VATSIM FEED: " + s.feedErr)
+          + " · " + s.ground + " ON GROUND · " + s.air + " AIRBORNE · EYE " + Math.round(s.eye.eyeM / 0.3048) + " FT (" + s.eye.src + ")";
+        $("follow").classList.toggle("on", s.follow);
+      }
+    });
+    localStorage.setItem("cabview_apt", cv.site.icao);
+    $("aptName").textContent = cv.site.icao + " · " + (cv.site.name || "");
+    document.title = cv.site.icao + " Cab View — VATFLOW";
+    const sel = $("lookAt");
+    for (const r of cv.runways) for (const e of r.ends) {
+      sel.add(new Option("RWY " + e.id + " THRESHOLD", "t:" + e.id));
+      sel.add(new Option("RWY " + e.id + " FINAL", "f:" + e.id));
+    }
+    sel.addEventListener("change", () => { const v = sel.value; if (v) cv.lookAtRunway(v.slice(2), v[0] === "f"); sel.value = ""; });
+    if (params.get("time")) $("time").value = params.get("time");
+    $("time").addEventListener("change", () => cv.setTime($("time").value === "dusk" ? "dusk" : $("time").value ? +$("time").value : null));
+    $("front").onclick = () => cv.front();
+    let bino = false;
+    const binoculars = () => { bino = !bino; cv.setFov(bino ? 7 : 60); $("bino").classList.toggle("on", bino); };
+    $("bino").onclick = binoculars;
+    $("follow").onclick = () => cv.follow();
+    let tags = true, frame = true;
+    const toggleTags = () => { tags = !tags; cv.setTags(tags); $("tags").classList.toggle("on", tags); };
+    const toggleFrame = () => { frame = !frame; cv.setFrame(frame); $("frameBtn").classList.toggle("on", frame); };
+    $("tags").onclick = toggleTags; $("frameBtn").onclick = toggleFrame;
+    $("helpBtn").onclick = () => $("help").classList.toggle("show");
+    if (params.has("look")) cv.lookAtRunway(params.get("look").toUpperCase(), params.has("final"));
+    if (params.get("fov")) cv.setFov(+params.get("fov"));
+    window.cabView = cv;
+    addEventListener("keydown", (ev) => {
+      if (ev.target.closest("input, select")) return;
+      const k = ev.key;
+      if (k === "ArrowLeft") cv.turn(-3); else if (k === "ArrowRight") cv.turn(3);
+      else if (k === "ArrowUp") cv.tilt(2); else if (k === "ArrowDown") cv.tilt(-2);
+      else if (k === "+" || k === "=") cv.zoom(1 / 1.2); else if (k === "-") cv.zoom(1.2);
+      else if (k === "h" || k === "H") cv.front(); else if (k === "b" || k === "B") binoculars();
+      else if (k === "f" || k === "F") cv.follow(); else if (k === "t" || k === "T") toggleTags();
+      else if (k === "w" || k === "W") toggleFrame();
+      else return;
+      ev.preventDefault();
+    });
+  }
+</script>
+</body>
+</html>
