@@ -509,7 +509,7 @@ export function filterAirlines(airlines, f, ctx) {
     (!q || a.name.toLowerCase().includes(q) || (a.callsign || "").toLowerCase().includes(q)) &&
     (!code || a.code.includes(code)) &&
     (!f.region || a.region === f.region) &&
-    (!f.type || a.types.includes(f.type)) &&
+    (!f.type || a.types.some(t => ctx.ratingOf(t) === f.type)) &&   // f.type is a type rating (aircraft family) id
     (!f.group || a.types.some(t => ctx.groupOf(t) === f.group)) &&
     (!hub || a.hubs.some(h => h === hub || h.endsWith(hub))) &&
     (!cats.length || cats.includes(a.category)) &&

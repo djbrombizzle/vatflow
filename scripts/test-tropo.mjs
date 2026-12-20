@@ -278,12 +278,12 @@ assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g =
     { code: "FDX", name: "FedEx Express", region: "North America", category: "Cargo", types: ["B763"], hubs: ["KMEM"], pairs: 900, value: 9000 },
   ];
   const group = { CRJ7: "reg", E75L: "reg", A320: "a320", B77W: "wide", B763: "b757" };
-  const ctx = { owns: c => c === "FDX", cost: a => (a.code === "BAW" ? a.value / 2 : a.value), balance: 2500, rated: t => t === "A320", groupOf: t => group[t] };
+  const ctx = { owns: c => c === "FDX", cost: a => (a.code === "BAW" ? a.value / 2 : a.value), balance: 2500, rated: t => t === "A320", groupOf: t => group[t], ratingOf: t => ({ CRJ7: "CRJ", E75L: "EJET", A320: "A320", B77W: "B777", B763: "B767" })[t] };
   const got = f => filterAirlines(list, { cats: [], ...f }, ctx).map(a => a.code).join();
   assert(got({}) === "SKW,BAW,FDX" && got({ maxPrice: "", minRoutes: "" }) === "SKW,BAW,FDX", "no filters: every airline");
   assert(got({ maxPrice: "9000" }) === "SKW,FDX" && got({ maxPrice: "10000" }) === "SKW,BAW,FDX" && got({ maxPrice: "0" }) === "", "max price uses the pilot's price (a discount counts)");
   assert(got({ minRoutes: "900" }) === "SKW,FDX" && got({ afford: true }) === "SKW,FDX" && got({ afford: true, hide: true }) === "SKW", "min routes; affordable (owned ones stay unless hidden)");
-  assert(got({ rated: true }) === "BAW" && got({ group: "reg" }) === "SKW" && got({ group: "wide" }) === "BAW" && got({ type: "B763" }) === "FDX", "rated aircraft, aircraft group, type");
+  assert(got({ rated: true }) === "BAW" && got({ group: "reg" }) === "SKW" && got({ group: "wide" }) === "BAW" && got({ type: "B767" }) === "FDX" && got({ type: "EJET" }) === "SKW" && got({ type: "B737" }) === "", "rated aircraft, aircraft group, aircraft family");
   assert(got({ name: "speedb" }) === "BAW" && got({ name: "  WEST " }) === "SKW" && got({ name: "express" }) === "FDX", "name search also finds the radio callsign");
   assert(got({ hub: "den" }) === "SKW" && got({ hub: "EGLL" }) === "BAW" && got({ code: "a" }) === "BAW" && got({ region: "Europe" }) === "BAW" && got({ cats: ["Cargo", "Regional"] }) === "SKW,FDX", "hub, code, region, categories");
 }

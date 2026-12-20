@@ -832,7 +832,7 @@ const UP_SORT = {
 };
 view.upgrades = () => {
   const f = ui.up;
-  const rows = filterAirlines(AIRLINES, f, { owns, cost: airlineCost, balance: st.balance, rated, groupOf: t => GROUP_OF[t]?.id });
+  const rows = filterAirlines(AIRLINES, f, { owns, cost: airlineCost, balance: st.balance, rated, groupOf: t => GROUP_OF[t]?.id, ratingOf: t => RATING_OF[t]?.id });
   // Sorted by the chosen column, names in order within it; unsorted, the most valuable first.
   const sort = f.sort || { col: "value", dir: -1 };
   const p = paginate(sortRows(sortRows(rows, a => a.name), UP_SORT[sort.col] || UP_SORT.value, sort.dir), f.page, 10);
@@ -843,7 +843,7 @@ view.upgrades = () => {
         <label class="f">Airline name or callsign</label><input type="text" data-f="up.name" value="${esc(f.name || "")}" placeholder="Delta, Speedbird">
         <label class="f">ICAO code</label><input type="text" data-f="up.code" value="${esc(f.code || "")}">
         <label class="f">Region</label><select data-f="up.region">${options([...new Set(AIRLINES.map(a => a.region))].sort().map(r => [r, r]), f.region)}</select>
-        <label class="f">Type rating</label><select data-f="up.type">${options(Object.values(AIRCRAFT).sort((a, b) => a.name.localeCompare(b.name)).map(a => [a.type, a.name]), f.type)}</select>
+        <label class="f">Aircraft family</label><select data-f="up.type">${options(RATINGS.filter(r => AIRLINES.some(a => a.types.some(t => RATING_OF[t] === r))).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })).map(r => [r.id, r.name]), f.type)}</select>
         <label class="f">Aircraft group</label><select data-f="up.group">${options(PAY_GROUPS.map(g => [g.id, g.name]), f.group)}</select>
         <label class="f">Hub airport</label><input type="text" data-f="up.hub" value="${esc(f.hub || "")}" placeholder="DFW">
         <label class="f">Categories</label><div class="checks">${CATS.map(c => `<label><input type="checkbox" data-cat="${c}" ${f.cats.includes(c) ? "checked" : ""}> ${c}</label>`).join("")}
