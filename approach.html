@@ -63,6 +63,11 @@
   .legend { margin: 4px 0; }
   .limits input { width: 34px; font: 11px var(--mono); background: #0f1620; color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 1px 3px; }
   .help { color: var(--muted); font-size: 11px; }
+  .ceil { position: absolute; right: 8px; top: 8px; bottom: 30px; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: rgba(11, 16, 23, 0.85); border: 1px solid var(--line); border-radius: 5px; padding: 6px 0; font-size: 10px; color: var(--muted); }
+  .ceil b { color: var(--amber); font-size: 12px; }
+  .ceil input { flex: 1; writing-mode: vertical-lr; direction: rtl; width: 18px; accent-color: var(--amber); cursor: pointer; }
+  .chip.tag { font-size: 10px; padding: 0 4px; }
   @media (max-width: 900px) { .main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; } .side { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
@@ -86,10 +91,15 @@
       <canvas id="scope"></canvas>
       <div id="loading">LOADING…</div>
       <div id="online"></div>
+      <div class="ceil" title="Aircraft above this altitude are hidden from the map (unless alerting or picked)">
+        <span>CEILING</span><b id="ceilVal">170</b>
+        <input id="ceil" type="range" min="3000" max="30000" step="1000" orient="vertical" aria-label="Map altitude ceiling">
+      </div>
     </div>
     <div class="side">
       <section id="seq"><h2 id="seqHead">ARRIVAL SEQUENCE</h2><div id="seqBody"></div></section>
       <section id="ctr"><h2 id="ctrHead">WHAT CENTER WANTS</h2><div id="ctrBody"></div></section>
+      <section id="ntml"><h2 id="ntmlHead">NTML</h2><div id="ntmlBody"></div></section>
       <section id="dep"><h2 id="depHead">DEPARTURES</h2><div id="depBody"></div></section>
       <section id="mva"><h2 id="mvaHead">BELOW MVA</h2><div id="mvaBody"></div></section>
       <section id="wx"><h2 id="wxHead">WEATHER VS APPROACHES</h2><div id="wxBody"></div></section>
@@ -99,6 +109,8 @@
         <b>Sequence</b>: landing order per runway (ATIS runways, else the flow traffic lines up on), wake spacing from JO 7110.65 5-5-4, STA = scheduled
         time keeping that spacing. LOSE / GAIN: how much time to absorb or make up. Frozen = on final inside 12 NM.<br>
         <b>What center wants</b>: the center's vNAS LOA restrictions read from our side (arrivals handed off high, departures that must make a fix), and NTML MIT we provide.<br>
+        <b>NTML</b>: restrictions from the vATCSCC Discord channel for this TRACON, its center and its airports.<br>
+        <b>Map ceiling</b>: the slider on the right hides aircraft above that altitude (alerting or picked aircraft stay).<br>
         <b>Departures</b>: level or descending after departure, leaving the TRACON below the altitude center wants, in trail closer than the MIT.<br>
         <b>Below MVA</b>: FAA MVA charts (aeronav.faa.gov). IFR traffic only, finals and the first 3 NM of a departure left out.<br>
         <b>Weather</b>: METAR, FAA RVR and the CIFP's list of approaches against typical minimums; a new ATIS is due when the altimeter moved.<br>
