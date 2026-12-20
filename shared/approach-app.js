@@ -10,7 +10,7 @@
  */
 import {
   traconRings, traconAirports, ringsBox, sequence, createClimbLog, climbAlerts, atisInfo, atisAlerts, splitForecast, SPLIT_DEFAULTS,
-  departureAt, fromPilot, groundAt, fmtZ, fmtMin, distNm, inRings, wakeCat
+  departureAt, fromPilot, groundAt, fmtZ, fmtMin, distNm, inRings, wakeCat, workloadForecast, workloadLevel, WORK_MIN
 } from "./approach-core.js";
 import { traconRules, makeResolver, crossingAlerts, handoffFtFor, trailLimits, trailAlerts, flowOf } from "./approach-center.js";
 import { chartMvaAt, mvaAlerts } from "./approach-mva.js";
@@ -38,7 +38,8 @@ const S = {
   flights: [], ground: [], online: [], atis: {}, metars: {}, rvr: {}, elev: {}, arrRwys: {}, rwySrc: {},
   log: createClimbLog(), seqs: [], out: {}, feedAt: 0, feedErr: "", limits: { ...SPLIT_DEFAULTS }, sel: null,
   view: { cLat: 0, cLon: 0, nmPerPx: 0.25 }, layers: { mva: true, tags: true, others: false }, timers: [],
-  ceilingFt: +(localStorage.getItem("vatflow_approach_ceiling") || 17000), ntmlAt: 0
+  ceilingFt: +(localStorage.getItem("vatflow_approach_ceiling") || 17000), ntmlAt: 0,
+  prefiles: [], workAt: +(localStorage.getItem("vatflow_approach_workload") || 0), workAck: null
 };
 window.approachPage = S;
 
@@ -144,7 +145,7 @@ async function pollFeed() {
       flights.push(f);
     }
     S.log.prune(new Set(flights.map((f) => f.callsign)));
-    S.flights = flights; S.ground = ground;
+    S.flights = flights; S.ground = ground; S.prefiles = j.prefiles || [];
     // ATIS: the arrival one when a field has two
     S.atis = {};
     for (const a of j.atis || []) {
@@ -267,7 +268,9 @@ function compute() {
   // 15 split
   const depsSoon = S.ground.map((g) => ({ callsign: g.callsign, dep: g.at, at: departureAt(g, now) })).filter((d) => d.at);
   const split = splitForecast(S.seqs, depsSoon, S.online, S.limits, now);
-  S.out = { center, climb, trail, mva, split, deps, depsSoon };
+  // workload threshold: connected aircraft (red) and with prefiles from our fields (yellow), next WORK_MIN minutes
+  const work = workloadForecast({ flights: S.flights, ground: S.ground, prefiles: S.prefiles, airports: S.airports, rings: S.rings, now });
+  S.out = { center, climb, trail, mva, split, deps, depsSoon, work };
 }
 
 /* ---------------------------------------------------------------- panels */
@@ -277,7 +280,7 @@ function render() {
   $("stat").textContent = S.feedErr || (S.feedAt ? `FEED ${fmtZ(S.feedAt)} · ${S.flights.length} AIRBORNE · ${S.ground.length} ON THE GROUND` : "LOADING…");
   $("stat").classList.toggle("err", !!S.feedErr);
   $("online").textContent = S.online.length ? S.online.map((o) => `${o.callsign} ${o.freq}`).join(" · ") : "NO APPROACH POSITION ONLINE";
-  renderSeq(); renderCenter(); renderNtml(); renderDeps(); renderWx(); renderMva(); renderSplit();
+  renderWork(); renderSeq(); renderCenter(); renderNtml(); renderDeps(); renderWx(); renderMva(); renderSplit();
   $("ceilVal").textContent = S.ceilingFt >= 30000 ? "ALL" : fl3(S.ceilingFt);
   const n = (S.out.center || []).length + (S.out.climb || []).length + (S.out.trail || []).length + (S.out.mva || []).length;
   document.title = (n ? `(${n}) ` : "") + `Approach ${S.tracon} — VATFLOW`;
@@ -409,13 +412,32 @@ function renderMva() {
     : `<div class="none">NO IFR AIRCRAFT BELOW THE MVA</div>`) + `<div class="foot muted">FAA MVA CHART ${esc(S.mvaFac)} (FUS3 / FUS5). IFR ONLY; FINALS AND DEPARTURES NEAR THE FIELD LEFT OUT. A HEADS-UP, NOT AN MSAW.</div>`;
 }
 
+/** The threshold popup: yellow = forecast over it with prefiles, red = connected aircraft over it. ACK hides it until it gets worse. */
+function renderWork() {
+  const w = S.out.work, t = S.workAt, lvl = workloadLevel(w, t), box = $("workAlert"), chip = $("workChip");
+  chip.textContent = !t ? "OFF" : w ? `${w.connected}${w.prefiled ? "+" + w.prefiled : ""}/${t}` : `–/${t}`;
+  chip.className = "wk " + lvl;
+  chip.title = w ? `Next ${WORK_MIN} min: ${w.connected} connected aircraft, ${w.prefiled} prefiles from our fields` : "";
+  const a = S.workAck;
+  if (!lvl) S.workAck = null;
+  const show = lvl && !(a && (a.level === lvl || (a.level === "red" && lvl === "yellow")) && w.total < a.total + 3);
+  box.className = "workalert " + (show ? lvl : "");
+  if (!show) return;
+  box.innerHTML = lvl === "red"
+    ? `<b>WORKLOAD: ${w.connected} CONNECTED AIRCRAFT IN THE NEXT ${WORK_MIN} MIN</b><span>OVER YOUR THRESHOLD OF ${t}${w.prefiled ? ` (+${w.prefiled} PREFILED)` : ""}. ASK FOR HELP NOW: OPEN ANOTHER POSITION.</span><button data-work="ack">ACK</button>`
+    : `<b>FORECAST: ${w.total} AIRCRAFT IN THE NEXT ${WORK_MIN} MIN</b><span>${w.connected} CONNECTED + ${w.prefiled} PREFILED FROM OUR FIELDS, OVER YOUR THRESHOLD OF ${t}. CONSIDER ASKING FOR HELP.</span><button data-work="ack">ACK</button>`;
+}
+
 function renderSplit() {
   const f = S.out.split;
   if (!f) { head("split", "SPLITS", null); $("splitBody").innerHTML = ""; return; }
   head("split", "SPLITS", `${f.have}/${f.need}`, f.need > f.have ? "hot" : "");
   const max = Math.max(4, ...f.bins.map((b) => Math.max(b.arrivals, b.deps)));
   const bar = (n, cls) => `<span class="sb ${cls}" style="width:${Math.round((n / max) * 100)}%">${n || ""}</span>`;
-  $("splitBody").innerHTML = f.bins.map((b) => `<div class="bin"><span class="muted">${fmtZ(b.start)}</span><div>${bar(b.arrivals, "arr")}${bar(b.deps, "dep")}</div></div>`).join("")
+  const w = S.out.work, lvl = workloadLevel(w, S.workAt);
+  const work = w ? `<div class="sub">YOUR WORKLOAD, NEXT ${WORK_MIN} MIN <span class="${lvl === "red" ? "bad" : lvl === "yellow" ? "warn" : "muted"}">${w.connected} CONNECTED${w.prefiled ? ` + ${w.prefiled} PREFILED` : ""}${S.workAt ? ` · THRESHOLD ${S.workAt}` : " · NO THRESHOLD SET"}</span></div>`
+    + `<details><summary>${w.total} AIRCRAFT</summary><ul>${w.list.map((x) => `<li class="${x.prefile ? "muted" : ""}">${x.prefile ? esc(x.callsign) : hilite(x.callsign)} ${esc(x.why)}${x.inMin ? " IN " + x.inMin + " MIN" : ""}</li>`).join("")}</ul></details>` : "";
+  $("splitBody").innerHTML = work + f.bins.map((b) => `<div class="bin"><span class="muted">${fmtZ(b.start)}</span><div>${bar(b.arrivals, "arr")}${bar(b.deps, "dep")}</div></div>`).join("")
     + `<div class="muted legend"><span class="sw arr"></span>ARRIVALS <span class="sw dep"></span>DEPARTURES (NEXT HOUR, 15 MIN)</div>`
     + f.advice.map((x) => `<div class="al ${x.kind === "OPEN" ? "warn" : x.kind === "COMBINE" ? "ok" : ""}">${esc(x.text)}</div>`).join("")
     + `<div class="limits muted">ONE POSITION TAKES: FINAL <input data-k="finalPer15" value="${S.limits.finalPer15}"> FEEDER <input data-k="feederPer15" value="${S.limits.feederPer15}"> DEP <input data-k="depPer15" value="${S.limits.depPer15}"> / 15 MIN</div>`;
@@ -562,6 +584,15 @@ function wire() {
   document.addEventListener("change", (e) => {
     const k = e.target.dataset && e.target.dataset.k;
     if (k) { const v = parseInt(e.target.value, 10); if (v > 0) { S.limits[k] = v; compute(); render(); } }
+  });
+  $("workAt").value = S.workAt || "";
+  $("workAt").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value, 10);
+    S.workAt = v > 0 ? v : 0; S.workAck = null;
+    localStorage.setItem("vatflow_approach_workload", String(S.workAt)); render();
+  });
+  $("workAlert").addEventListener("click", (e) => {
+    if (e.target.dataset.work === "ack") { const w = S.out.work; S.workAck = { level: workloadLevel(w, S.workAt), total: w ? w.total : 0 }; render(); }
   });
   $("ceil").value = String(Math.min(30000, S.ceilingFt));
   $("ceil").addEventListener("input", (e) => {

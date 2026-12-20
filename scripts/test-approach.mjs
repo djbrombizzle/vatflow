@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   traconRings, traconAirports, wakeCat, requiredNm, FINAL_KT, timeToFly, sequence, createClimbLog, climbAlerts, exitAhead,
   atisInfo, metarInfo, atisAlerts, splitForecast, departureAt, fromPilot, fmtZ, fmtMin, LOSE_MIN_SEC
+, workloadForecast, workloadLevel, hhmmMs
 } from "../shared/approach-core.js";
 import { traconRules, mitOfNotes, flowOf, flowFits, makeResolver, crossingAlerts, handoffFtFor, trailLimits, trailAlerts } from "../shared/approach-center.js";
 
@@ -210,6 +211,36 @@ near(timeToFly(40, 300, 140), (10 / 300 + 20 / 210 + 10 / 150) * 3600, 0.01);
   assert.equal(trailAlerts([d1, { ...d2, hdg: 90 }], lims).length, 0, "different ways");
   assert.equal(trailAlerts([d1, { ...d2, lat: 33.65 }], lims).length, 1, "15 nm: fine for 7, short of 20");
   assert.equal(trailAlerts([d1, { ...d2, lat: 33.65 }], lims)[0].want, 20);
+}
+
+// workload threshold
+{
+  const now = Date.UTC(2026, 11, 20, 18, 0);
+  const atl = { icao: "KATL", lat: 33.64, lon: -84.43 }, pdk = { icao: "KPDK", lat: 33.875, lon: -84.302 };
+  const rings = [[[33.0, -85.2], [34.4, -85.2], [34.4, -83.6], [33.0, -83.6]]];
+  const air = (cs, lat, lon, alt, gs, hdg, arr = "", dep = "") => ({ callsign: cs, lat, lon, alt, gs, hdg, arr, dep });
+  const flights = [
+    air("IN1", 33.7, -84.3, 8000, 250, 90),                     // inside now
+    air("ARR1", 33.64, -82.43, 20000, 420, 270, "KATL"),          // 100 nm out: 60 nm to go at 420 kt = 8.6 min
+    air("ARR2", 33.64, -78.43, 35000, 450, 270, "KATL"),          // 300 nm out: too far
+    air("OVR1", 34.9, -84.4, 35000, 450, 180),                    // high overflight
+    air("LOW1", 34.6, -84.4, 9000, 240, 180),                     // low, enters from the north in ~3 min
+    air("AWAY", 34.6, -84.4, 9000, 240, 0),                       // going away
+  ];
+  const ground = [{ callsign: "TAXI1", at: "KATL", gs: 12 }, { callsign: "PARK1", at: "KPDK", gs: 0, deptime: "1815" }, { callsign: "PARK2", at: "KATL", gs: 0, deptime: "1900" },
+    { callsign: "ELSE", at: "KCLT", gs: 12 }];
+  const pf = (cs, dep, t, rules = "I") => ({ callsign: cs, flight_plan: { departure: dep, deptime: t, flight_rules: rules } });
+  const prefiles = [pf("PF1", "KATL", "1805"), pf("PF2", "KATL", "1815"), pf("PF3", "KATL", "1830"), pf("PF4", "KATL", "1700"), pf("PFV", "KPDK", "1800", "V"), pf("PFX", "KJFK", "1800"), pf("TAXI1", "KATL", "1800")];
+  const w = workloadForecast({ flights, ground, prefiles, airports: [atl, pdk], rings, now });
+  const ids = w.list.map((x) => x.callsign).sort();
+  assert.deepEqual(ids, ["ARR1", "IN1", "LOW1", "PARK1", "PF1", "PF2", "TAXI1"].sort());
+  assert.equal(w.connected, 5); assert.equal(w.prefiled, 2); assert.equal(w.total, 7);
+  assert.ok(w.list.find((x) => x.callsign === "PF1").prefile);
+  assert.equal(w.list.find((x) => x.callsign === "PF2").inMin, 25, "10 min after its P-time");
+  assert.equal(w.list.find((x) => x.callsign === "PF1").inMin, 20, "not before 20 min from now");
+  assert.equal(workloadLevel(w, 4), "red"); assert.equal(workloadLevel(w, 5), "yellow"); assert.equal(workloadLevel(w, 6), "yellow");
+  assert.equal(workloadLevel(w, 7), "", "at the threshold is not over it"); assert.equal(workloadLevel(w, 0), "");
+  assert.equal(hhmmMs("0010", Date.UTC(2026, 11, 20, 23, 50)), Date.UTC(2026, 11, 21, 0, 10));
 }
 
 assert.equal(fmtZ(Date.UTC(2026, 0, 1, 9, 5)), "0905Z"); assert.equal(fmtMin(95), "1:35");

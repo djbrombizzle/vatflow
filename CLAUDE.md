@@ -261,6 +261,9 @@ CRC or the hub. Pure modules with tests: `shared/approach-core.js` and `shared/a
   `S.arrRwys`; always show where the runways came from (`S.rwySrc`).
 - NTML panel: hub `/hub/ntml` rows where this TRACON or its center gives or gets, or the destination is one of its airports. With none it says so.
   The map's altitude ceiling (`vatflow_approach_ceiling`) never hides an alerting or picked aircraft.
+- Workload threshold (`vatflow_approach_workload`, top bar): `workloadForecast` counts each aircraft the TRACON works in the next 30 minutes once
+  (inside now, arrivals reaching 40 NM of their field, low traffic entering, connected departures, IFR prefiles from our fields as D-Side's
+  `wheelsUp`). `workloadLevel`: red when connected aircraft go over the threshold, yellow when prefiles take it over. ACK hides the popup until it gets worse.
 - Minimums are TYPICAL (the CIFP has none): every place that shows them must say so. The MVA panel is a heads-up, not an MSAW: IFR only.
 - `data/mva` is built from the FAA's AIXM MVA charts and `data/nav/approaches.json` from the CIFP; refresh both with the nav data (every 56 days).
 

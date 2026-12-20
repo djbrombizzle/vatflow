@@ -387,4 +387,74 @@ export function groundAt(f, apt) {
   return f.gs < 40 && distNm(f.lat, f.lon, apt.lat, apt.lon) <= 3 && Math.abs(f.alt - (apt.elevFt ?? f.alt)) < 300;
 }
 
+/* ---------------------------------------------------------------- workload threshold */
+
+export const WORK_MIN = 30;            // the threshold looks this far ahead
+export const WORK_ARR_NM = 40;         // an arrival is ours once it is this close to its field (about the TRACON's edge)
+export const WORK_TOP_FT = 18000;      // traffic above this passing over is center's, not ours
+export const PREFILE_OFF_MIN = 20;     // a prefile takes off 10 minutes after its P-time, or this long from now (as D-Side)
+export const PREFILE_OLD_MIN = 30;     // 30 minutes past its P-time and still not connected: not counted
+
+/** "HHMM" (UTC) -> ms nearest to now, or null. */
+export function hhmmMs(t, now) {
+  if (!/^\d{4}$/.test(t || "") || t === "0000") return null;
+  const d = new Date(now);
+  let ms = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), +t.slice(0, 2), +t.slice(2));
+  if (ms < now - 12 * 3600000) ms += 86400000;
+  if (ms > now + 12 * 3600000) ms -= 86400000;
+  return ms;
+}
+
+/**
+ * Aircraft the TRACON will work in the next WORK_MIN minutes, each counted once.
+ *   flights   airborne [{callsign, lat, lon, alt, gs, hdg, arr, dep}]
+ *   ground    connected aircraft on the ground at our fields [{callsign, at, gs, deptime}]
+ *   prefiles  VATSIM feed prefiles (flight plans of pilots not connected yet)
+ *   airports  the TRACON's fields [{icao, lat, lon}], rings its boundary
+ * Counted: airborne inside the TRACON now; arrivals to our fields reaching WORK_ARR_NM in time; others below WORK_TOP_FT whose
+ * straight track enters the TRACON in time; connected departures off in time (departureAt); IFR prefiles from our fields off in time.
+ * -> {connected: n, prefiled: n, total: n, list: [{callsign, why, inMin, prefile}]}
+ */
+export function workloadForecast({ flights = [], ground = [], prefiles = [], airports = [], rings = [], now = Date.now(), min = WORK_MIN }) {
+  const ours = new Map(airports.map((a) => [a.icao, a])), list = [], seen = new Set();
+  const add = (callsign, why, inMin, prefile = false) => { if (!seen.has(callsign)) { seen.add(callsign); list.push({ callsign, why, inMin: Math.max(0, Math.round(inMin)), prefile }); } };
+  for (const f of flights) {
+    if (!Number.isFinite(f.lat)) continue;
+    if (inRings(f.lat, f.lon, rings)) { add(f.callsign, ours.has(f.arr) ? "ARRIVAL" : ours.has(f.dep) ? "DEPARTURE" : "IN THE TRACON", 0); continue; }
+    const a = ours.get(f.arr);
+    if (a && f.gs > 60) {
+      const t = (Math.max(0, distNm(f.lat, f.lon, a.lat, a.lon) - WORK_ARR_NM) / f.gs) * 60;
+      if (t <= min) add(f.callsign, "ARRIVAL " + a.icao, t);
+      continue;
+    }
+    if (f.alt > WORK_TOP_FT || !(f.gs > 60) || !Number.isFinite(f.hdg)) continue;
+    const h = (f.hdg * Math.PI) / 180, k = Math.cos((f.lat * Math.PI) / 180);
+    for (let m = 1; m <= min; m++) {
+      const nm = (f.gs * m) / 60;
+      if (inRings(f.lat + (Math.cos(h) * nm) / 60, f.lon + (Math.sin(h) * nm) / 60 / k, rings)) { add(f.callsign, "ENTERING", m); break; }
+    }
+  }
+  for (const g of ground) {
+    if (!ours.has(g.at)) continue;
+    const at = departureAt(g, now);
+    if (at && at <= now + min * 60000) add(g.callsign, "DEPARTING " + g.at, (at - now) / 60000);
+  }
+  const connected = list.length;
+  for (const p of prefiles) {
+    const fp = p.flight_plan || {}, dep = String(fp.departure || "").toUpperCase(), cs = String(p.callsign || "").toUpperCase();
+    if (!ours.has(dep) || fp.flight_rules === "V" || seen.has(cs)) continue;
+    const filed = hhmmMs(fp.deptime, now);
+    if (filed == null || now - filed > PREFILE_OLD_MIN * 60000) continue;
+    const off = Math.max(filed + 10 * 60000, now + PREFILE_OFF_MIN * 60000);
+    if (off <= now + min * 60000) add(cs, "PREFILE " + dep, (off - now) / 60000, true);
+  }
+  return { connected, prefiled: list.length - connected, total: list.length, list: list.sort((a, b) => a.inMin - b.inMin) };
+}
+
+/** Threshold level: "red" when connected aircraft go over it, "yellow" when prefiles take the forecast over it, else "". */
+export function workloadLevel(w, threshold) {
+  if (!(threshold > 0) || !w) return "";
+  return w.connected > threshold ? "red" : w.total > threshold ? "yellow" : "";
+}
+
 export { distNm, inRings, relToFinal, toXY };

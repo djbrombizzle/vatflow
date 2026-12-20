@@ -68,6 +68,16 @@
   .ceil b { color: var(--amber); font-size: 12px; }
   .ceil input { flex: 1; writing-mode: vertical-lr; direction: rtl; width: 18px; accent-color: var(--amber); cursor: pointer; }
   .chip.tag { font-size: 10px; padding: 0 4px; }
+  .bar input#workAt { width: 44px; padding: 1px 4px; text-transform: none; }
+  .wk { color: var(--muted); } .wk.yellow { color: #111; background: #ffd23f; border-radius: 3px; padding: 0 4px; } .wk.red { color: #fff; background: #d92b2b; border-radius: 3px; padding: 0 4px; }
+  .workalert { display: none; position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 5; max-width: 70%; padding: 10px 14px; border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.6); font-size: 12px; line-height: 1.5; }
+  .workalert.yellow, .workalert.red { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; }
+  .workalert.yellow { background: #ffd23f; color: #111; border: 2px solid #b38f00; }
+  .workalert.red { background: #d92b2b; color: #fff; border: 2px solid #ff8a8a; animation: wkpulse 1.2s ease-in-out 3; }
+  .workalert b { grid-column: 1; letter-spacing: .06em; } .workalert span { grid-column: 1; }
+  .workalert button { grid-column: 2; grid-row: 1 / span 2; font: 12px var(--mono); cursor: pointer; padding: 4px 10px; border-radius: 4px; border: 1px solid currentColor; background: transparent; color: inherit; }
+  @keyframes wkpulse { 50% { box-shadow: 0 0 0 6px rgba(217,43,43,.35); } }
   @media (max-width: 900px) { .main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; } .side { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
@@ -84,6 +94,7 @@
     <span class="chip" data-layer="mva" title="FAA MVA sectors">MVA</span>
     <span class="chip" data-layer="tags" title="Data tags for every aircraft">TAGS</span>
     <span class="chip" data-layer="others" title="Traffic not landing or departing here">OVERS</span>
+    <label class="chip" title="Workload threshold: aircraft you can work in the next 30 minutes. Yellow when the forecast with prefiles goes over it, red when connected aircraft do. Empty = off.">WORKLOAD <input id="workAt" type="number" min="1" max="99" placeholder="OFF"> <span id="workChip" class="wk">OFF</span></label>
     <span id="stat">LOADING…</span>
   </form>
   <div class="main">
@@ -91,6 +102,7 @@
       <canvas id="scope"></canvas>
       <div id="loading">LOADING…</div>
       <div id="online"></div>
+      <div id="workAlert" class="workalert" role="alert"></div>
       <div class="ceil" title="Aircraft above this altitude are hidden from the map (unless alerting or picked)">
         <span>CEILING</span><b id="ceilVal">170</b>
         <input id="ceil" type="range" min="3000" max="30000" step="1000" orient="vertical" aria-label="Map altitude ceiling">
@@ -110,6 +122,7 @@
         time keeping that spacing. LOSE / GAIN: how much time to absorb or make up. Frozen = on final inside 12 NM.<br>
         <b>What center wants</b>: the center's vNAS LOA restrictions read from our side (arrivals handed off high, departures that must make a fix), and NTML MIT we provide.<br>
         <b>NTML</b>: restrictions from the vATCSCC Discord channel for this TRACON, its center and its airports.<br>
+        <b>Workload</b>: type how many aircraft you can work in 30 minutes. A yellow alert when the forecast, with prefiles from your fields, goes over it; red when connected aircraft do. ACK hides it until it gets worse.<br>
         <b>Map ceiling</b>: the slider on the right hides aircraft above that altitude (alerting or picked aircraft stay).<br>
         <b>Departures</b>: level or descending after departure, leaving the TRACON below the altitude center wants, in trail closer than the MIT.<br>
         <b>Below MVA</b>: FAA MVA charts (aeronav.faa.gov). IFR traffic only, finals and the first 3 NM of a departure left out.<br>
