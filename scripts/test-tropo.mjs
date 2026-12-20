@@ -68,6 +68,12 @@ const logB = [...[50, 25, 75, 100, 200, 50].map((pay, i) => at("2026-12-15", `0$
   at("2026-12-17", "00", 10), at("2026-12-17", "01", 10), at("2026-12-17", "02", 10), at("2026-12-17", "03", 10)];
 assert(utcDay(Date.parse("2026-12-15T23:59:59Z")) === "2026-12-15" && utcDay(Date.parse("2026-12-16T00:00:00Z")) === "2026-12-16", "days end at 0000Z");
 assert(JSON.stringify(dayTotals(logB, "2026-12-15")) === JSON.stringify({ day: "2026-12-15", flights: 6, pay: 500, bonus: 75, tax: 50 }), "a day's flights, pay, bonus and tax");
+{
+  const { airlineSale, AIRLINE_SALE_TAX } = await import("../tropo/tropo-core.js");
+  const s = airlineSale(12500), odd = airlineSale(1333);
+  assert(AIRLINE_SALE_TAX === 0.2 && s.price === 12500 && s.tax === 2500 && s.net === 10000, "selling an airline: its worth, less 20% tax");
+  assert(odd.tax === 266.6 && odd.net === 1066.4 && airlineSale(0).net === 0 && airlineSale(undefined).net === 0, "sale tax to the cent; nothing for nothing");
+}
 assert(incomeTax(10000) === 2950 && incomeTax(0) === 0 && incomeTax(500) === 50 && incomeTax(1000) === 100 && incomeTax(1500) === 175 && incomeTax(6000) === 1350 && incomeTax(216.65) === 21.67, "income tax: each rate on its own part of the day's pay; $10,000 pays $2,950");
 const due = (through, today) => dueDays(logB, through, today).map(d => `${d.day}:${d.bonus}:${d.tax}`).join();
 assert(due("2026-12-14", "2026-12-17") === "2026-12-15:75:50,2026-12-16:0:30", "finished days are settled: tax on each, a bonus only with more than 3 flights; today is not due yet");
@@ -278,12 +284,12 @@ assert(new Set(GRANTS.map(g => g.id)).size === GRANTS.length && GRANTS.every(g =
     { code: "FDX", name: "FedEx Express", region: "North America", category: "Cargo", types: ["B763"], hubs: ["KMEM"], pairs: 900, value: 9000 },
   ];
   const group = { CRJ7: "reg", E75L: "reg", A320: "a320", B77W: "wide", B763: "b757" };
-  const ctx = { owns: c => c === "FDX", cost: a => (a.code === "BAW" ? a.value / 2 : a.value), balance: 2500, rated: t => t === "A320", groupOf: t => group[t] };
+  const ctx = { owns: c => c === "FDX", cost: a => (a.code === "BAW" ? a.value / 2 : a.value), balance: 2500, rated: t => t === "A320", groupOf: t => group[t], ratingOf: t => ({ CRJ7: "CRJ", E75L: "EJET", A320: "A320", B77W: "B777", B763: "B767" })[t] };
   const got = f => filterAirlines(list, { cats: [], ...f }, ctx).map(a => a.code).join();
   assert(got({}) === "SKW,BAW,FDX" && got({ maxPrice: "", minRoutes: "" }) === "SKW,BAW,FDX", "no filters: every airline");
   assert(got({ maxPrice: "9000" }) === "SKW,FDX" && got({ maxPrice: "10000" }) === "SKW,BAW,FDX" && got({ maxPrice: "0" }) === "", "max price uses the pilot's price (a discount counts)");
   assert(got({ minRoutes: "900" }) === "SKW,FDX" && got({ afford: true }) === "SKW,FDX" && got({ afford: true, hide: true }) === "SKW", "min routes; affordable (owned ones stay unless hidden)");
-  assert(got({ rated: true }) === "BAW" && got({ group: "reg" }) === "SKW" && got({ group: "wide" }) === "BAW" && got({ type: "B763" }) === "FDX", "rated aircraft, aircraft group, type");
+  assert(got({ rated: true }) === "BAW" && got({ group: "reg" }) === "SKW" && got({ group: "wide" }) === "BAW" && got({ type: "B767" }) === "FDX" && got({ type: "EJET" }) === "SKW" && got({ type: "B737" }) === "", "rated aircraft, aircraft group, aircraft family");
   assert(got({ name: "speedb" }) === "BAW" && got({ name: "  WEST " }) === "SKW" && got({ name: "express" }) === "FDX", "name search also finds the radio callsign");
   assert(got({ hub: "den" }) === "SKW" && got({ hub: "EGLL" }) === "BAW" && got({ code: "a" }) === "BAW" && got({ region: "Europe" }) === "BAW" && got({ cats: ["Cargo", "Regional"] }) === "SKW,FDX", "hub, code, region, categories");
 }
