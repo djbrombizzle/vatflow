@@ -248,8 +248,13 @@ The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) ope
 `adv-local {advisory}` and `adv-end {id}` (FSM → CC while the hub is offline), `program {apt, id, proposed}`.
 
 Programs issued in GDT mode (`shared/fsm-gdt.js`) are hub `cc-add` advisories: `kind` gdp/gs/free, `gdp {aar, start, end,
-max, avg, scope, reason}`, `gdt {type, start, end, rates, popups, reserve, delayLimit, dasMult, earliestRslotMin, minEdctMin, scope,
+max, avg, scope, reason}`, `gdt {type, start, end, rates, popups, reserve, delayLimit, dasMult, earliestRslotMin, minEdctMin, schedArr, scope,
 include, ctl, causal, stats, cumStart, op}` and, for an actual GDP, `edcts`/`dla`/`revised`. The hub keeps `gdt` through
 `cleanJson` (16 KB, 120 keys per object, 400 per array), so per-flight control types are arrays: `gdt.ctl = {DAS: [cs…],
 RSLOT: […], COMP: […]}` (read by `fsm-data.js` `record`). Purge = `cc-end` + a `free` advisory. ECR = hub `cc-edct
 {id, cs, t, dla}` (t = 0 releases the flight). The old in-page FSM window is kept as "FSM quick view".
+
+The models in `shared/fsm-core.js` follow the FSM v8.4 algorithms (Appendix C): RBS++ queue order (exempt by ETA, then flights
+holding a slot by that slot, then the rest by `wheelArrival` = IGTA - taxi), Delay Ceiling (`delayLimit` past BETA, every GDP type),
+Remove Small CTD Change (`MIN_CTD_CHANGE_MIN`), compression open slots with an owner carrier and floor, sequential airborne holding.
+Exemption by departure time uses the flight's CTD when it has one. The Schedule-Arrival exemption (`schedArr`) stays off by default.

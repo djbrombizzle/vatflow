@@ -277,4 +277,71 @@ t("Demand by Center counts non-active included flights", () => {
   assert.deepEqual(d[0].top.map((a) => a.apt), ["KCLE", "KPIT"]);
 });
 
+t("RBS++: priority by scheduled arrival, Schedule-Arrival exemption, inclusion by wheel arrival", () => {
+  // LATE was scheduled first (wheel arrival 1650 = IGTA 1700 - taxi) but now arrives 1705: it keeps priority.
+  const late = fl("LATE1", 5, { igta: S0 });
+  const flights = [late, fl("ONTM2", 0, { igta: S0 + 10 * MIN })];
+  const p = { ...base, minEdctMin: 0 };
+  const by = (m) => Object.fromEntries(m.flights.map((r) => [r.cs, r]));
+  const m = by(F.modelProgram(flights, p, S0 - 2 * HOUR));
+  assert.equal(m.LATE1.delayMin, 0);
+  assert.equal(m.ONTM2.delayMin, 15);
+  assert.equal(F.wheelArrival(late), S0 - 10 * MIN);
+  const sa = by(F.modelProgram(flights, { ...p, schedArr: true }, S0 - 2 * HOUR));
+  assert.equal(sa.LATE1.reason, "SCHED ARR");
+  // Scheduled inside the program but now arriving after its end: still included and controlled.
+  const after = by(F.modelProgram([fl("SLIP1", 130, { igta: S0 + 70 * MIN })], p, S0 - 2 * HOUR));
+  assert.equal(after.SLIP1.control, "DAS");
+});
+
+t("RBS++: Delay Ceiling and Remove Small CTD Change", () => {
+  const p = { ...base, rates: [1, 1], delayLimit: 30, minEdctMin: 0 };
+  const m = F.modelProgram([fl("A1", 0), fl("A2", 0), fl("A3", 0)], p, S0 - 2 * HOUR);
+  assert.deepEqual(m.flights.map((r) => r.delayMin), [0, 30, 30]);
+  assert.ok(m.flights[1].ceiling);
+  const x = fl("X1", 0);
+  const rev = (d) => F.modelProgram([x], { ...base, minEdctMin: 0, revision: { prev: { X1: x.etd + d * MIN }, start: S0 } }, S0 - 2 * HOUR).flights[0];
+  assert.equal(rev(2).edct, x.etd + 2 * MIN); // 2 minutes from the new EDCT: not changed
+  assert.equal(rev(2).smallCtd, true);
+  assert.equal(rev(3).edct, x.etd); // 3 minutes: the new one
+});
+
+t("Blanket: Now Plus protects close EDCTs; release never before the ETA; small changes kept", () => {
+  const b = { start: S0, end: S0 + HOUR, rates: [4] };
+  const now = S0 - 3 * HOUR;
+  const flights = [fl("A", 0), fl("B", 5), fl("C", -70)]; // C: EDCT 1430, within Now+ 45 of 1400
+  const edcts = { A: S0 - 90 * MIN + 20 * MIN, B: S0 - 85 * MIN + 30 * MIN, C: S0 - 150 * MIN };
+  const sc = { by: "Tier", centers: ["ZOB"], exemptWithinMin: 45 };
+  const by = (m) => Object.fromEntries(m.flights.map((r) => [r.cs, r]));
+  const neg = by(F.modelBlanket(flights, b, edcts, -25, now, sc));
+  assert.equal(neg.A.delayMin, 0);
+  assert.equal(neg.B.delayMin, 5);
+  assert.equal(neg.C.reason, "DEP WITHIN 45");
+  assert.equal(neg.C.edct, edcts.C);
+  const small = by(F.modelBlanket(flights, b, edcts, 2, now, sc));
+  assert.equal(small.A.control, "KEPT");
+  assert.equal(small.A.edct, edcts.A);
+});
+
+t("Compression: a carrier's open slot goes to its own flights first, minimum move-up", () => {
+  // DAL1 left its 1700 slot (now arrives 1740): DAL3 substitutes into it ahead of AAL2.
+  const a = { AAL2: { cta: S0 + 15 * MIN, eta: S0 - 5 * MIN, etd: S0 - 95 * MIN, carrier: "AAL" }, DAL3: { cta: S0 + 30 * MIN, eta: S0 - 10 * MIN, etd: S0 - 100 * MIN, carrier: "DAL" } };
+  const moves = F.compress(a, [{ t: S0, carrier: "DAL", floor: S0 + 40 * MIN }], S0 - 3 * HOUR);
+  assert.deepEqual(moves.map((m) => [m.cs, (m.to - S0) / MIN]), [["DAL3", 0]]);
+  // Without an owner the first flight in CTA order moves, and the slot it leaves is filled in turn.
+  const m2 = F.compress(a, [S0], S0 - 3 * HOUR);
+  assert.deepEqual(m2.map((m) => [m.cs, (m.to - S0) / MIN]), [["AAL2", 0], ["DAL3", 15]]);
+});
+
+t("Airborne Holding: sequential spacing at the effective rate; Purge falls back to the original ETD", () => {
+  const air = F.modelAirborne([fl("A", 0), fl("B", 50), fl("C", 55)], { start: S0, end: S0 + HOUR, rates: [2] }, S0 - HOUR);
+  assert.deepEqual(air.flights.map((r) => r.hold), [0, 0, 25]);
+  const pop = F.modelAirborne([fl("A", 0), fl("B", 0)], { start: S0, end: S0 + HOUR, rates: [4], popups: [2] }, S0 - HOUR);
+  assert.deepEqual(pop.flights.map((r) => r.hold), [0, 30]);
+  const wh = F.modelAirborne([fl("A", 10, { igta: S0 + 30 * MIN }), fl("B", 5, { igta: S0 + 50 * MIN })], { start: S0, end: S0 + HOUR, rates: [2], holdBy: "WHEEL" }, S0 - HOUR);
+  assert.deepEqual(wh.flights.map((r) => r.cs), ["A", "B"]);
+  const pg = F.modelPurge([fl("A", 0, { etd: null, oetd: S0 - 60 * MIN })], { A: S0 - 30 * MIN }, S0 - 3 * HOUR, { gdp: 45 });
+  assert.equal(pg.flights[0].newEtd, S0 - 60 * MIN);
+});
+
 console.log(`\n${passed} passed`);

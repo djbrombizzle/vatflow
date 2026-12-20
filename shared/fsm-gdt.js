@@ -43,7 +43,9 @@ export function enabled(type, hasProgram = false) {
     rates: gdp || type === "AIRBORNE",
     popup: type === "GDP-DAS",
     reserve: type === "GDP-UDP",
-    delayLimit: type === "GDP-GAAP" || type === "GDP-UDP",
+    delayLimit: gdp,
+    schedArr: gdp,
+    holdBy: type === "AIRBORNE",
     dasMult: type === "GDP-UDP",
     rslot: type === "GDP-UDP",
     minEdct: gdp,
@@ -95,7 +97,7 @@ function defaults(apt, start, center, type) {
     type, start, end: type === "GS" ? F.defaultGsEnd(start) : F.defaultGdpEnd(start, 4),
     purgeBefore: false, purgeAfter: false, compressLast: true, purgeTarget: null,
     pr, popup: {}, popupQ: {}, reserve: {}, cyan: {}, aarMode: "set",
-    delayLimit: 180, dasMult: 1.0, earliestRslotMin: 0, minEdctMin: 5, adjustDelay: 20, notify: { taxied: 20, gs: 20, gdp: 45 }, afpOverride: false, slotHold: "",
+    delayLimit: 180, dasMult: 1.0, earliestRslotMin: 0, minEdctMin: 5, schedArr: false, holdBy: "ETA", adjustDelay: 20, notify: { taxied: 20, gs: 20, gdp: 45 }, afpOverride: false, slotHold: "",
     include: { arrFix: "ALL", type: "ALL", carrier: "ALL" },
     scope: {
       by: "Tier", tier: "Internal", centers: F.tierScope("Internal", center, D.neighbors).centers.filter((c) => F.US_CENTERS.includes(c) || F.CAN_CENTERS.includes(c)),
@@ -113,7 +115,7 @@ function loadParams(s, adv, which) {
   const type = g.type || (adv.kind === "gs" ? "GS" : "GDP-DAS");
   Object.assign(P, {
     type, start: +(g.start || adv.start || adv.at), end: +(g.end || adv.until),
-    delayLimit: g.delayLimit ?? 180, dasMult: g.dasMult ?? 1, earliestRslotMin: g.earliestRslotMin ?? 0, minEdctMin: g.minEdctMin ?? 5,
+    delayLimit: g.delayLimit ?? 180, dasMult: g.dasMult ?? 1, earliestRslotMin: g.earliestRslotMin ?? 0, minEdctMin: g.minEdctMin ?? 5, schedArr: !!g.schedArr,
     include: { ...P.include, ...(g.include || {}) },
     scope: { ...P.scope, ...(g.scope || {}), centers: g.scope?.centers || (adv.facilities || []).filter((x) => /^[ZC][A-Z]{2}$/.test(x)) },
     causal: g.causal || P.causal,
@@ -168,6 +170,7 @@ export function coreParams(s) {
     reserve: hours.map((h) => (P.type === "GDP-UDP" ? +(P.reserve[h] || 0) : 0)),
     delayLimit: +P.delayLimit, dasMult: P.type === "GDP-UDP" ? +P.dasMult : 1, earliestRslotMin: P.type === "GDP-UDP" ? +P.earliestRslotMin : 0,
     minEdctMin: isGdp(P.type) ? +(P.minEdctMin ?? 5) : 0,
+    schedArr: isGdp(P.type) && !!P.schedArr, holdBy: P.holdBy || "ETA",
     scope, include: { arrFix: P.include.arrFix, type: incType, carrier: P.include.carrier },
   };
 }
@@ -411,6 +414,8 @@ function paramsTab(s, en, gdp, gs) {
       <label${lab(en.delayLimit)}>Delay Limit (Minutes)</label><span><input class="jin" type="number" id="gDL" style="width:60px" value="${P.delayLimit}"${dis(en.delayLimit)}> <button class="jbtn sm" data-def="delayLimit"${dis(en.delayLimit)}>Default</button></span>
       <label${lab(en.dasMult)}>Target Delay (Multiplier) DAS Delay x</label><span><input class="jin" type="number" step="0.1" min="1" max="9.9" id="gTM" style="width:60px" value="${Number(P.dasMult).toFixed(1)}"${dis(en.dasMult)}> <button class="jbtn sm" data-def="dasMult"${dis(en.dasMult)}>Default</button></span>
       <label${lab(en.rslot)}>Earliest R-Slot (Minutes) Program Start +</label><span><input class="jin" type="number" step="5" min="0" id="gRS" style="width:60px" value="${P.earliestRslotMin}"${dis(en.rslot)}> = <input class="jin ro" readonly style="width:64px" value="${fmtT(P.start + P.earliestRslotMin * MIN)}"> <button class="jbtn sm" data-def="earliestRslotMin"${dis(en.rslot)}>Default</button></span>
+      <label${lab(en.schedArr)} title="FSM RBS++ Schedule-Arrival exemption: a flight scheduled (first seen) to arrive before the program start but now arriving inside it is exempt, so it isn't delayed twice. Off by default on VATSIM: a pilot who simply connects late would skip the program.">Exempt Late Scheduled Arrivals</label><span><label><input type="checkbox" id="gSA"${P.schedArr ? " checked" : ""}${dis(en.schedArr)}> Schedule-Arrival exemption</label></span>
+      <label${lab(en.holdBy)} title="The time Airborne Holding sequences the arrivals by.">Airborne Holding By</label><span><select id="gHB"${dis(en.holdBy)}>${[["ETA", "ETA"], ["BETA", "BETA (base ETA)"], ["WHEEL", "Wheel Arrival (IGTA - taxi)"]].map(([v, l]) => `<option value="${v}"${(P.holdBy || "ETA") === v ? " selected" : ""}>${l}</option>`).join("")}</select></span>
       <label${lab(en.minEdct)} title="VATSIM: a flight whose delay would be under this many minutes keeps its slot but gets no EDCT (exempt). 0 issues every delay.">No EDCT Under (Minutes)</label><span><input class="jin" type="number" step="1" min="0" max="60" id="gME" style="width:60px" value="${P.minEdctMin ?? 5}"${dis(en.minEdct)}> <button class="jbtn sm" data-def="minEdctMin"${dis(en.minEdct)}>Default</button></span>
       <label${lab(en.adjust)}>Adjust Delay (Minutes)</label><span><input class="jin" type="number" id="gAD" style="width:60px" value="${P.adjustDelay}"${dis(en.adjust)}> <button class="jbtn sm" data-def="adjustDelay"${dis(en.adjust)}>Default</button> <button class="jbtn sm" data-g="release"${dis(en.adjust)}>Release</button></span>
       <label${lab(en.purgeNotify)}>Purge Notification (Minutes) Taxied</label><span><input class="jin" type="number" step="5" min="0" id="gPN1" style="width:46px" value="${P.notify.taxied}"${dis(en.purgeNotify)}> GS <input class="jin" type="number" step="5" min="0" id="gPN2" style="width:46px" value="${P.notify.gs}"${dis(en.purgeNotify)}> GDP/AFP <input class="jin" type="number" step="5" min="0" id="gPN3" style="width:46px" value="${P.notify.gdp}"${dis(en.purgeNotify)}> <button class="jbtn sm" data-def="notify"${dis(en.purgeNotify)}>Default</button></span>
@@ -589,6 +594,8 @@ function wireSetup(w, s, en) {
   numSet("#gDL", "delayLimit", 0, 1440);
   numSet("#gTM", "dasMult", 1, 9.9);
   numSet("#gME", "minEdctMin", 0, 60);
+  on("#gSA", "change", (e) => { P.schedArr = e.target.checked; touch(s); });
+  on("#gHB", "change", (e) => { P.holdBy = e.target.value; touch(s); });
   on("#gRS", "change", (e) => { const v = Math.max(0, +e.target.value || 0); if (P.start + v * MIN >= P.end) { UI.infoBox("The Earliest R-Slot must be before the program end.", "FSM Error", "error"); w.render(); return; } P.earliestRslotMin = v; touch(s); });
   on("#gAD", "change", (e) => { P.adjustDelay = Math.max(-999, Math.min(999, Math.round(+e.target.value || 0))); touch(s); });
   tb("release", () => { P.adjustDelay = -999; touch(s); });
@@ -1116,7 +1123,8 @@ function renderCoversheet(w, run) {
   let sections = `<fieldset class="jgrp"><legend>Summary</legend>${summary}</fieldset>${rateGridHtml(run)}`;
   if (isGdp(run.type)) {
     const opts = [];
-    if (run.type !== "GDP-DAS") opts.push(`Delay Limit ${ro(P.delayLimit, 46)}`);
+    opts.push(`Delay Limit ${ro(P.delayLimit, 46)}`);
+    if (P.schedArr) opts.push("Schedule-Arrival Exemption On");
     if (+P.minEdctMin > 1) opts.push(`No EDCT Under ${ro(P.minEdctMin, 40)} Minutes`);
     if (run.type === "GDP-UDP") opts.push(`Target Delay DAS Delay x ${ro(Number(P.dasMult).toFixed(1), 40)}`, `Earliest R-Slot Created at ${ro(F.ddhhmm(P.start + P.earliestRslotMin * MIN))} (Program Start + ${ro(P.earliestRslotMin, 40)} Minutes)`);
     if (P.slotHold) opts.push(`Slot Hold Override ${ro(P.slotHold, 160)}`);
@@ -1240,7 +1248,7 @@ function gdtPayload(run, extra = {}) {
   for (const k of Object.keys(ctl)) ctl[k] = ctl[k].slice(0, 400);
   return {
     type: isGdp(run.type) || run.type === "GS" ? run.type : actualOf(run.apt, "gdp")?.adv.gdt?.type || "GDP-DAS",
-    start: P.start, end: P.end, rates: p.rates, popups: p.popups, reserve: p.reserve, delayLimit: P.delayLimit, dasMult: p.dasMult, earliestRslotMin: p.earliestRslotMin, minEdctMin: p.minEdctMin,
+    start: P.start, end: P.end, rates: p.rates, popups: p.popups, reserve: p.reserve, delayLimit: P.delayLimit, dasMult: p.dasMult, earliestRslotMin: p.earliestRslotMin, minEdctMin: p.minEdctMin, schedArr: !!p.schedArr,
     scope: { by: P.scope.by, tier: P.scope.tier, centers: P.scope.centers, airports: P.scope.airports, exemptAirports: P.scope.exemptAirports, exemptFlights: P.scope.exemptFlights,
       exemptActiveOnly: P.scope.exemptActiveOnly, exemptWithinMin: P.scope.exemptWithinMin, distanceNm: P.scope.distanceNm, centersExempt: P.scope.centersExempt, centersNonExempt: P.scope.centersNonExempt },
     include: P.include, ctl, aarMode: P.aarMode,
