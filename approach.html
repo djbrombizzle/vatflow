@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Approach — VATFLOW</title>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<style>
+  :root { --vatflow-nav-h: 28px; --amber: #e8a838; --text: #d4dde6; --muted: #7d8a96; --line: #22303d; --panel: #0b1017; --bad: #ff6b6b; --warn: #ffb347; --ok: #5fd38d;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05080c; color: var(--text); font: 12px/1.45 var(--mono); overflow: hidden; }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 700; }
+  .app { position: fixed; top: var(--vatflow-nav-h); left: 0; right: 0; bottom: 0; display: grid; grid-template-rows: auto 1fr; }
+  form.bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .bar b { color: var(--amber); letter-spacing: 0.14em; }
+  .bar input, .bar button, .chip { font: 12px var(--mono); color: var(--text); background: #0f1620; border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
+  .bar input { width: 70px; text-transform: uppercase; }
+  .bar button, .chip.apt, [data-layer] { cursor: pointer; }
+  .bar button:hover, .chip.apt:hover { border-color: var(--amber); }
+  [data-layer].on { border-color: var(--amber); color: var(--amber); }
+  #traconName { color: var(--text); }
+  #stat { margin-left: auto; color: var(--muted); }
+  #stat.err { color: var(--bad); }
+  .main { display: grid; grid-template-columns: 1fr minmax(380px, 40%); min-height: 0; }
+  .mapwrap { position: relative; min-height: 0; }
+  #scope { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--amber); letter-spacing: 0.14em; }
+  #loading.err { color: var(--bad); }
+  #online { position: absolute; left: 8px; top: 8px; background: rgba(11, 16, 23, 0.85); border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; color: var(--muted); max-width: 90%; }
+  .side { overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+  section { border-bottom: 1px solid var(--line); }
+  section h2 { margin: 0; font-size: 11px; letter-spacing: 0.14em; padding: 6px 10px; color: var(--amber); background: #0e151e; position: sticky; top: 0; cursor: pointer; user-select: none; z-index: 1; }
+  section.closed > div { display: none; }
+  section > div { padding: 6px 10px 8px; }
+  .n { color: var(--muted); border: 1px solid var(--line); border-radius: 9px; padding: 0 6px; margin-left: 4px; }
+  .n.hot { color: #111; background: var(--warn); border-color: var(--warn); }
+  .muted { color: var(--muted); }
+  .bad { color: var(--bad); } .warn { color: var(--warn); } .ok { color: var(--ok); }
+  .none { color: var(--muted); }
+  .sub { margin: 6px 0 2px; color: var(--text); }
+  .al { padding: 2px 0; }
+  .al + .al { border-top: 1px dashed #18222d; }
+  a.cs { color: inherit; font-weight: 600; cursor: pointer; text-decoration: none; border-bottom: 1px dotted currentColor; }
+  a.cs.sel { color: #fff36b; }
+  table.seq { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 2px 0 6px; }
+  table.seq th { text-align: left; font-weight: normal; color: var(--muted); border-bottom: 1px solid var(--line); padding: 1px 4px 1px 0; }
+  table.seq th:first-child { color: var(--ok); }
+  table.seq td { padding: 1px 4px 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  tr.inbound td { color: #9fb0bf; }
+  tr.final td:first-child { color: var(--ok); }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--muted); }
+  details.wx summary { color: var(--text); }
+  ul { margin: 3px 0; padding-left: 16px; }
+  ul.rules li { margin: 2px 0; }
+  .foot { margin-top: 6px; font-size: 10px; }
+  .bin { display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 6px; margin: 2px 0; }
+  .bin > div { display: flex; flex-direction: column; gap: 1px; }
+  .sb.arr, .sb.dep, .sw { display: block; height: 9px; min-width: 2px; font-size: 9px; line-height: 9px; color: #111; padding-left: 2px; }
+  .sb.arr, .sw.arr { background: var(--ok); } .sb.dep, .sw.dep { background: #5cc8ff; }
+  .sw { display: inline-block; width: 10px; margin: 0 4px 0 8px; }
+  .legend { margin: 4px 0; }
+  .limits input { width: 34px; font: 11px var(--mono); background: #0f1620; color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 1px 3px; }
+  .help { color: var(--muted); font-size: 11px; }
+  @media (max-width: 900px) { .main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; } .side { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+<div class="app">
+  <form class="bar" id="bar">
+    <b>APPROACH</b>
+    <input id="tracon" list="traconList" maxlength="6" spellcheck="false" autocomplete="off" aria-label="TRACON id" placeholder="A80">
+    <datalist id="traconList"></datalist>
+    <button type="submit">OPEN</button>
+    <span id="traconName"></span>
+    <span id="aptChips"></span>
+    <span class="chip" data-layer="mva" title="FAA MVA sectors">MVA</span>
+    <span class="chip" data-layer="tags" title="Data tags for every aircraft">TAGS</span>
+    <span class="chip" data-layer="others" title="Traffic not landing or departing here">OVERS</span>
+    <span id="stat">LOADING…</span>
+  </form>
+  <div class="main">
+    <div class="mapwrap">
+      <canvas id="scope"></canvas>
+      <div id="loading">LOADING…</div>
+      <div id="online"></div>
+    </div>
+    <div class="side">
+      <section id="seq"><h2 id="seqHead">ARRIVAL SEQUENCE</h2><div id="seqBody"></div></section>
+      <section id="ctr"><h2 id="ctrHead">WHAT CENTER WANTS</h2><div id="ctrBody"></div></section>
+      <section id="dep"><h2 id="depHead">DEPARTURES</h2><div id="depBody"></div></section>
+      <section id="mva"><h2 id="mvaHead">BELOW MVA</h2><div id="mvaBody"></div></section>
+      <section id="wx"><h2 id="wxHead">WEATHER VS APPROACHES</h2><div id="wxBody"></div></section>
+      <section id="split"><h2 id="splitHead">SPLITS</h2><div id="splitBody"></div></section>
+      <section id="about" class="closed"><h2>ABOUT</h2><div class="help">
+        Advisory only: nothing here is sent to a pilot, to CRC or to another controller.<br>
+        <b>Sequence</b>: landing order per runway (ATIS runways, else the flow traffic lines up on), wake spacing from JO 7110.65 5-5-4, STA = scheduled
+        time keeping that spacing. LOSE / GAIN: how much time to absorb or make up. Frozen = on final inside 12 NM.<br>
+        <b>What center wants</b>: the center's vNAS LOA restrictions read from our side (arrivals handed off high, departures that must make a fix), and NTML MIT we provide.<br>
+        <b>Departures</b>: level or descending after departure, leaving the TRACON below the altitude center wants, in trail closer than the MIT.<br>
+        <b>Below MVA</b>: FAA MVA charts (aeronav.faa.gov). IFR traffic only, finals and the first 3 NM of a departure left out.<br>
+        <b>Weather</b>: METAR, FAA RVR and the CIFP's list of approaches against typical minimums; a new ATIS is due when the altimeter moved.<br>
+        <b>Splits</b>: arrivals and departures in the next hour against what one position takes in 15 minutes (change the numbers).<br>
+        TRACON boundaries: SimAware TRACON Project, CC BY-SA 4.0.
+      </div></section>
+    </div>
+  </div>
+</div>
+<script src="approach-sector-data.js"></script>
+<script type="module">
+  import { mountVatflowNav } from "./shared/vatflow-nav.js";
+  mountVatflowNav(document.getElementById("vatflowAppNav"), "approach");
+  for (const h of document.querySelectorAll("section h2")) h.addEventListener("click", () => h.parentElement.classList.toggle("closed"));
+</script>
+<script type="module" src="shared/approach-app.js"></script>
+</body>
+</html>

@@ -23,6 +23,7 @@ const NAV_ITEMS = [
       { id: "datis", href: "datis.html", label: "Digital ATIS" },
       { id: "ids", href: "ids.html", label: "IDS" },
       { id: "cab-view", href: "cab-view.html", label: "Cab View (3D)" },
+      { id: "approach", href: "approach.html", label: "Approach (TRACON)" },
     ],
   },
   {
