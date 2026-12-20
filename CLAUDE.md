@@ -256,6 +256,11 @@ CRC or the hub. Pure modules with tests: `shared/approach-core.js` and `shared/a
 - What center wants reads the parent center's vNAS rules (`/hub/vnas-restrictions?artcc=`) through `traconRules`: owning = TRACON gives,
   requesting = TRACON receives. It reuses `vnasRule` from `dside-vnas.js` with the owner as `artcc`; run `test-dside.mjs` too after changing that file.
   A rule it can't check is listed as NOT CHECKED; an unknown flow or condition marks the alert `(?)`, never drops it in silence.
+- Runways in use come from VATFLOW's shared reader `shared/taxi-atis.js` (VATSIM ATIS first, then FAA D-ATIS, asked only for fields on
+  atis.info's station list), then the METAR wind, then the flow the traffic lines up on. The map, the sequence and the vNAS flow rules all use
+  `S.arrRwys`; always show where the runways came from (`S.rwySrc`).
+- NTML panel: hub `/hub/ntml` rows where this TRACON or its center gives or gets, or the destination is one of its airports. With none it says so.
+  The map's altitude ceiling (`vatflow_approach_ceiling`) never hides an alerting or picked aircraft.
 - Minimums are TYPICAL (the CIFP has none): every place that shows them must say so. The MVA panel is a heads-up, not an MSAW: IFR only.
 - `data/mva` is built from the FAA's AIXM MVA charts and `data/nav/approaches.json` from the CIFP; refresh both with the nav data (every 56 days).
 
