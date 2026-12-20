@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Monorail Dispatch</title>
+<style>
+  :root {
+    --paper: #f4efe4; --card: #fffaf0; --ink: #23304a; --muted: #6d7689; --rule: #d9d0bd;
+    --resort: #e4572e; --express: #6b4fa3; --garden: #2f8f5b; --water: #bfe0e2; --warn: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: 14px/1.35 system-ui, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 14px; border-bottom: 2px solid var(--ink); background: var(--card); }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+  .stat { display: flex; flex-direction: column; min-width: 70px; }
+  .stat b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .grow { flex: 1; }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1.5px solid var(--ink); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  button:hover { background: #fff; }
+  button.on { background: var(--ink); color: var(--card); }
+  button:disabled { opacity: .4; cursor: default; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #mapWrap { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 10px; }
+  #map { width: 100%; flex: 1; min-height: 0; display: block; }
+  #log { height: 92px; overflow: auto; border-top: 1px solid var(--rule); padding: 6px 4px 0; font-size: 12.5px; color: var(--muted); }
+  #log div b { color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  #log div.bad { color: var(--warn); }
+  aside { width: 440px; max-width: 46vw; border-left: 2px solid var(--ink); background: var(--card); overflow: auto; padding: 10px; }
+  aside h2 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 4px 0 8px; }
+  #fleet { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tc { border: 1.5px solid var(--rule); border-radius: 8px; padding: 6px 8px; background: #fff; }
+  .tc.sel { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+  .tc .top { display: flex; align-items: center; gap: 6px; }
+  .tc .dot { width: 22px; height: 10px; border-radius: 5px; border: 1.5px solid var(--ink); }
+  .tc .nm { font-weight: 700; }
+  .tc .st { font-size: 11.5px; color: var(--muted); min-height: 16px; }
+  .tc .st.bad { color: var(--warn); font-weight: 600; }
+  .bar { height: 5px; background: #ece5d4; border-radius: 3px; margin: 3px 0; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--ink); }
+  .bar.wear i { background: #c79a2b; }
+  .lbl { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; }
+  .btns { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+  .btns button { font-size: 11.5px; padding: 2px 6px; flex: 1; white-space: nowrap; }
+  .b-resort { border-color: var(--resort); color: var(--resort); }
+  .b-express { border-color: var(--express); color: var(--express); }
+  .b-garden { border-color: var(--garden); color: var(--garden); }
+  #stInfo { margin-top: 12px; border-top: 1px solid var(--rule); padding-top: 8px; font-size: 12.5px; }
+  #stInfo table { border-collapse: collapse; width: 100%; }
+  #stInfo td { padding: 1px 4px; } #stInfo td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .overlay { position: fixed; inset: 0; background: rgba(35,48,74,.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .overlay[hidden] { display: none; }
+  .dlg { background: var(--card); border: 2px solid var(--ink); border-radius: 12px; padding: 22px 26px; width: min(560px, 92vw); max-height: 90vh; overflow: auto; }
+  .dlg h2 { margin: 0 0 8px; font-size: 22px; }
+  .dlg li { margin: 4px 0; }
+  .dlg .row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+  .dlg button.big { font-size: 15px; padding: 7px 16px; }
+  .dlg label { display: flex; justify-content: space-between; gap: 10px; margin: 5px 0; align-items: center; }
+  .dlg input { font: inherit; padding: 3px 6px; border: 1.5px solid var(--ink); border-radius: 5px; width: 60%; }
+  .sw { display: inline-block; width: 22px; height: 6px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+  .stars { font-size: 30px; letter-spacing: 4px; color: #c79a2b; }
+  @media (max-width: 860px) { main { flex-direction: column; } aside { width: auto; max-width: none; border-left: 0; border-top: 2px solid var(--ink); } #map { min-height: 300px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monorail Dispatch</h1>
+  <div class="stat"><b id="hClock">07:00</b><span>Time</span></div>
+  <div class="stat"><b id="hSat">100</b><span>Guest mood</span></div>
+  <div class="stat"><b id="hDel">0</b><span>Delivered</span></div>
+  <div class="stat"><b id="hWait">0.0</b><span>Avg wait (min)</span></div>
+  <div class="stat"><b id="hLost">0</b><span>Gave up</span></div>
+  <div class="stat"><b id="hWx">Clear</b><span>Weather</span></div>
+  <div class="grow"></div>
+  <div id="speedBtns">
+    <button data-sp="0" title="Space">Pause</button>
+    <button data-sp="1" class="on">1x</button>
+    <button data-sp="2">2x</button>
+    <button data-sp="4">4x</button>
+    <button data-sp="8">8x</button>
+  </div>
+  <button id="btnNames">Names</button>
+  <button id="btnNew">New day</button>
+</header>
+<main>
+  <div id="mapWrap">
+    <canvas id="map"></canvas>
+    <div id="log"></div>
+  </div>
+  <aside>
+    <h2>Fleet</h2>
+    <div id="fleet"></div>
+    <div id="stInfo">Click a station to see who is waiting there.</div>
+  </aside>
+</main>
+
+<div class="overlay" id="startDlg">
+  <div class="dlg">
+    <h2>Monorail Dispatch</h2>
+    <p>You run the Walt Disney World monorail for one day, 07:00 to 23:00. Twelve trains sit in the depot. Put them where the guests are.</p>
+    <ul>
+      <li><span class="sw" style="background:var(--resort)"></span><b>Resort line</b> stops at every station around the lagoon, one way only.</li>
+      <li><span class="sw" style="background:var(--express)"></span><b>Express line</b> runs non-stop between the TTC and Magic Kingdom.</li>
+      <li><span class="sw" style="background:var(--garden)"></span><b>EPCOT line</b> runs from the TTC down to the loop inside EPCOT.</li>
+      <li>Mornings flow to the parks, evenings flow back. Watch for the fireworks let-out.</li>
+      <li>Crowded platforms make guests give up, which lowers guest mood. At zero the day ends.</li>
+      <li>Trains wear out in service and rest in the depot. A worn train can fail and crawl; recall it.</li>
+      <li><b>Hold</b> keeps a train at its next station to even out spacing. Every train-hour costs points.</li>
+    </ul>
+    <div class="row">
+      <span>Crowds:</span>
+      <button data-diff="0.8">Quiet</button>
+      <button data-diff="1" class="on">Regular</button>
+      <button data-diff="1.35">Holiday</button>
+    </div>
+    <div class="row"><button class="big on" id="btnStart">Start the day</button><span id="bestLine" style="color:var(--muted)"></span></div>
+  </div>
+</div>
+
+<div class="overlay" id="endDlg" hidden>
+  <div class="dlg">
+    <h2 id="endTitle">End of day</h2>
+    <div class="stars" id="endStars"></div>
+    <div id="endBody"></div>
+    <div class="row"><button class="big on" id="btnAgain">Play again</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="namesDlg" hidden>
+  <div class="dlg">
+    <h2>Station names</h2>
+    <p>Rename the stations to anything you like. Saved in this browser.</p>
+    <div id="nameFields"></div>
+    <div class="row"><button class="big on" id="btnNamesOk">Save</button><button id="btnNamesReset">Reset</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- geometry
+const W = 965, H = 600;
+function rrect(x0, y0, x1, y1, r) {            // clockwise on screen, from the top edge
+  const p = [], arc = (cx, cy, a0) => { for (let i = 1; i <= 10; i++) { const a = a0 + (Math.PI / 2) * i / 10; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } };
+  p.push([x0 + r, y0], [x1 - r, y0]); arc(x1 - r, y0 + r, -Math.PI / 2);
+  p.push([x1, y1 - r]); arc(x1 - r, y1 - r, 0);
+  p.push([x0 + r, y1]); arc(x0 + r, y1 - r, Math.PI / 2);
+  p.push([x0, y0 + r]); arc(x0 + r, y0 + r, Math.PI);
+  return p;
+}
+function makePath(pts, start, reverse) {
+  if (reverse) pts = pts.slice().reverse();
+  const n = pts.length, cum = [0];
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const L = cum[n];
+  const rawAt = s => {
+    s = ((s % L) + L) % L;
+    let i = 0; while (i < n - 1 && cum[i + 1] < s) i++;
+    const a = pts[i], b = pts[(i + 1) % n], f = (s - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+    return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+  };
+  const rawProject = pt => {
+    let best = 0, bd = 1e9;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+      const f = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / l2));
+      const d = Math.hypot(a[0] + dx * f - pt[0], a[1] + dy * f - pt[1]);
+      if (d < bd) { bd = d; best = cum[i] + f * Math.sqrt(l2); }
+    }
+    return best;
+  };
+  const s0 = rawProject(start);
+  return { L, pts, at: s => rawAt(s + s0), project: pt => (((rawProject(pt) - s0) % L) + L) % L };
+}
+
+const DEF_NAMES = { hub: "TTC", gate: "Magic Kingdom", tower: "Contemporary", island: "Polynesian", grand: "Grand Floridian", disc: "EPCOT" };
+let NAMES = Object.assign({}, DEF_NAMES);
+try { Object.assign(NAMES, JSON.parse(localStorage.getItem("monorail_names2") || "{}")); } catch (e) {}
+
+const ST = {                                     // platform capacity, label anchor
+  hub:    { cap: 900, lx: 400, ly: 474, al: "center" },
+  gate:   { cap: 800, lx: 295, ly: 24,  al: "center" },
+  tower:  { cap: 260, lx: 504, ly: 166, al: "left" },
+  island: { cap: 260, lx: 200, ly: 440, al: "center" },
+  grand:  { cap: 260, lx: 88,  ly: 216, al: "right" },
+  disc:   { cap: 700, lx: 810, ly: 344, al: "center" },
+};
+// Laid out like the real system, north up: Seven Seas Lagoon with the Resort beam inside and the Express beam outside,
+// and the EPCOT beam running south-east from the TTC to a loop inside the park (distance compressed).
+function smooth(pts, n) { for (let k = 0; k < n; k++) { const o = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } pts = o; } return pts; }
+function epcotBeam() {
+  const p = [[400, 442], [470, 442], [540, 456], [620, 476], [690, 498]];
+  for (let a = 150; a >= -190; a -= 10) { const r = a * Math.PI / 180; p.push([810 + 78 * Math.cos(r), 465 + 78 * Math.sin(r)]); }
+  p.push([690, 478], [620, 458], [540, 438], [470, 426], [390, 426], [368, 427], [360, 434], [368, 441]);
+  return smooth(p, 2);
+}
+const LINES = {
+  resort:  { name: "Resort line",  color: "#e4572e", speed: 95,  path: makePath(rrect(132, 92, 458, 378, 55), [400, 378], false),
+             stops: { hub: [400, 378], island: [200, 378], grand: [132, 220], gate: [295, 92], tower: [458, 170] }, entry: [425, 92] },
+  express: { name: "Express line", color: "#6b4fa3", speed: 130, path: makePath(rrect(100, 60, 490, 410, 75), [400, 410], true),
+             stops: { hub: [400, 410], gate: [295, 60] }, entry: [445, 67] },
+  garden:  { name: "EPCOT line",   color: "#2f8f5b", speed: 130, path: makePath(epcotBeam(), [400, 442], false),
+             stops: { hub: [400, 442], disc: [810, 387] }, entry: [455, 426] },
+};
+for (const k in LINES) {
+  const ln = LINES[k];
+  ln.id = k;
+  ln.stations = Object.keys(ln.stops).map(id => ({ id, s: ln.path.project(ln.stops[id]) })).sort((a, b) => a.s - b.s);
+  ln.entryS = ln.path.project(ln.entry);
+}
+const LINE_IDS = Object.keys(LINES), ST_IDS = Object.keys(ST);
+const DEPOT = { x: 620, y: 50 }, OX = 55;
+
+function route(s, f) {                           // which line a guest at s takes toward f
+  if (s === "disc" || f === "disc") return (s === "hub" || s === "disc") ? "garden" : (s === "gate" ? "express" : "resort");
+  if ((s === "hub" && f === "gate") || (s === "gate" && f === "hub")) return "express";
+  return "resort";
+}
+
+// ---------------------------------------------------------------- simulation
+const CAP = 300, MIN_GAP = 42, ACCEL = 420, BOARD_RATE = 420, DAY_START = 7 * 60, DAY_END = 23 * 60;
+const TRAIN_DEFS = [["Coral", "#ff7f6b"], ["Teal", "#1fa3a3"], ["Amber", "#f2b134"], ["Lime", "#9ccc3c"], ["Slate", "#7b8794"], ["Violet", "#a070d6"],
+  ["Rose", "#e86a92"], ["Cobalt", "#2f6fde"], ["Olive", "#8a8f3a"], ["Copper", "#c9773f"], ["Pearl", "#f3f0e8"], ["Onyx", "#2a2a33"]];
+let G = null;
+const bump = (h, c, w) => Math.exp(-((h - c) * (h - c)) / (2 * w * w));
+
+function newGame(diff) {
+  const g = {
+    diff, t: DAY_START, speed: 1, over: false, sat: 100, delivered: 0, lost: 0, boarded: 0, waitSum: 0, trainMin: 0,
+    q: {}, trains: [], log: [], sel: null, selSt: null, flags: {}, stormAt: (13 + Math.random() * 4) * 60, wx: 1, lastMinute: DAY_START,
+  };
+  for (const s of ST_IDS) { g.q[s] = {}; for (const l of LINE_IDS) g.q[s][l] = {}; }
+  TRAIN_DEFS.forEach(([name, color], i) => g.trains.push({ i, name, color, state: "depot", line: null, s: 0, v: 0, riders: {}, load: 0, hold: false, returning: false, fault: false, wear: 0, prep: 0, dwell: 0, at: null, next: 0 }));
+  return g;
+}
+function say(g, msg, bad) { g.log.push({ t: g.t, msg, bad }); if (g.log.length > 80) g.log.shift(); g.logDirty = true; }
+function addQ(g, st, f, n) { const m = g.q[st][route(st, f)]; m[f] = (m[f] || 0) + n; }
+function qLine(g, st, ln) { let n = 0; const m = g.q[st][ln]; for (const k in m) n += m[k]; return n; }
+function qTotal(g, st) { let n = 0; for (const l of LINE_IDS) n += qLine(g, st, l); return n; }
+
+function demand(g, dt) {
+  const h = g.t / 60, d = g.diff * dt;
+  const to = bump(h, 9.2, 1.4) + (h < 18 ? 0.14 : 0.03);
+  const from = bump(h, 21.3, 1.3) + (h > 12 ? 0.14 : 0.02);
+  const hop = (h > 11 && h < 19.5) ? 1 : 0.1;
+  const fw = (h >= 21.25 && h < 21.75) ? 1 : 0;
+  const resorts = ["tower", "island", "grand"];
+  addQ(g, "hub", "gate", 46 * to * d); addQ(g, "hub", "disc", 30 * to * d);
+  addQ(g, "gate", "hub", (46 * from + 55 * fw) * d); addQ(g, "disc", "hub", 30 * from * d);
+  addQ(g, "gate", "disc", 9 * hop * d); addQ(g, "disc", "gate", 9 * hop * d);
+  for (const r of resorts) {
+    addQ(g, r, "gate", 6 * to * d); addQ(g, r, "disc", 4 * to * d); addQ(g, r, "hub", 0.8 * d);
+    addQ(g, "gate", r, (6 * from + 8 * fw) * d); addQ(g, "disc", r, 4 * from * d); addQ(g, "hub", r, 0.8 * d);
+    for (const r2 of resorts) if (r2 !== r) addQ(g, r, r2, 0.5 * hop * d);
+  }
+}
+
+function gapAhead(g, t) {
+  const L = LINES[t.line].path.L; let best = 1e9;
+  for (const o of g.trains) if (o !== t && o.line === t.line && (o.state === "run" || o.state === "dwell")) { const d = (o.s - t.s + L) % L; if (d < best) best = d; }
+  return best;
+}
+function entryClear(g, ln) {
+  const L = ln.path.L;
+  for (const o of g.trains) if (o.line === ln.id && (o.state === "run" || o.state === "dwell")) {
+    const d = Math.min((o.s - ln.entryS + L) % L, (ln.entryS - o.s + L) % L); if (d < MIN_GAP * 1.4) return false;
+  }
+  return true;
+}
+function arrive(g, t, st) {
+  const ln = t.line;
+  for (const f in t.riders) {
+    if (t.returning || f === st || (st === "hub" && route("hub", f) !== ln)) {
+      const n = t.riders[f]; delete t.riders[f]; t.load -= n;
+      if (f === st) g.delivered += n; else addQ(g, st, f, n);
+    }
+  }
+  if (t.load < 0.01) t.load = 0;
+  t.state = "dwell"; t.dwell = 0; t.at = st; t.v = 0;
+}
+function toDepot(g, t) {
+  t.state = "depot"; t.line = null; t.returning = false; t.hold = false; t.riders = {}; t.load = 0; t.v = 0; t.at = null;
+  if (t.fault) { t.fault = false; t.wear = Math.max(t.wear, 80); }
+  say(g, t.name + " is back in the depot.");
+}
+function stepTrain(g, t, dt) {
+  if (t.state === "depot") { t.wear = Math.max(0, t.wear - 0.5 * dt); return; }
+  const ln = LINES[t.line], L = ln.path.L;
+  if (t.state === "prep") { t.prep -= dt; if (t.prep <= 0) t.state = "wait"; return; }
+  if (t.state === "wait") {
+    if (entryClear(g, ln)) {
+      t.state = "run"; t.s = ln.entryS; t.v = 0;
+      t.next = ln.stations.findIndex(s => s.s > t.s); if (t.next < 0) t.next = 0;
+      say(g, t.name + " joins the " + ln.name + ".");
+    }
+    return;
+  }
+  g.trainMin += dt; t.wear = Math.min(100, t.wear + 0.1 * dt);
+  if (t.state === "dwell") {
+    t.dwell += dt;
+    const m = g.q[t.at][t.line]; let waiting = 0; for (const k in m) waiting += m[k];
+    if (!t.returning && waiting > 0.01 && t.load < CAP) {
+      const take = Math.min(BOARD_RATE * dt, CAP - t.load, waiting), f = take / waiting;
+      for (const k in m) { const n = m[k] * f; m[k] -= n; if (m[k] < 0.001) delete m[k]; t.riders[k] = (t.riders[k] || 0) + n; }
+      t.load += take; g.boarded += take; waiting -= take;
+    }
+    const done = t.returning ? t.dwell >= 0.4 : (t.dwell >= 0.6 && (waiting < 0.5 || t.load >= CAP - 0.5)) || t.dwell >= 1.3;
+    if (done && !t.hold) { t.state = "run"; t.at = null; t.next = (t.next + 1) % ln.stations.length; }
+    return;
+  }
+  // running
+  const st = ln.stations[t.next];
+  let dStation = (st.s - t.s + L) % L; if (dStation < 0.001 && t.v === 0) dStation = L;
+  const dGap = gapAhead(g, t) - MIN_GAP;
+  const dStop = Math.max(0, Math.min(dStation, dGap));
+  const vmax = ln.speed * (t.fault ? 0.22 : 1) * g.wx;
+  const vt = Math.min(vmax, Math.sqrt(2 * ACCEL * dStop) + 6);
+  t.v = vt < t.v ? vt : Math.min(vt, t.v + ACCEL * dt);
+  let move = Math.min(t.v * dt, dStop);
+  const dEntry = (ln.entryS - t.s + L) % L;
+  if (t.returning && t.load < 0.5 && dEntry <= move + 0.01) { toDepot(g, t); return; }
+  t.s = (t.s + move) % L;
+  if (dStation - move < 0.6 && dStation <= dGap + 0.6) { t.s = st.s; arrive(g, t, st.id); }
+}
+
+function minuteTick(g) {
+  const h = g.t / 60, f = g.flags;
+  if (!f.rush && h >= 8.5) { f.rush = 1; say(g, "Morning rush: guests are heading for the parks."); }
+  if (!f.mid && h >= 11.5) { f.mid = 1; say(g, "Midday: guests are hopping between the two parks."); }
+  if (!f.eve && h >= 19.5) { f.eve = 1; say(g, "Evening: guests are starting to head home."); }
+  if (!f.fwWarn && h >= 20.75) { f.fwWarn = 1; say(g, "Fireworks at 21:00. Expect a surge at " + NAMES.gate + " afterwards.", true); }
+  if (!f.fw && h >= 21.25) { f.fw = 1; say(g, "Fireworks are over: the crowd is leaving " + NAMES.gate + ".", true); }
+  if (!f.storm && g.t >= g.stormAt) { f.storm = 1; g.wx = 0.6; say(g, "Thunderstorm: all trains are limited to reduced speed.", true); }
+  if (f.storm && !f.stormEnd && g.t >= g.stormAt + 50) { f.stormEnd = 1; g.wx = 1; say(g, "Storm has passed. Normal speed again."); }
+  for (const t of g.trains) if ((t.state === "run" || t.state === "dwell") && !t.fault && t.wear > 65 && Math.random() < (t.wear - 65) * 0.0009) {
+    t.fault = true; say(g, t.name + " has a fault and is crawling on the " + LINES[t.line].name + ". Recall it.", true);
+  }
+  for (const s of ST_IDS) {
+    const frac = qTotal(g, s) / ST[s].cap;
+    if (frac > 0.85 && !f["cr" + s]) { f["cr" + s] = 1; say(g, NAMES[s] + " platform is nearly full.", true); }
+    if (frac < 0.5) f["cr" + s] = 0;
+  }
+}
+
+function step(g, dt) {
+  if (g.over) return;
+  demand(g, dt);
+  for (const t of g.trains) stepTrain(g, t, dt);
+  let calm = true;
+  for (const s of ST_IDS) {
+    const tot = qTotal(g, s), cap = ST[s].cap;
+    g.waitSum += tot * dt;
+    if (tot > cap * 0.6) calm = false;
+    if (tot > cap) {
+      const leave = Math.min(tot - cap, (tot - cap) * 0.5 * dt + 4 * dt), f = leave / tot;
+      for (const l of LINE_IDS) { const m = g.q[s][l]; for (const k in m) m[k] *= (1 - f); }
+      g.lost += leave; g.sat -= leave * 0.03;
+    }
+  }
+  if (calm) g.sat = Math.min(100, g.sat + 0.04 * dt);
+  g.t += dt;
+  while (g.t - g.lastMinute >= 1) { g.lastMinute += 1; minuteTick(g); }
+  if (g.sat <= 0) { g.sat = 0; endGame(g, false); }
+  else if (g.t >= DAY_END) endGame(g, true);
+}
+function advance(g, dt) { while (dt > 1e-9 && !g.over) { const d = Math.min(0.02, dt); step(g, d); dt -= d; } }
+
+function dispatch(g, t, lineId) {
+  if (t.state !== "depot" || g.over) return;
+  t.state = "prep"; t.prep = 1.5; t.line = lineId; t.returning = false; t.hold = false;
+  say(g, t.name + " is leaving the depot for the " + LINES[lineId].name + ".");
+}
+function recall(g, t) {
+  if (g.over) return;
+  if (t.state === "prep" || t.state === "wait") { t.state = "depot"; t.line = null; return; }
+  if (t.state === "run" || t.state === "dwell") { t.returning = !t.returning; if (t.returning) { t.hold = false; say(g, t.name + " recalled: it unloads at the next station and returns."); } }
+}
+function score(g) { return Math.round(g.delivered - g.lost * 5 - (g.trainMin / 60) * 25); }
+function endGame(g, finished) {
+  g.over = true; g.finished = finished;
+  const avg = g.waitSum / Math.max(1, g.boarded);
+  let stars = 0;
+  if (finished) { stars = 1; if (g.sat >= 50) stars++; if (g.sat >= 80 && avg < 6) stars++; if (g.sat >= 92 && avg < 4) stars++; if (g.sat >= 98 && avg < 3 && g.trainMin / 60 < 110) stars++; }
+  g.stars = stars;
+  if (typeof showEnd === "function") showEnd(g, avg);
+}
+
+// ---------------------------------------------------------------- drawing
+const cv = document.getElementById("map"), ctx = cv.getContext("2d");
+let scale = 1, offX = 0, offY = 0;
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(50, r.width * dpr); cv.height = Math.max(50, r.height * dpr);
+  scale = Math.min(cv.width / W, cv.height / H); offX = (cv.width - W * scale) / 2; offY = (cv.height - H * scale) / 2;
+}
+window.addEventListener("resize", resize);
+function strokePath(p, color, w, dash) {
+  ctx.beginPath(); p.pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function draw() {
+  const g = G, css = getComputedStyle(document.documentElement);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(scale, 0, 0, scale, offX + OX * scale, offY);
+  ctx.lineJoin = ctx.lineCap = "round";
+  // water and park grounds
+  ctx.fillStyle = "#bfe0e2"; rr(195, 150, 200, 170, 70); ctx.fill(); rr(625, 110, 150, 150, 60); ctx.fill();
+  ctx.strokeStyle = "#8fc3c6"; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); for (let x = 240; x <= 350; x += 4) { const y = 205 + i * 16 + Math.sin(x / 9 + i) * 3; x === 240 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke(); }
+  ctx.fillStyle = "#6fa5a8"; ctx.font = "600 11px system-ui"; ctx.textAlign = "center"; ctx.fillText("SEVEN SEAS LAGOON", 295, 272); ctx.fillText("BAY LAKE", 700, 190);
+  ctx.beginPath(); ctx.arc(810, 465, 52, 0, 7); ctx.fillStyle = "#dfe8cf"; ctx.fill();
+  ctx.fillStyle = "#8aa06a"; ctx.fillText("PARK", 810, 469);
+  // depot spurs and the link between the Express and EPCOT beams
+  ctx.strokeStyle = "#9aa1ad"; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+  for (const k of ["resort", "express"]) { const e = LINES[k].entry; ctx.beginPath(); ctx.moveTo(DEPOT.x - 72, DEPOT.y); ctx.lineTo(e[0], e[1]); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(455, 410); ctx.lineTo(455, 426); ctx.stroke();
+  ctx.setLineDash([]);
+  // lines
+  for (const k of LINE_IDS) { strokePath(LINES[k].path, "#23304a", 9); strokePath(LINES[k].path, LINES[k].color, 6); }
+  // direction arrows
+  for (const k of LINE_IDS) {
+    const ln = LINES[k];
+    for (let i = 0; i < 4; i++) { const p = ln.path.at(ln.path.L * (i + 0.37) / 4); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-3, -3.2); ctx.lineTo(-3, 3.2); ctx.fill(); ctx.restore(); }
+  }
+  // switches
+  for (const k of LINE_IDS) { const e = LINES[k].entry; ctx.save(); ctx.translate(e[0], e[1]); ctx.rotate(Math.PI / 4); ctx.fillStyle = "#fffaf0"; ctx.strokeStyle = "#23304a"; ctx.lineWidth = 2; ctx.fillRect(-5, -5, 10, 10); ctx.strokeRect(-5, -5, 10, 10); ctx.restore(); }
+  // depot
+  rr(DEPOT.x - 72, DEPOT.y - 22, 144, 44, 8); ctx.fillStyle = "#fffaf0"; ctx.fill(); ctx.strokeStyle = "#23304a"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#23304a"; ctx.font = "700 11px system-ui"; ctx.textAlign = "center"; ctx.fillText("DEPOT", DEPOT.x, DEPOT.y - 8);
+  g.trains.forEach((t, i) => {
+    const x = DEPOT.x - 63 + i * 10.6, inD = t.state === "depot", out = t.state === "prep" || t.state === "wait";
+    rr(x, DEPOT.y + 2, 8, 12, 2); ctx.fillStyle = inD || out ? t.color : "transparent"; ctx.fill();
+    ctx.strokeStyle = out ? LINES[t.line].color : "#23304a"; ctx.lineWidth = out ? 2.5 : 1; ctx.stroke();
+  });
+  // stations
+  for (const [x, y0, y1] of [[400, 378, 442], [295, 60, 92]]) {
+    ctx.strokeStyle = "#23304a"; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();
+    ctx.strokeStyle = "#fffaf0"; ctx.lineWidth = 9; ctx.stroke();
+  }
+  for (const k of LINE_IDS) for (const id in LINES[k].stops) {
+    const p = LINES[k].stops[id];
+    ctx.beginPath(); ctx.arc(p[0], p[1], 6.5, 0, 7); ctx.fillStyle = "#fffaf0"; ctx.fill(); ctx.strokeStyle = "#23304a"; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  // labels
+  for (const id of ST_IDS) {
+    const s = ST[id], tot = qTotal(g, id), frac = Math.min(1, tot / s.cap);
+    ctx.textAlign = s.al; ctx.fillStyle = "#23304a"; ctx.font = (g.selSt === id ? "800" : "700") + " 13px system-ui";
+    const nw = Math.max(64, ctx.measureText(NAMES[id]).width) + 10, nx = s.al === "center" ? s.lx - nw / 2 : s.al === "left" ? s.lx - 5 : s.lx - nw + 5;
+    ctx.fillStyle = "rgba(244,239,228,.9)"; rr(nx, s.ly - 14, nw, 43, 6); ctx.fill();
+    ctx.fillStyle = "#23304a"; ctx.fillText(NAMES[id], s.lx, s.ly);
+    const bw = 64, bx = s.al === "center" ? s.lx - bw / 2 : s.al === "left" ? s.lx : s.lx - bw;
+    ctx.fillStyle = "#e3dccb"; rr(bx, s.ly + 5, bw, 6, 3); ctx.fill();
+    ctx.fillStyle = frac > 0.85 ? "#c0392b" : frac > 0.6 ? "#d98a1f" : "#23304a"; rr(bx, s.ly + 5, Math.max(1, bw * frac), 6, 3); ctx.fill();
+    ctx.font = "600 11px system-ui"; ctx.fillStyle = frac > 0.85 ? "#c0392b" : "#6d7689";
+    ctx.fillText(Math.round(tot) + " waiting", s.lx, s.ly + 24);
+  }
+  // trains
+  const blink = Math.floor(performance.now() / 350) % 2;
+  for (const t of g.trains) {
+    if (t.state !== "run" && t.state !== "dwell") continue;
+    const p = LINES[t.line].path.at(t.s);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang);
+    if (g.sel === t.i) { rr(-19, -10, 38, 20, 10); ctx.strokeStyle = "#23304a"; ctx.lineWidth = 2; ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]); }
+    rr(-14, -6, 28, 12, 6); ctx.fillStyle = t.color; ctx.fill(); ctx.strokeStyle = "#23304a"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "rgba(35,48,74,.75)"; rr(-10, -2, 20 * Math.min(1, t.load / CAP), 4, 2); ctx.fill();
+    ctx.fillStyle = "#23304a"; ctx.beginPath(); ctx.arc(11, 0, 1.8, 0, 7); ctx.fill();
+    ctx.restore();
+    if (t.fault && blink) { ctx.fillStyle = "#c0392b"; ctx.beginPath(); ctx.arc(p.x, p.y - 15, 7, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "800 11px system-ui"; ctx.textAlign = "center"; ctx.fillText("!", p.x, p.y - 11); }
+    else if (t.returning) { ctx.fillStyle = "#23304a"; ctx.font = "700 9px system-ui"; ctx.textAlign = "center"; ctx.fillText("DEPOT", p.x, p.y - 11); }
+    else if (t.hold) { ctx.fillStyle = "#23304a"; ctx.font = "700 9px system-ui"; ctx.textAlign = "center"; ctx.fillText("HOLD", p.x, p.y - 11); }
+  }
+  if (g.wx < 1) { ctx.fillStyle = "rgba(60,80,110,.10)"; ctx.fillRect(-OX, 0, W, H); }
+}
+
+// ---------------------------------------------------------------- UI
+const $ = id => document.getElementById(id);
+const fleetEl = $("fleet"), cards = [];
+function buildFleet() {
+  fleetEl.innerHTML = ""; cards.length = 0;
+  G.trains.forEach(t => {
+    const d = document.createElement("div"); d.className = "tc"; d.dataset.i = t.i;
+    d.innerHTML = '<div class="top"><span class="dot" style="background:' + t.color + '"></span><span class="nm">' + t.name + '</span></div>' +
+      '<div class="st"></div><div class="lbl"><span>Guests</span><span class="ld"></span></div><div class="bar"><i class="lb"></i></div>' +
+      '<div class="lbl"><span>Wear</span><span class="wr"></span></div><div class="bar wear"><i class="wb"></i></div>' +
+      '<div class="btns dep"><button class="b-resort" data-a="resort">Resort</button><button class="b-express" data-a="express">Express</button><button class="b-garden" data-a="garden">EPCOT</button></div>' +
+      '<div class="btns svc"><button data-a="hold">Hold</button><button data-a="recall">Recall</button></div>';
+    fleetEl.appendChild(d);
+    cards.push({ el: d, st: d.querySelector(".st"), ld: d.querySelector(".ld"), lb: d.querySelector(".lb"), wr: d.querySelector(".wr"), wb: d.querySelector(".wb"),
+      dep: d.querySelector(".dep"), svc: d.querySelector(".svc"), hold: d.querySelector('[data-a="hold"]'), recall: d.querySelector('[data-a="recall"]') });
+  });
+}
+fleetEl.addEventListener("click", e => {
+  const card = e.target.closest(".tc"); if (!card) return;
+  const t = G.trains[+card.dataset.i]; G.sel = t.i;
+  const a = e.target.dataset && e.target.dataset.a;
+  if (a === "hold") { if (!t.returning) t.hold = !t.hold; }
+  else if (a === "recall") recall(G, t);
+  else if (a) dispatch(G, t, a);
+  updateUI();
+});
+function statusOf(t) {
+  if (t.state === "depot") return "In depot" + (t.wear > 1 ? ", resting" : "");
+  const ln = LINES[t.line].name;
+  if (t.state === "prep") return "Preparing for " + ln;
+  if (t.state === "wait") return "At the switch, waiting for a gap";
+  if (t.fault) return "FAULT on " + ln;
+  if (t.returning) return "Returning to depot";
+  if (t.state === "dwell") return (t.hold ? "Held at " : "At ") + NAMES[t.at];
+  return ln + " \u2192 " + NAMES[LINES[t.line].stations[t.next].id];
+}
+function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
+function fmtT(m) { m = Math.floor(m); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
+function updateUI() {
+  const g = G;
+  setText($("hClock"), fmtT(Math.min(g.t, DAY_END)));
+  setText($("hSat"), String(Math.round(g.sat))); $("hSat").style.color = g.sat < 40 ? "var(--warn)" : "";
+  setText($("hDel"), Math.round(g.delivered).toLocaleString());
+  setText($("hWait"), (g.waitSum / Math.max(1, g.boarded)).toFixed(1));
+  setText($("hLost"), Math.round(g.lost).toLocaleString());
+  setText($("hWx"), g.wx < 1 ? "Storm" : "Clear");
+  g.trains.forEach((t, i) => {
+    const c = cards[i], inD = t.state === "depot";
+    c.el.classList.toggle("sel", g.sel === t.i);
+    setText(c.st, statusOf(t)); c.st.classList.toggle("bad", t.fault);
+    setText(c.ld, Math.round(t.load) + " / " + CAP); c.lb.style.width = (100 * t.load / CAP) + "%";
+    setText(c.wr, Math.round(t.wear) + "%"); c.wb.style.width = t.wear + "%";
+    c.dep.style.display = inD ? "" : "none"; c.svc.style.display = inD ? "none" : "";
+    c.hold.classList.toggle("on", t.hold); c.hold.disabled = t.returning || t.state === "prep" || t.state === "wait";
+    setText(c.recall, t.returning ? "Cancel recall" : (t.state === "prep" || t.state === "wait") ? "Cancel" : "Recall"); c.recall.classList.toggle("on", t.returning);
+  });
+  if (g.logDirty) {
+    g.logDirty = false;
+    $("log").innerHTML = g.log.slice().reverse().map(l => '<div class="' + (l.bad ? "bad" : "") + '"><b>' + fmtT(l.t) + "</b>" + esc(l.msg) + "</div>").join("");
+  }
+  if (g.selSt) {
+    const id = g.selSt; let h = "<b>" + esc(NAMES[id]) + "</b>: " + Math.round(qTotal(g, id)) + " of " + ST[id].cap + " platform places<table>";
+    for (const l of LINE_IDS) { const m = g.q[id][l]; for (const f in m) if (m[f] >= 0.5) h += '<tr><td><span class="sw" style="background:' + LINES[l].color + '"></span>' + LINES[l].name + "</td><td>to " + esc(NAMES[f]) + "</td><td>" + Math.round(m[f]) + "</td></tr>"; }
+    $("stInfo").innerHTML = h + "</table>";
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+cv.addEventListener("click", e => {
+  const r = cv.getBoundingClientRect(), dpr = cv.width / r.width;
+  const x = ((e.clientX - r.left) * dpr - offX) / scale - OX, y = ((e.clientY - r.top) * dpr - offY) / scale;
+  let best = null, bd = 20;
+  for (const t of G.trains) if (t.state === "run" || t.state === "dwell") { const p = LINES[t.line].path.at(t.s), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = t; } }
+  if (best) { G.sel = best.i; cards[best.i].el.scrollIntoView({ block: "nearest" }); updateUI(); return; }
+  let bs = null; bd = 45;
+  for (const k of LINE_IDS) for (const id in LINES[k].stops) { const p = LINES[k].stops[id], d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; bs = id; } }
+  for (const id of ST_IDS) { const d = Math.hypot(ST[id].lx - x, ST[id].ly + 8 - y); if (d < bd) { bd = d; bs = id; } }
+  if (bs) { G.selSt = bs; updateUI(); }
+});
+
+function setSpeed(sp) { G.speed = sp; document.querySelectorAll("#speedBtns button").forEach(b => b.classList.toggle("on", +b.dataset.sp === sp)); }
+$("speedBtns").addEventListener("click", e => { if (e.target.dataset.sp !== undefined) setSpeed(+e.target.dataset.sp); });
+let lastSpeed = 1;
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || !started) return;
+  if (e.code === "Space") { e.preventDefault(); if (G.speed) { lastSpeed = G.speed; setSpeed(0); } else setSpeed(lastSpeed || 1); }
+  const k = { Digit1: 1, Digit2: 2, Digit3: 4, Digit4: 8 }[e.code]; if (k) setSpeed(k);
+});
+
+let diff = 1, started = false;
+document.querySelectorAll("[data-diff]").forEach(b => b.addEventListener("click", () => { diff = +b.dataset.diff; document.querySelectorAll("[data-diff]").forEach(x => x.classList.toggle("on", x === b)); showBest(); }));
+function bestKey() { return "monorail_best_" + diff; }
+function showBest() { let b = null; try { b = localStorage.getItem(bestKey()); } catch (e) {} $("bestLine").textContent = b ? "Best score at this level: " + (+b).toLocaleString() : ""; }
+function start() {
+  G = newGame(diff); started = true; buildFleet(); setSpeed(1);
+  say(G, "Good morning. The depot is ready: send out your first trains.");
+  $("startDlg").hidden = true; $("endDlg").hidden = true; $("stInfo").textContent = "Click a station to see who is waiting there."; updateUI();
+}
+$("btnStart").addEventListener("click", start);
+$("btnAgain").addEventListener("click", () => { $("endDlg").hidden = true; $("startDlg").hidden = false; showBest(); });
+$("btnNew").addEventListener("click", () => { started = false; $("startDlg").hidden = false; showBest(); });
+function showEnd(g, avg) {
+  const sc = score(g); let best = null, isBest = false;
+  if (g.finished) { try { best = localStorage.getItem(bestKey()); if (best === null || sc > +best) { localStorage.setItem(bestKey(), sc); isBest = true; } } catch (e) {} }
+  $("endTitle").textContent = g.finished ? "End of day" : "Operations suspended at " + fmtT(g.t);
+  $("endStars").textContent = "\u2605".repeat(g.stars) + "\u2606".repeat(5 - g.stars);
+  $("endBody").innerHTML = (g.finished ? "" : "<p>Guest mood reached zero: too many crowded platforms.</p>") +
+    "<p>Guests delivered: <b>" + Math.round(g.delivered).toLocaleString() + "</b><br>Average wait: <b>" + avg.toFixed(1) + " min</b><br>Gave up waiting: <b>" + Math.round(g.lost).toLocaleString() +
+    "</b><br>Guest mood: <b>" + Math.round(g.sat) + "</b><br>Train-hours used: <b>" + (g.trainMin / 60).toFixed(1) + "</b></p><p>Score: <b>" + sc.toLocaleString() + "</b>" + (isBest ? " (new best)" : "") + "</p>";
+  $("endDlg").hidden = false;
+}
+
+$("btnNames").addEventListener("click", () => {
+  $("nameFields").innerHTML = ST_IDS.map(id => "<label>" + esc(DEF_NAMES[id]) + ' <input data-n="' + id + '" maxlength="24" value="' + esc(NAMES[id]) + '"></label>').join("");
+  $("namesDlg").hidden = false;
+});
+$("btnNamesOk").addEventListener("click", () => {
+  document.querySelectorAll("[data-n]").forEach(i => { NAMES[i.dataset.n] = i.value.trim() || DEF_NAMES[i.dataset.n]; });
+  try { localStorage.setItem("monorail_names2", JSON.stringify(NAMES)); } catch (e) {}
+  $("namesDlg").hidden = true;
+});
+$("btnNamesReset").addEventListener("click", () => { document.querySelectorAll("[data-n]").forEach(i => { i.value = DEF_NAMES[i.dataset.n]; }); });
+
+G = newGame(1); buildFleet(); showBest(); resize();
+let lastTs = 0, uiTs = 0;
+function frame(ts) {
+  const real = Math.min(0.1, (ts - lastTs) / 1000 || 0); lastTs = ts;
+  const modal = !$("namesDlg").hidden;
+  if (started && !G.over && G.speed && !modal) advance(G, real * 0.5 * G.speed);   // 1x: two real seconds per game minute
+  draw();
+  if (ts - uiTs > 150) { uiTs = ts; updateUI(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
