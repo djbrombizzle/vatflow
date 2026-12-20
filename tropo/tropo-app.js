@@ -7,7 +7,7 @@
  * filed by TropoCARS only.
  */
 import {
-  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink, buildChallenges, weekStart, filterAirlines,
+  distNm, bearing, arcPoint, arcPoints, fmtMoney, fmtDuration, timeAgo, blockMinutes, flightPay, airfare, generateItinerary, parseAirports, simbriefLink, buildChallenges, weekStart, filterAirlines, airlineSale, AIRLINE_SALE_TAX,
   pilotStats, filterFlights, paginate, groupPairs, sortRows, equipType, liveImports, airlineValue, sharePrice, hubPrice, hoursFor, priceSeries, niceTicks, parseMetar, flightBonuses, starterAirline, starterRatings, airlineCategory, expandLegs,
   payRate, typeMinutes, dayTotals, dueDays, incomeTax, TAX_BRACKETS, utcDay, PAY_STEP, PAY_STEP_HOURS, BONUS_AFTER, BONUS_PER_FLIGHT, FLIGHT_BONUS,
 } from "./tropo-core.js";
@@ -865,6 +865,13 @@ view.upgrades = () => {
     </div>`);
 };
 
+/** Why the pilot cannot sell an airline of theirs right now, or "". */
+const sellBlock = a => (Object.keys(st.owned).length < 2 ? "It is your only airline: a career needs one"
+  : st.bond?.airline === a.code ? "Pay off the training bond you owe this airline first" : "");
+function sellBtn(a) {
+  const s = airlineSale(a.value), why = sellBlock(a);
+  return `<button class="btn sm" data-act="sell-airline" data-code="${a.code}" ${why ? `disabled title="${esc(why)}"` : `title="Sells for ${fmtMoney(s.price)}, less ${Math.round(AIRLINE_SALE_TAX * 100)}% tax (${fmtMoney(s.tax)}): you get ${fmtMoney(s.net)}"`}>Sell airline</button>`;
+}
 view.airline = code => {
   const a = AL[code];
   if (!a) return page("Airline not found", "", '<a class="btn" href="#/upgrades">Back to Career Upgrades</a>');
@@ -873,7 +880,7 @@ view.airline = code => {
   return page(`${alBadge(code)} ${esc(a.name)}`, `ICAO ${esc(code)}${a.callsign ? ` &middot; Callsign <b title="What controllers call this airline on the radio">${esc(a.callsign)}</b>` : ""} &middot; ${a.category} &middot; ${a.region} &middot; ${a.pairs.toLocaleString("en-US")} routes, ${a.legs.toLocaleString("en-US")} flights, longest ${a.longest.toLocaleString("en-US")} nm &middot; <a href="#/stock/${code}" style="color:var(--dawn)">Share price</a> &middot; <a href="#/upgrades" style="color:var(--dawn)">Back to Career Upgrades</a>`, `
     ${mine && st.bond?.airline === code ? bondCard() : ""}<div class="card"><div class="body row"><div><b>${mine ? "You own this airline" : "Buy this airline"}</b>
       <div class="muted" style="font-size:12px">${mine ? "Pick your crew base below; you can move it whenever you like. Type ratings are yours at every airline." : `You pick one crew base, and can move it whenever you like. Your type ratings come with you: you can fly ${flyable(code).length} of its ${a.types.length} aircraft types now.`}</div></div>
-      <span class="sp">${mine ? '<span class="tag teal">Owned</span>' : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Crew base</label>
+      <span class="sp">${mine ? `<span class="acts"><span class="tag teal">Owned</span>${sellBtn(a)}</span>` : `<span class="acts"><label class="muted" for="buyHub" style="font-size:12px">Crew base</label>
         <select id="buyHub" style="width:auto" data-f="buy.${code}">${a.hubs.map(h => `<option value="${h}" ${h === freeHub(a) ? "selected" : ""}>${h} ${aptCity(h)}</option>`).join("")}</select>${discountFrom(code) ? `<span class="tag teal" title="Flow-up discount from ${esc(AL[discountFrom(code)].name)}, good for one airline; full price ${fmtMoney(a.value)}">${Math.round(FLOW_DISCOUNT * 100)}% off</span>` : ""}${buyBtn("buy-airline", "", airlineCost(a), "Buy airline")}</span>`}</span></div></div>
     <div class="grid g2" style="margin-top:16px;align-items:start">
       <div class="card"><header>Crew base<span class="sp"></span><span class="muted" style="font-weight:400;font-size:12px">One per airline, free to move</span></header>${table([
@@ -1923,6 +1930,19 @@ const act = {
     charge(-cost, `Airline ${a.name}, crew base ${hub}${from ? ` (${Math.round(FLOW_DISCOUNT * 100)}% flow-up discount from ${AL[from].name})` : ""}`);
     if (from) (st.flow ||= {})[from] = a.code;   // that regional's discount is spent
     toast(`You now own ${a.name}, based at ${hub}`);
+  },
+  "sell-airline"(d) {
+    const a = AL[d.code];
+    if (!a || !owns(a.code) || sellBlock(a)) return;
+    const s = airlineSale(a.value), bids = st.bids.filter(b => b.airline === a.code), pct = Math.round(AIRLINE_SALE_TAX * 100);
+    if (!confirm(`Sell ${a.name}?\n\nSale price: ${fmtMoney(s.price)}\nTax on the sale (${pct}%): -${fmtMoney(s.tax)}\nYou receive: ${fmtMoney(s.net)}\n\n`
+      + `You lose its schedules${bids.length ? ` and your ${bids.length} bid${bids.length === 1 ? "" : "s"} on it` : ""}. Your type ratings stay. Buying it back costs the full price.`)) return;
+    releasePremium(bids);
+    st.bids = st.bids.filter(b => b.airline !== a.code);
+    delete st.owned[a.code];
+    charge(s.price, `Sold airline ${a.name}`);
+    charge(-s.tax, `Tax on the sale of ${a.name} (${pct}%)`);
+    toast(`${a.name} sold: ${fmtMoney(s.net)} after tax`);
   },
   "set-hub"(d) {
     if (!owns(d.code) || hasHub(d.code, d.id) || !AL[d.code].hubs.includes(d.id)) return;

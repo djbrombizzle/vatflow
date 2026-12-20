@@ -310,6 +310,12 @@ export function sectorBonus(count, pay) {
 }
 // Income tax: charged when the day ends (0000Z) on that day's flight pay. Each rate applies only to the part
 // of the day's pay inside its bracket: [pay up to, rate]. The sector bonus is not taxed.
+/** Selling an airline: it sells for what it is worth, and the sale is taxed. */
+export const AIRLINE_SALE_TAX = 0.20;
+export function airlineSale(value) {
+  const price = Math.max(0, Number(value) || 0), tax = Math.round(price * AIRLINE_SALE_TAX * 100) / 100;
+  return { price, tax, net: Math.round((price - tax) * 100) / 100 };
+}
 export const TAX_BRACKETS = [[1000, 0.10], [2000, 0.15], [3000, 0.20], [4000, 0.25], [5000, 0.30], [6000, 0.35], [Infinity, 0.40]];
 /** Income tax on a day's flight pay. $10,000: 100 + 150 + 200 + 250 + 300 + 350 + 40% of 4,000 = $2,950. */
 export function incomeTax(pay) {
