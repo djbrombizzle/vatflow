@@ -304,3 +304,16 @@ Opened from the Command Center's TBFM menu (`openTbfm` in `shared/command-center
 - New airports: `data/tbfm/<APT>.json` and add it to `data/tbfm/index.json`.
 - Not built yet (brief phases 6–9): EDST meter list, departure scheduling, MRMS route weather flags, extended metering,
   the terminal access level.
+
+## Arrival demand forecast (shared/demand-forecast.js)
+
+The AAR graphs (Command Center FSM quick view, FSM bar graph, TBFM v2 Demand vs AAR and peak line, VATSMART KPIs) share one
+forecast, calibrated on past events rebuilt from StatSim (`data/event-ground`, `scripts/build-event-ground.mjs`) and scored by
+`node scripts/replay-event-demand.mjs`. Tests: `node scripts/test-demand-forecast.mjs`.
+- A pilot connected on the ground is timed by `connectedWheelsUp` (parked 24 min, taxiing 8 min), never by its P-time;
+  `CC.departureTime` uses it. Prefiles keep their P-time. Recalibrate the constants from new event files, not by hand.
+- `expectedUnseen` = pilots not connected yet, drawn as a separate outlined part of each bar, never mixed into the
+  flight lists, GDP models or MIT plans. Past 2 hours it is a floor (dotted, "at least"): don't scale it further.
+- TBFM v2 metering keeps "ready now" for ground flights (a CFR is only the delay); only its demand chart uses
+  `demandSpread`. Its classic script reaches the module through `window.VF_DemandForecast`.
+- `CC.climbAdjusted` fixes climbing groundspeeds before `etaAlong` (Command Center and FSM).

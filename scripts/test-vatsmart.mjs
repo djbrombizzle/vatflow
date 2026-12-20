@@ -257,7 +257,7 @@ t("reroutes: CDR for ground flights, STAR swap for airborne", () => {
     { star: "LEESE3", gate: "LEESE", fix: "LEESE", ll: [30.2, -81.0] },         // north, the same corner as GRNCH
   ];
   const air = inbound("GRNCH", 30, 25, 55);                     // north of the field, 175-385 nm out
-  const ground = Array.from({ length: 4 }, (_, i) => ({ callsign: "GND" + i, lat: 33.64, lon: -84.43, gs: 0, alt: 1000, phase: "gnd",
+  const ground = Array.from({ length: 4 }, (_, i) => ({ callsign: "GND" + i, lat: 33.64, lon: -84.43, gs: 10, alt: 1000, phase: "gnd", // taxiing: leaves in 8 min
     dep: "KATL", arr: APT, type: "B738", route: "KATL DCT POUNC GRNCH5 " + APT, tas: 450 }));
   const cdrs = { KATL: [["ATLMCOPC", "POUNC", "POUNC2 POUNC GRGIA MGMRY DEEDA GRNCH5", "2", "N", ""],
     ["ATLMCOGA", "IRQ", "GAIRY2 IRQ FISHO Q93 GIPPL Q85 LPERD SNFLD3", "2", "N", ""]] };

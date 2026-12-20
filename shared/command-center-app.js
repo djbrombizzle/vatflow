@@ -10,6 +10,7 @@
  * Logic lives in shared/command-center.js (tests: scripts/test-command-center.mjs).
  */
 import * as CC from "./command-center.js";
+import * as DF from "./demand-forecast.js";
 import { init as initFcaStore, getFcas, FCAS_CHANGED } from "./fca-store.js";
 import { getAirport, hasAirport, airportArtcc, airportEntries } from "./fca-metering.js";
 import { buildRoutePathLLs, bindAirports, isNavReady } from "./route-engine.js";
@@ -67,7 +68,7 @@ const DEFAULTS = {
   feas: [],
   wins: {},
   fsmApt: "KLGA",
-  fsm: { arr: true, dep: false, stackDep: true, showCnx: true, track: true, off: -1, openSlots: true, taxi: 15, color: "fix", hide: [], bin: 60, scale: "fit", values: true },
+  fsm: { arr: true, dep: false, stackDep: true, showCnx: true, expected: true, track: true, off: -1, openSlots: true, taxi: 15, color: "fix", hide: [], bin: 60, scale: "fit", values: true },
   view: "CONUS",
   alertApts: true,
   alertGreen: { LOW: false, HIGH: true, UTA: false },
@@ -879,9 +880,10 @@ async function recompute() {
     for (const f of R.flights) {
       const p = paths.get(f.cs);
       if (!p) continue;
-      const eta = CC.etaAlong(f, p, now);
+      const fa = CC.climbAdjusted(f, aptLL(f.dep), aptLL(f.arr));
+      const eta = CC.etaAlong(fa, p, now);
       if (eta) etas.set(f.cs, eta);
-      tracks.push({ cs: f.cs, active: f.air, dep: f.dep, arr: f.arr, pts: CC.predictTrack(f, p, { now, horizonMin: HORIZON_MIN, stepMin: 4 }) });
+      tracks.push({ cs: f.cs, active: f.air, dep: f.dep, arr: f.arr, pts: CC.predictTrack(fa, p, { now, horizonMin: HORIZON_MIN, stepMin: 4 }) });
       if (performance.now() - t0 > 25) { await sleep(0); t0 = performance.now(); }
     }
     R.etas = etas;
@@ -1780,6 +1782,7 @@ function fsmMenus(apt) {
       { label: "Departures", ...tog("dep") },
       { label: "Stack departures on arrivals", ...tog("stackDep") },
       { label: "Show CNX", ...tog("showCnx") },
+      { label: "Show expected (not connected yet)", ...tog("expected") },
       { label: "Track time", ...tog("track") },
       { label: "Show bar values", ...tog("values") },
       { sep: true },
@@ -1897,9 +1900,13 @@ function renderFsm() {
     bins[i][side === "dep" ? "nd" : "na"]++;
   }
   if (F.showCnx) for (const x of cnxVis) { const i = binOf(x.t); if (i >= 0 && i < nBins) bins[i].cnx++; }
+  // Arrivals the feed doesn't show yet (pilots not connected), from past events: an outlined part on top of each bar.
+  const exp = F.arr && F.expected
+    ? DF.expectedUnseen(arrs.map((a) => ({ t: timeOf(a), connected: !a.f.prefile })), { now, start: gStart, binMin, nBins })
+    : { expected: new Array(nBins).fill(0), floorFrom: -1 };
   const rate = aar ? (aar * binMin) / 60 : 0;
   const stack = F.stackDep || !F.arr;
-  const peak = Math.max(...bins.map((bn) => (stack ? bn.na + bn.nd : Math.max(bn.na, bn.nd)) + bn.cnx), 1);
+  const peak = Math.max(...bins.map((bn, i) => (stack ? bn.na + bn.nd : Math.max(bn.na, bn.nd)) + bn.cnx + exp.expected[i]), 1);
   const maxY = F.scale === "aar" ? Math.max(10, Math.ceil((rate + 4) / 5) * 5, peak) : Math.max(5, Math.ceil((peak * 1.25) / 5) * 5);
   const W = 470, H = 222, x0 = 30, y0 = 10, gw = W - x0 - 30, gh = H - y0 - 46;
   const yy = (v) => y0 + gh - (Math.min(v, maxY) / maxY) * gh;
@@ -1931,6 +1938,13 @@ function renderFsm() {
       topV = Math.max(a, d);
     }
     if (bn.cnx) { svg += `<rect x="${x}" y="${yy(topV + bn.cnx)}" width="${w}" height="${yy(topV) - yy(topV + bn.cnx)}" fill="#fff" stroke="#000" stroke-dasharray="2 2"><title>CNX: ${bn.cnx}</title></rect>`; topV += bn.cnx; }
+    const ex = exp.expected[i];
+    if (ex >= 0.5) {
+      const ew = stack ? w : w / 2, fl = exp.floorFrom >= 0 && i >= exp.floorFrom;
+      const base = stack ? topV : bn.na;
+      svg += `<rect x="${x}" y="${yy(base + ex)}" width="${ew}" height="${yy(base) - yy(base + ex)}" fill="none" stroke="#1a4fd6" stroke-width="1.2" stroke-dasharray="${fl ? "1 2" : "4 2"}"><title>${esc(DF.expectedTip(ex, fl))}</title></rect>`;
+      if (stack) topV += ex;
+    }
     if (F.values && topV) svg += `<text x="${x + w / 2}" y="${yy(topV) - 2}" font-size="9" text-anchor="middle">${stack ? bn.na + bn.nd : `${bn.na}/${bn.nd}`}</text>`;
     const lbl = CC.fmtZ(bn.t).slice(0, 4);
     if (binMin === 60 || i % 2 === 0) svg += `<text transform="translate(${x + w / 2 + 3},${y0 + gh + 26}) rotate(-90)" font-size="9" font-weight="bold">${lbl}</text>`;

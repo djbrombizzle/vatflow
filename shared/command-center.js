@@ -11,6 +11,7 @@
  * still issued from the FCA tools; nothing in this module pushes anything.
  * Tests: node scripts/test-command-center.mjs
  */
+import { connectedWheelsUp } from "./demand-forecast.js";
 
 export const NM_PER_DEG = 60;
 const R_NM = 3440.065;
@@ -346,12 +347,30 @@ export function gdpDepartureTime(f, now) {
   return Math.max(filed == null ? now : filed, now);
 }
 
+/**
+ * Wheels-up estimate. A pilot connected on the ground leaves on its own clock, not its P-time (VATSIM
+ * P-times are often far off): now + the time still to go measured in past events (parked 24 min, at least
+ * `taxiMin`; taxiing 8 min; shared/demand-forecast.js). A prefile: its P-time + 10 min, not before now.
+ */
 export function departureTime(f, now, taxiMin = 15) {
   if (f.air) return null;
+  if (!f.prefile) return connectedWheelsUp(f.gs, now, taxiMin);
   const filed = hhmmToMs(f.deptime, now);
-  const earliest = now + (f.prefile ? 0 : taxiMin * 60e3);
   if (filed == null) return now + taxiMin * 60e3;
-  return Math.max(filed + (f.prefile ? 10 * 60e3 : 0), earliest);
+  return Math.max(filed + 10 * 60e3, now);
+}
+
+/**
+ * Just after take-off the groundspeed is far below cruise, and the whole route at that speed puts the ETA
+ * hours late. Within 100 nm of the origin, or still climbing (below the filed altitude - 2000 ft, nearer
+ * the origin than the destination), use at least 88% of the filed TAS (the TBFM climb haircut).
+ */
+export function climbAdjusted(f, depLL, arrLL) {
+  if (!f.air || !(f.tas > 100) || (f.gs || 0) >= f.tas * 0.88 || f.lat == null) return f;
+  const fromDep = depLL ? distNm(f.lat, f.lon, depLL[0], depLL[1]) : Infinity;
+  const toArr = arrLL ? distNm(f.lat, f.lon, arrLL[0], arrLL[1]) : Infinity;
+  const climbing = f.fpAlt > 6000 && f.alt < f.fpAlt - 2000 && fromDep < toArr && toArr > 60;
+  return fromDep < 100 || climbing ? { ...f, gs: Math.round(f.tas * 0.88) } : f;
 }
 
 /**

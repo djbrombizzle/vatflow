@@ -9,6 +9,7 @@
  */
 import * as CC from "./command-center.js";
 import * as F from "./fsm-core.js";
+import { movingOnGround } from "./demand-forecast.js";
 import { init as initFcaStore } from "./fca-store.js";
 import { getAirport, hasAirport, airportArtcc } from "./fca-metering.js";
 import { buildRoutePathLLs, bindAirports, isNavReady, resolveToken } from "./route-engine.js";
@@ -148,12 +149,6 @@ function pathFor(f) {
   return full;
 }
 
-/** Just after take-off the groundspeed is far below cruise: within 100 nm of the origin use at least 85% of the filed TAS. */
-function climbing(f) {
-  if (!f.air || !(f.tas > 100) || (f.gs || 0) >= f.tas * 0.85) return f;
-  const d = aptLL(f.dep);
-  return d && f.lat != null && CC.distNm(f.lat, f.lon, d[0], d[1]) < 100 ? { ...f, gs: Math.round(f.tas * 0.85) } : f;
-}
 
 let computing = false, again = false;
 async function recompute() {
@@ -168,7 +163,7 @@ async function recompute() {
       const p = pathFor(f);
       if (!p) continue;
       paths.set(f.cs, p);
-      const eta = CC.etaAlong(climbing(f), p, now, TAXI_MIN);
+      const eta = CC.etaAlong(CC.climbAdjusted(f, aptLL(f.dep), aptLL(f.arr)), p, now, TAXI_MIN);
       if (eta) etas.set(f.cs, eta);
       if (performance.now() - t0 > 25) { await sleep(0); t0 = performance.now(); }
     }
@@ -334,7 +329,7 @@ function record(f, apt, isArr, now, gsList, arrLL) {
   }
   const gs = !f.air && isArr && gsList.some((g) => !g.scope.length || g.scope.includes("ALL") || g.scope.includes(depCenter) || g.scope.includes(f.dep));
   if (gs && !ctlType) ctlType = "GS";
-  const taxiing = !f.air && !f.prefile && (f.gs || 0) >= 5;
+  const taxiing = !f.air && !f.prefile && movingOnGround(f.gs);
   const eta = f.air ? eta0 : (cta ?? eta0);
   const r = {
     cs: f.cs, f, apt, kind: isArr ? "arr" : "dep",
