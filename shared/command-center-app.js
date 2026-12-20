@@ -94,6 +94,8 @@ function save() {
 const R = {
   flights: [], byCs: new Map(), feedAt: 0, feedState: "wait",
   hub: { rates: {}, edcts: {}, groundStops: {}, restrictions: {} }, hubState: "wait",
+  // vATCSCC NTML from the Discord bot (hub GET /hub/ntml, vatflow-hub ntml-discord.js). Kept on a failed poll.
+  ntml: { items: [], state: "wait", err: "", at: 0 },
   // Shared advisories (hub cc-sync). ok: the hub keeps them; until then this browser's list is used.
   cc: { ok: false, advisories: [] }, hubWs: null, hubAuth: false, ccAcks: [],
   programs: {}, fcas: [], neighbors: {},
@@ -415,6 +417,48 @@ function drawRadar() {
   const bucket = Math.floor(Date.now() / 300000);
   radarLayer = L.tileLayer(`${RADAR_URL}?_=${bucket}`, { pane: "wx", opacity: 0.75, maxNativeZoom: 9, attribution: "NEXRAD: Iowa Environmental Mesonet" }).addTo(map);
 }
+/* ---------------------------------------------------------------- NTML (Discord) */
+
+const NTML_MS = 60e3;
+/** The hub's NTML restrictions from Discord, every minute. A failed poll keeps the last list. */
+async function loadNtml() {
+  try {
+    const r = await fetch(`${getAccessApiBase()}/hub/ntml`, { cache: "no-store" });
+    const j = r.ok ? await r.json() : null;
+    if (!j || j.ok === false) throw new Error("bad answer");
+    R.ntml.items = Array.isArray(j.items) ? j.items : [];
+    R.ntml.state = j.enabled === false ? "off" : j.error ? "err" : "ok";
+    R.ntml.err = j.enabled === false ? "NTML BOT OFF ON THE HUB" : j.error ? String(j.error) : "";
+    R.ntml.at = Date.now();
+  } catch (_) {
+    R.ntml.state = "bad";
+    R.ntml.err = "NTML NOT REACHABLE";
+  }
+  if (isOpen("ois")) renderOis();
+}
+const normNtml = (x) => String(x || "").toUpperCase().replace(/\s+/g, " ").trim();
+/**
+ * Restrictions in force or planned: the Discord NTML (vATCSCC, source "NTML") and the ones entered for VATFLOW on the hub
+ * (source "TMU"). The same restriction in both is listed once, as NTML. Sorted by start.
+ */
+function restrictions(now = Date.now()) {
+  const out = [], seen = new Set();
+  const key = (r) => [r.requesting, r.providing, r.restriction].map(normNtml).join("|");
+  for (const r of R.ntml.items) {
+    if (r.stopAt && r.stopAt <= now) continue;
+    const k = key(r);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ ...r, src: "NTML", future: !!(r.startAt && r.startAt > now) });
+  }
+  for (const r of Object.values(R.hub.restrictions || {})) {
+    if (!r || seen.has(key(r))) continue;
+    seen.add(key(r));
+    out.push({ ...r, src: "TMU" });
+  }
+  return out.sort((a, b) => (a.startAt || 0) - (b.startAt || 0) || normNtml(a.providing).localeCompare(normNtml(b.providing)));
+}
+
 async function loadSigmets() {
   if (!S.layers.sigmet) { L_.sigmet.clearLayers(); return; }
   let data = null;
@@ -2253,7 +2297,8 @@ function renderOis() {
   const gsRows = groundStops().map((g) => ({ apt: g.airport, time: g.until ? zTime(+g.until || Date.parse(g.until)) : "--", fac: g.scope || "ALL", reason: "VATFLOW" }));
   for (const a of localActive("gs")) gsRows.push({ apt: a.apt, time: zTime(a.until), fac: (a.facilities || []).join("/"), reason: a.reason || "" });
   const delays = airportStatuses().filter((s) => s.delay.maxMin > 15 || s.color === "orange");
-  const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
+  const restr = restrictions(now);
+  const ntmlNote = R.ntml.state === "ok" ? ` \u00b7 DISCORD NTML ${restr.filter((r) => r.src === "NTML").length}` : R.ntml.state === "wait" ? " \u00b7 DISCORD NTML LOADING" : ` \u00b7 ${esc(R.ntml.err || "DISCORD NTML OFFLINE")}${R.ntml.at ? " (LAST LIST " + CC.fmtZ(R.ntml.at) + ")" : ""}`;
   // Only FCAs in force: the inactive ones are just a count in the header.
   const activeFcaList = R.fcas.filter((f) => f.enabled);
   const offFcas = R.fcas.length - activeFcaList.length;
@@ -2264,7 +2309,7 @@ function renderOis() {
     ${table("GROUND DELAY PROGRAMS", ["ARPT", "START", "END", "FACILITIES", "REASON", "EDCTS", "MAX", "AVG", "AAR"], gdpRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.start}</td><td>${r.end}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td><td class="num">${r.n}</td><td class="num">${r.max}</td><td class="num">${r.avg}</td><td class="num">${r.aar}</td></tr>`))}
     ${table("GROUND STOPS", ["ARPT", "TIME", "FACILITIES", "REASON"], gsRows.map((r) => `<tr><td><b>${esc(r.apt.replace(/^K/, ""))}</b></td><td>${r.time}</td><td>${esc(r.fac)}</td><td>${esc(r.reason)}</td></tr>`))}
     ${table("DELAY INFO", ["ARPT", "A/D", "DD", "TIME", "REASON"], delays.map((s) => `<tr><td><b>${esc(s.icao.replace(/^K/, ""))}</b></td><td>A</td><td class="num">+${s.delay.maxMin}</td><td>${CC.fmtZ(now)}</td><td>${esc(s.reason)}</td></tr>`))}
-    ${table("RESTRICTIONS (NTML)", ["REQ", "PROV", "RESTRICTION", "START", "STOP"], restr.map((r) => `<tr><td>${esc(r.requesting)}</td><td>${esc(r.providing)}</td><td>${esc(r.restriction)}</td><td>${esc(r.start || "")}</td><td>${esc(r.stop || "")}</td></tr>`))}
+    ${table(`RESTRICTIONS (NTML)${ntmlNote}`, ["REQ", "PROV", "RESTRICTION", "START", "STOP", "SRC"], restr.map((r) => `<tr${r.future ? ' class="muted"' : ""} title="${esc(r.raw || "")}"><td>${esc(r.requesting)}</td><td>${esc(r.providing)}</td><td>${esc(r.restriction)}</td><td>${esc(r.start || "")}${r.future ? " (PLANNED)" : ""}</td><td>${esc(r.stop || "")}</td><td>${r.src === "NTML" ? "DISCORD" : "TMU"}</td></tr>`))}
     ${table(`FLOW CONSTRAINED AREAS (CFR TIMES ISSUED IN IDST)${offFcas ? ` \u00b7 ${offFcas} OFF NOT SHOWN` : ""}`, ["FCA", "STATUS", "CFR RELEASES"], activeFcaList.map((f) => `<tr><td>${esc(f.name || f.id)}</td><td>ACTIVE</td><td class="num">${Object.keys(f.releases || {}).length || 0}</td></tr>`))}
     </div></div>`;
   $("#oisEdct", b).onclick = () => openRelList("edct");
@@ -2431,7 +2476,7 @@ function buildOpsPlan() {
   const sections = [];
   const rr = advisories().filter((a) => a.kind === "reroute" && advRunning(a, now));
   sections.push({ title: "ROUTES", items: rr.length ? rr.map((a) => ({ when: until(a.until), text: `${a.name} ${a.action || "RQD"}` })) : [{ when: "", text: "NONE" }] });
-  const restr = Object.values(R.hub.restrictions || {}).filter(Boolean);
+  const restr = restrictions(now);
   const byProv = {};
   for (const r of restr) (byProv[String(r.providing || "OTHER").toUpperCase()] ||= []).push({ when: r.stop ? `UNTIL ${String(r.stop).replace(/\D/g, "").slice(-4)}` : "", text: String(r.restriction || "").toUpperCase() });
   for (const g of gs) { const c = artccOf(g.apt) || "OTHER"; (byProv[c] ||= []).push({ when: until(g.until), text: `${g.apt.replace(/^K/, "")} GROUND STOP` }); }
@@ -2689,6 +2734,8 @@ export function startCommandCenter({ openHelp } = {}) {
   fetchFeed();
   setInterval(fetchFeed, VATSIM_FEED_MS);
   setInterval(() => { drawRadar(); loadSigmets(); }, 5 * 60e3);
+  loadNtml();
+  setInterval(loadNtml, NTML_MS);
   setInterval(() => {
     const now = Date.now();
     $("#clockTop").textContent = new Date(now).toISOString().slice(11, 19) + "Z";
