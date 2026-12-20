@@ -96,6 +96,9 @@ free to change.
     refuses programs: link to it (`notFaa`), never scrape it.
   - GI: the hub numbers messages from 1 again after a restart. Keep read / deleted by `giKey` (id@time), and let `giPollReset` start over when
     the hub's `giId` goes back or the center changes.
+  - UA (Update Area; `shared/edst-ntml.js?v=N`, tests `node scripts/test-edst-ntml.mjs`): NTML from `/hub/ntml`. Providing flashes until acknowledged
+    (`uaSeen`, `vedst_ua_seen`, keyed by text and start, not by Discord id: reposts mustn't alert again); requesting is only listed. MSG WAIT stays
+    CPDLC only, and NTML stays out of GI. Text comes from Discord: always `esc` it.
   - `planFp` overlays `fpAmends[cs]` (TYP, BCN, SPD, RMK sent to CRC) until the VATSIM plan's value changes. `plansTickFn` runs while there are
     plans, window open or not: trial plans are on the GPD too.
   - `flashStatus` for messages; `comingSoon(label, true)` only for buttons that aren't built.

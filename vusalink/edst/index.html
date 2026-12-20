@@ -88,6 +88,8 @@ a{color:inherit}
 @keyframes sigflash{
   50%{background:#ebe64a;color:#111;border-color:#fff}
 }
+#edstbar .etb-btn.ua.flash,#crcbar .etb-btn.ua.flash{animation:uaflash 1s step-end infinite;background:#000;border-color:#ebe64a;color:#ebe64a}
+@keyframes uaflash{50%{background:#ebe64a;color:#111}}
 #edstbar .etb-btn.gi-unread{background:#fff;color:#000;border-color:#fff;font-weight:bold}
 #edstbar .etb-stat{cursor:default}
 #edstbar .etb-stat.on{background:#7d7d7d;color:#0a0a0a;border-color:#9a9a9a}
@@ -943,6 +945,34 @@ td.eh-bk{text-align:center;min-width:14px}
 #dsidemenu .ds-foot{padding:3px 8px;border-top:1px solid #444;color:#8a9088;font-size:11px}
 #dsidemenu .ds-btn{float:right;cursor:pointer;color:#d2d2cd}
 #dsidemenu .ds-btn:hover{color:#fff}
+#uamenu.edst-pop{
+  position:absolute;z-index:65;width:min(440px,94vw);
+  background:#000;border:1px solid #cfcfcf;
+  font-family:'ERAM','EDST','EDSTv2',Consolas,monospace;font-size:13px;
+  box-shadow:0 8px 24px rgba(0,0,0,.85);color:#f0f0ec;
+}
+#uamenu .edst-pop-hdr{
+  display:flex;justify-content:space-between;align-items:center;
+  background:#5a5a5a;color:#fff;padding:2px 6px;border-bottom:1px solid #cfcfcf;
+  touch-action:none;cursor:move;user-select:none;
+}
+#uamenu .edst-pop-hdr .x{cursor:pointer;padding:0 4px}
+#uamenu .edst-pop-hdr .x:hover{background:#333}
+#uamenu .ua-scope{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:22px;
+  padding:2px 8px;background:#2a2a2a;color:#aeb6af;border-bottom:1px solid #444;font-size:11px}
+#uamenu .ua-scope button{border:1px solid #8a8a8a;background:#4a4a4a;color:#fff;font:inherit;padding:1px 8px;cursor:pointer}
+#uamenu .ua-scope button:hover{background:#5a5a5a}
+#uamenu .ua-list{max-height:min(320px,48vh);overflow:auto;min-height:60px}
+#uamenu .ua-empty{padding:16px 10px;color:#8a9088;text-align:center}
+#uamenu .ua-sect{padding:3px 8px;color:#8a9088;font-size:11px;border-bottom:1px solid #222}
+#uamenu .ua-item{padding:5px 8px;border-bottom:1px solid #222;line-height:1.35}
+#uamenu .ua-item .ua-meta{color:#8a9088;font-size:11px}
+#uamenu .ua-item .ua-text{overflow-wrap:anywhere}
+#uamenu .ua-item.req .ua-text{color:#aeb6af}
+#uamenu .ua-item.unread{cursor:pointer;color:#ebe64a}
+#uamenu .ua-item.unread .ua-meta{color:#c9c552}
+#uamenu .ua-item.unread:hover{background:#1c1c0c}
+#uamenu .ua-item .ua-mine{color:#000;background:#d6d6d6;padding:0 4px;margin-left:6px}
 #gimenu.edst-pop{
   position:absolute;z-index:65;width:min(420px,94vw);
   background:#000;border:1px solid #cfcfcf;
@@ -2029,7 +2059,7 @@ html.list-mode #cpdlcListWin{
     <span class="etb-btn sig" id="btnSig" title="SIGMETs for controlling FIR">SIG</span>
     <span class="etb-btn not" id="btnNot" title="NOTAMs for controlling ARTCC">NOT</span>
     <span class="etb-btn" id="btnGi" title="General Information (neighbor centers)">GI</span>
-    <span class="etb-btn" data-stub="UA">UA</span>
+    <span class="etb-btn ua" id="btnUa" title="Update Area: NTML entries your facility has to provide">UA</span>
     <span class="etb-btn" id="btnCpdlcAdv" title="CPDLC advisories / confirms">CPDLC<br>ADV</span>
     <span class="etb-btn" id="btnCpdlcHist" title="CPDLC history for the highlighted aircraft">CPDLC<br>HIST</span>
     <span class="etb-btn" id="btnCpdlcMsgout" title="Controller uplinks for the highlighted aircraft">CPDLC<br>MSGOUT</span>
@@ -2062,6 +2092,7 @@ html.list-mode #cpdlcListWin{
   <span class="etb-btn hidden" id="crcBtnDside" title="Virtual D-Side">D-SIDE</span>
   <span class="etb-btn sig" id="crcBtnSig" title="SIGMETs for controlling FIR">SIG</span>
   <span class="etb-btn" id="crcBtnGi" title="General Information (neighbor centers)">GI</span>
+  <span class="etb-btn ua" id="crcBtnUa" title="Update Area: NTML entries your facility has to provide">UA</span>
   <span class="etb-btn" id="crcBtnCpdlcAdv" title="CPDLC advisories / confirms">CPDLC<br>ADV</span>
   <span class="etb-btn" id="crcBtnCpdlcHist" title="CPDLC history for the highlighted aircraft">CPDLC<br>HIST</span>
   <span class="etb-btn" id="crcBtnCpdlcMsgout" title="Controller uplinks for the highlighted aircraft">CPDLC<br>MSGOUT</span>
@@ -2768,6 +2799,16 @@ html.list-mode #cpdlcListWin{
   </div>
 </div>
 
+<div id="uamenu" class="edst-pop hidden">
+  <div class="edst-pop-hdr">
+    <button type="button" class="mbtn" data-wm="uamenu" title="Menu: lines, font, brightness">M</button>
+    <span class="title">UPDATE AREA</span>
+    <span class="x" data-close="uamenu" title="Close">X</span>
+  </div>
+  <div class="ua-scope"><span id="uaScope"></span><button type="button" id="uaAckAll" class="hidden">ACK ALL</button></div>
+  <div class="ua-list" id="uaList"></div>
+</div>
+
 <div id="queuewrap" class="hidden">
   <div class="lh">
     <span class="title" id="queueToggle">&#9658; UPLINK QUEUE</span>
@@ -3046,6 +3087,7 @@ html.list-mode #cpdlcListWin{
       crcBtnCpdlcAll:'btnCpdlcAll',
       crcBtnSig:'btnSig',
       crcBtnGi:'btnGi',
+      crcBtnUa:'btnUa',
       crcBtnDside:'btnDside',
       crcTabAcl:'tabAcl',
     };
@@ -3235,6 +3277,8 @@ const altAmended={};
 // cs -> {cid, sector}: CRC CID and owning sector from CRC QF readouts, pushed by vUSALink App
 // (host API setCids). Empty in a plain browser.
 const crcCidByCs=new Map();
+let uaMod=null,uaRows=[],uaUnread=0;       // Update Area (UA button): NTML entries naming our facility
+const uaSeen=LS.get('vedst_ua_seen',{})||{};  // entry -> {.., ack}, see shared/edst-ntml.js
 let mySectors=new Set();                 // our ERAM sector(s), to show "(sector)" only for other owners
 // CRC handoff markers (see "CRC handoff → CPDLC CONTACT"). Declared here, not in that section, because
 // renderRowEdst reads them and rows can be drawn during start-up, before that section has run.
@@ -3285,7 +3329,7 @@ let outages=null;
 const SVC={TRAFFIC:{red:true},CPDLC:{red:true},'CONFLICT PROBE':{red:true}};
 // Windows that stay up until closed (menus close on a click elsewhere). Clicking one brings it forward, below the
 // menus (z 90+); where it was dragged to is remembered.
-const WIN_IDS=['dsidemenu','plansmenu','depmenu','gpdmenu','sigmenu','notmenu','gimenu','wxmenu','altimmenu','windmenu','cpdlchist','outmenu','restmenu'];
+const WIN_IDS=['dsidemenu','plansmenu','depmenu','gpdmenu','sigmenu','notmenu','gimenu','uamenu','wxmenu','altimmenu','windmenu','cpdlchist','outmenu','restmenu'];
 const winOrder=WIN_IDS.slice();          // back to front
 const winPos=LS.get('vedst_winpos',{})||{};      // id -> [left, top]
 const winSize=LS.get('vedst_winsize',{})||{};    // id -> [width, height] dragged by the user
@@ -5780,7 +5824,7 @@ paintWinOrder();
 ['xresmenu','ackmenu'].forEach(id=>{const m=document.getElementById(id);if(m)m.style.zIndex='92';});
 document.addEventListener('pointerdown',e=>{const w=e.target.closest&&e.target.closest('.edst-pop');if(w)raiseWin(w.id);},true);
 // Toolbar button of an open window (2.1): brings it forward when another window covers it, else closes it.
-const WIN_BTN={btnDside:'dsidemenu',crcBtnDside:'dsidemenu',tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',crcBtnGi:'gimenu',btnAltimSet:'altimmenu',btnWind:'windmenu',btnStatus:'outmenu',btnOutage:'outmenu'};
+const WIN_BTN={btnDside:'dsidemenu',crcBtnDside:'dsidemenu',tabDep:'depmenu',btnGpd:'gpdmenu',btnPlans:'plansmenu',btnWx:'wxmenu',btnSig:'sigmenu',crcBtnSig:'sigmenu',btnNot:'notmenu',btnGi:'gimenu',crcBtnGi:'gimenu',btnUa:'uamenu',crcBtnUa:'uamenu',btnAltimSet:'altimmenu',btnWind:'windmenu',btnStatus:'outmenu',btnOutage:'outmenu'};
 document.addEventListener('click',e=>{
   let n=e.target;while(n&&!WIN_BTN[n.id])n=n.parentElement;
   const id=n&&WIN_BTN[n.id],w=id&&document.getElementById(id);
@@ -7154,7 +7198,7 @@ function makeEdstDraggable(el,onDragEnd){
   });
 }
 // M menu of the text windows (ch. 9-13): lines shown, font size and brightness of the list.
-const WM_LIST={sigmenu:'sigList',notmenu:'notList',gimenu:'giList',wxmenu:'wxList',altimmenu:'altimList'},WM_FONT=[.85,1,1.15,1.3,1.5];
+const WM_LIST={sigmenu:'sigList',notmenu:'notList',gimenu:'giList',uamenu:'uaList',wxmenu:'wxList',altimmenu:'altimList'},WM_FONT=[.85,1,1.15,1.3,1.5];
 const winText=LS.get('vedst_wintext',{})||{};    // id -> {lines (0: as designed), font 0-4, bright 40-100}
 function applyWinText(id){
   const c=winText[id]||{},el=document.getElementById(WM_LIST[id]);
@@ -7226,6 +7270,7 @@ makeEdstDraggable(document.getElementById('volpop'));
 makeEdstDraggable(document.getElementById('depmenu'));
 // MCA uses custom drag (no title bar) — see MCA section below.
 makeEdstDraggable(document.getElementById('gimenu'));
+makeEdstDraggable(document.getElementById('uamenu'));
 makeEdstDraggable(document.getElementById('dsidemenu'));
 makeEdstDraggable(document.getElementById('cpdlchist'));
 makeEdstDraggable(document.getElementById('sigmenu'));
@@ -8916,6 +8961,121 @@ function openMsgWait(){
   const btn=document.getElementById('btnMsgWait');
   if(btn)btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();openMsgWait();});
   syncMsgWaitButton();
+})();
+
+//============================================================ UA (Update Area: NTML entries from vATCSCC's Discord, through the VATFLOW hub)
+// Entries our facility provides flash the button until clicked; the ones we requested are only listed. MSG WAIT stays CPDLC only.
+const uaTestSeen={};
+const UA_URL='https://vatflow-hub-production.up.railway.app/hub/ntml',UA_MS=60000;
+let uaItems=[],uaAt=0,uaErr='',uaBusy=false,uaTestAt=0,uaGeo=null,uaGeoBusy=false,uaHtml='';
+function uaIsOpen(){return !document.getElementById('uamenu').classList.contains('hidden');}
+function uaArt(){return normArtccId(airspaceId()||monitorArtcc()||hubArtcc||'')||(testMode()?'ZTL':'');}
+// Whose entries: the approach control we're working, else the center.
+function uaCodes(){
+  const me=(myPosition.callsign||'').toUpperCase();
+  const c=me&&vnasFeed.controllers.find(x=>((x.vatsimData&&x.vatsimData.callsign)||'').toUpperCase()===me);
+  const fac=c&&String(c.primaryFacilityId||'').toUpperCase();
+  const code=fac||uaArt();
+  return code?[code]:[];
+}
+// TEST MODE: one to provide, changed after 40 seconds, and one of our own.
+function uaTestItems(code){
+  const now=Date.now();
+  if(!uaTestAt){uaTestAt=now;for(const k in uaTestSeen)delete uaTestSeen[k];}
+  const s=Math.floor(uaTestAt/60000)*60000,x=(id,r,q,p)=>({id,restriction:r,requesting:q,providing:p,startAt:s,stopAt:s+4*3600e3});
+  return [x('t1','MCO VIA TYNEE '+(now-uaTestAt>40000?15:25)+' MIT','TEST',code),x('t2','ATL VIA ERLIN 20 MIT',code,'TEST')];
+}
+async function uaTick(){
+  if(listMode()||uaBusy)return;
+  uaBusy=true;
+  try{
+    if(!uaMod)uaMod=await import('../../shared/edst-ntml.js?v=1');
+    const test=testMod&&testMode();
+    if(!test){
+      uaTestAt=0;
+      if(Date.now()-uaAt>=UA_MS){
+        uaAt=Date.now();
+        if(myPosition.callsign){await loadVnasFeed(false);await refreshMySectors();}
+        try{
+          const r=await fetch(UA_URL,{cache:'no-store',credentials:'omit'});if(!r.ok)throw new Error('HTTP '+r.status);
+          const j=await r.json();
+          uaItems=Array.isArray(j.items)?j.items:[];                 // a failed poll keeps the last list
+          uaErr=j.enabled===false?'The NTML bot is off.':j.error?'The NTML bot can\u2019t read Discord right now.':'';
+          svc('NTML',!uaErr,{why:uaErr});
+        }catch(e){uaErr='NTML not reachable.';svc('NTML',false,{why:(e&&e.message)||''});}
+      }
+    }
+    const codes=uaCodes(),seen=test?uaTestSeen:uaSeen;
+    const r=uaMod.ntmlRows(test?uaTestItems(codes[0]):uaItems,codes,seen,Date.now());
+    uaRows=r.rows;uaUnread=r.unread;
+    if(!test)LS.set('vedst_ua_seen',uaSeen);
+    if(r.fresh){soundMessage();logMsg('sys','','NTML: '+r.fresh+' new or changed to provide, see UA');}
+    uaLoadGeo();
+  }catch(e){console.warn('Update Area',e);}
+  finally{uaBusy=false;}
+  renderUa();
+}
+// Where the fixes and sectors are, for the YOUR SECTOR mark. Loaded only when an entry and our sector are known.
+async function uaLoadGeo(){
+  if(uaGeo||uaGeoBusy||!mySectors.size||!uaRows.some(r=>r.role==='prov'&&r.p.kind==='mit'))return;
+  uaGeoBusy=true;
+  try{
+    await ensureTrialPath();
+    const R=await import('../../shared/route-engine.js');
+    const shapes=await Promise.all(['high','low','uta'].map(x=>fetch('../../data/artcc-sectors-'+x+'.geojson').then(g=>g.ok?g.json():{features:[]})));
+    uaGeo={shapes,fix:n=>{const c=artccCentroid(),t=R.resolveToken(n,{refLL:c?[c.lat,c.lon]:null});return t&&t.ll?[t.ll]:[];}};
+    renderUa();
+  }catch(e){console.warn('Update Area sectors',e);}
+  finally{uaGeoBusy=false;}
+}
+function uaInMine(r){
+  if(!uaGeo||r.p.kind!=='mit')return false;
+  return uaMod.inMySector(r.p,uaArt(),[...mySectors],Object.fromEntries(r.p.points.map(n=>[n,uaGeo.fix(n)])),uaGeo.shapes);
+}
+function renderUa(){
+  const btn=document.getElementById('btnUa'),n=uaUnread;
+  const label=n?'UA ('+n+')':'UA';
+  ['btnUa','crcBtnUa'].forEach(id=>{const b=document.getElementById(id);if(b.textContent!==label)b.textContent=label;});
+  if(btn.classList.contains('flash')!==n>0)btn.classList.toggle('flash',n>0);
+  const tip=n?n+' NTML entr'+(n===1?'y':'ies')+' to provide, not acknowledged':'Update Area: NTML entries your facility has to provide';
+  if(btn.title!==tip)btn.title=tip;
+  if(!uaIsOpen()||!uaMod)return;
+  const code=uaCodes()[0]||'',now=Date.now(),list=displayList();
+  document.getElementById('uaScope').textContent=(code?'NTML \u00b7 '+code:'NTML')+(testMode()?' \u00b7 TEST':'');
+  document.getElementById('uaAckAll').classList.toggle('hidden',n<2);
+  const item=(r,i)=>{
+    const ac=r.role==='prov'?list.filter(a=>uaMod.entryCovers(r.p,{dep:a.dep,arr:a.arr,route:routeFixNames(a)})).length:0;
+    const when=uaMod.hhmm(r.startAt)+'-'+uaMod.hhmm(r.stopAt)+'Z '+(r.startAt<=now?'ACTIVE':'UPCOMING');
+    return `<div class="ua-item ${r.role}${r.unread?' unread':''}" data-ua="${i}"${r.unread?' title="Click to acknowledge"':''}>`
+      +`<div class="ua-text">${esc(r.text)}${r.role==='prov'&&uaInMine(r)?'<span class="ua-mine">YOUR SECTOR</span>':''}</div>`
+      +`<div class="ua-meta">${r.role==='prov'?'FOR '+esc(r.requesting):'FROM '+esc(r.providing)} \u00b7 ${when}`
+      +`${r.was?' \u00b7 WAS '+esc(r.was):''}${ac?' \u00b7 '+ac+' ON YOUR LIST':''}</div></div>`;
+  };
+  const sect=(role,name)=>{const h=uaRows.map((r,i)=>r.role===role?item(r,i):'').join('');return h?`<div class="ua-sect">${name}</div>`+h:'';};
+  let h=uaErr&&!testMode()?`<div class="ua-empty">${esc(uaErr)}</div>`:'';
+  h+=sect('prov','PROVIDING')+sect('req','REQUESTING');
+  if(!h)h=`<div class="ua-empty">${!code?'No center yet: sign in, or set VIEW ARTCC.':uaAt||testMode()?'No NTML entries for '+esc(code):'Loading'}</div>`;
+  if(h!==uaHtml){uaHtml=h;document.getElementById('uaList').innerHTML=h;}
+}
+function uaAck(rows){
+  const seen=testMod&&testMode()?uaTestSeen:uaSeen;
+  rows.forEach(r=>{if(r&&r.unread&&seen[r.sig]){seen[r.sig].ack=Date.now();r.unread=false;}});
+  uaUnread=uaRows.filter(r=>r.unread).length;
+  if(seen===uaSeen)LS.set('vedst_ua_seen',uaSeen);
+  renderUa();
+}
+(function(){
+  if(listMode())return;
+  document.getElementById('btnUa').addEventListener('click',e=>{
+    e.preventDefault();
+    if(uaIsOpen()){close('uamenu');return;}
+    const crc=document.getElementById('crcBtnUa'),b=(crcMode()?crc:e.currentTarget).getBoundingClientRect();
+    placePop(document.getElementById('uamenu'),b.left,b.bottom+4);
+    renderUa();uaTick();
+  });
+  document.getElementById('uaList').addEventListener('click',e=>{const d=e.target.closest('.ua-item.unread');if(d)uaAck([uaRows[+d.dataset.ua]]);});
+  document.getElementById('uaAckAll').addEventListener('click',()=>uaAck(uaRows));
+  setInterval(uaTick,10000);setTimeout(uaTick,4000);
 })();
 
 //============================================================ WIND (winds aloft)
@@ -11468,7 +11628,7 @@ function planFp(cs){
 // Every data source reports each fetch here: svc(name, ok, {why}). Two failures in a row: DOWN.
 function svc(name,ok,o){
   if(!outages||testMode()||listMode())return;
-  if(!ok&&/sign.?in|signed|verif|another session|unauthor|\b401\b|\b403\b/i.test((o&&o.why)||''))return;   // not an outage
+  if(!ok&&/sign.?in|signed|verif|another session|not currently controlling|unauthor|\b401\b|\b403\b/i.test((o&&o.why)||''))return;   // not an outage
   const ch=outages.report(name,ok,{...SVC[name],...(o||{})});
   if(ch)logMsg('sys','',name+(ch==='down'?' DOWN'+(o&&o.why?' \u2014 '+o.why:''):' UP'));
   if(ch||outIsOpen())syncOutage();
