@@ -72,6 +72,14 @@ assert(JSON.stringify(dayTotals(logB, "2026-12-15")) === JSON.stringify({ day: "
   const { airlineSale, AIRLINE_SALE_TAX } = await import("../tropo/tropo-core.js");
   const s = airlineSale(12500), odd = airlineSale(1333);
   assert(AIRLINE_SALE_TAX === 0.2 && s.price === 12500 && s.tax === 2500 && s.net === 10000, "selling an airline: its worth, less 20% tax");
+  const cheap = airlineSale(18900, 9450);
+  assert(cheap.price === 9450 && cheap.tax === 1890 && cheap.net === 7560 && airlineSale(1300, 5000).price === 1300, "bought at a discount: it sells for what was paid, never above its worth");
+  const { rankOf, RANKS, trackStats } = await import("../tropo/tropo-core.js");
+  assert(rankOf(0).name === "Cadet" && rankOf(9.9).name === "Cadet" && rankOf(10).name === "Second Officer" && rankOf(249.9).name === "Senior First Officer" && rankOf(250).name === "Captain", "ranks by hours");
+  assert(rankOf(260).next.name === "Senior Captain" && rankOf(260).left === 240 && rankOf(5000).next === null && rankOf(5000).name === RANKS[RANKS.length - 1][1] && rankOf(undefined).index === 0, "next rank and hours left");
+  const t = trackStats([[0, 40, -100, 5000, 200], [600, 40, -99, 34000, 440], [1800, 40, -96, 34200, 450], [2400, 40, -95, 3000, 180]]);
+  assert(t.points === 4 && t.seconds === 2400 && t.maxAlt === 34200 && t.maxGs === 450 && t.cruiseAlt === 34000 && Math.abs(t.nm - 230) < 3, "track figures: " + JSON.stringify(t));
+  assert(trackStats([]) === null && trackStats([[0, 1, 1, 1, 1]]) === null && trackStats(null) === null, "no track");
   assert(odd.tax === 266.6 && odd.net === 1066.4 && airlineSale(0).net === 0 && airlineSale(undefined).net === 0, "sale tax to the cent; nothing for nothing");
 }
 assert(incomeTax(10000) === 2950 && incomeTax(0) === 0 && incomeTax(500) === 50 && incomeTax(1000) === 100 && incomeTax(1500) === 175 && incomeTax(6000) === 1350 && incomeTax(216.65) === 21.67, "income tax: each rate on its own part of the day's pay; $10,000 pays $2,950");

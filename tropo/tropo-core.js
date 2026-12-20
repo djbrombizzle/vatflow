@@ -310,10 +310,45 @@ export function sectorBonus(count, pay) {
 }
 // Income tax: charged when the day ends (0000Z) on that day's flight pay. Each rate applies only to the part
 // of the day's pay inside its bracket: [pay up to, rate]. The sector bonus is not taxed.
+/* ---------- ranks ---------- */
+
+/** Ranks by hours flown (accepted flights): [hours needed, name]. A rank is a title only: it changes no pay. */
+export const RANKS = [[0, "Cadet"], [10, "Second Officer"], [40, "First Officer"], [100, "Senior First Officer"], [250, "Captain"], [500, "Senior Captain"], [1000, "Fleet Captain"], [2000, "Commander"]];
+/** { name, index, next: {name, hours} | null, left: hours to the next rank } */
+export function rankOf(hours) {
+  const h = Math.max(0, Number(hours) || 0);
+  let i = 0;
+  while (i + 1 < RANKS.length && h >= RANKS[i + 1][0]) i++;
+  const next = RANKS[i + 1] ? { name: RANKS[i + 1][1], hours: RANKS[i + 1][0] } : null;
+  return { name: RANKS[i][1], index: i, next, left: next ? Math.round((next.hours - h) * 10) / 10 : 0 };
+}
+
+/* ---------- flight tracks ---------- */
+
+/**
+ * Figures from a flown track, pts: [[seconds, lat, lon, altFt, gsKt], ...] (the hub's /tropo/track).
+ * { points, seconds, nm (along the track), maxAlt, maxGs, cruiseAlt (the altitude held longest, to 1,000 ft) }
+ */
+export function trackStats(pts) {
+  const ok = (pts || []).filter(p => Array.isArray(p) && p.length >= 5 && p.every(Number.isFinite));
+  if (ok.length < 2) return null;
+  let nm = 0;
+  const held = {};
+  for (let i = 1; i < ok.length; i++) {
+    nm += distNm({ lat: ok[i - 1][1], lon: ok[i - 1][2] }, { lat: ok[i][1], lon: ok[i][2] });
+    const band = Math.round(ok[i][3] / 1000) * 1000;
+    held[band] = (held[band] || 0) + (ok[i][0] - ok[i - 1][0]);
+  }
+  const cruise = Object.entries(held).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+  return { points: ok.length, seconds: ok[ok.length - 1][0] - ok[0][0], nm: Math.round(nm), maxAlt: Math.max(...ok.map(p => p[3])), maxGs: Math.max(...ok.map(p => p[4])), cruiseAlt: Number(cruise[0]) };
+}
+
 /** Selling an airline: it sells for what it is worth, and the sale is taxed. */
 export const AIRLINE_SALE_TAX = 0.20;
-export function airlineSale(value) {
-  const price = Math.max(0, Number(value) || 0), tax = Math.round(price * AIRLINE_SALE_TAX * 100) / 100;
+export function airlineSale(value, paid) {
+  // An airline bought at a discount sells for what was paid for it, never more than it is worth.
+  const worth = Math.max(0, Number(value) || 0), price = Number.isFinite(paid) ? Math.min(worth, Math.max(0, paid)) : worth;
+  const tax = Math.round(price * AIRLINE_SALE_TAX * 100) / 100;
   return { price, tax, net: Math.round((price - tax) * 100) / 100 };
 }
 export const TAX_BRACKETS = [[1000, 0.10], [2000, 0.15], [3000, 0.20], [4000, 0.25], [5000, 0.30], [6000, 0.35], [Infinity, 0.40]];
