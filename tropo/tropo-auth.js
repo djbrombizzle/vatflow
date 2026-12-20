@@ -46,6 +46,9 @@ export const hasToken = () => !!getToken();
 export const register = (email, password, name) => call("POST", "register", { email, password, name }).then(signedIn);
 export const login = (email, password) => call("POST", "login", { email, password }).then(signedIn);
 
+/** Sets a new password with the token from a reset link, and signs in. */
+export const resetPassword = (token, password) => call("POST", "reset", { token, password }).then(signedIn);
+
 /** Restores the sign-in on page load. A server that can't be reached leaves the token alone. */
 export async function restore() {
   if (!getToken()) return null;

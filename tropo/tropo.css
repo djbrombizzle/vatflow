@@ -339,3 +339,7 @@ body.guest .card.narrow { max-width: none; }
 .gen-go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .gen-h { font-size: 16px; margin: 28px 0 4px; }
 @media (max-width: 520px) { .gen-x { display: none; } }
+
+/* A button that reads as a link (sign-in page: "Forgot your password?"). */
+.linkish { background: none; border: 0; padding: 0; color: var(--dawn); font: inherit; cursor: pointer; text-decoration: underline; }
+.linkish:focus-visible { outline: 2px solid var(--dawn); outline-offset: 2px; }
