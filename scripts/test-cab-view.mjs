@@ -1,0 +1,132 @@
+// Tests for shared/cab-view-core.js (the Cab View's pure logic). Run: node scripts/test-cab-view.mjs
+import assert from "node:assert/strict";
+import {
+  localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye,
+  nearbyPilots, angDiff, KT, HORIZON_S
+} from "../shared/cab-view-core.js";
+
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || "") + ` ${a} vs ${b} (±${tol})`);
+
+// localXY
+{
+  const xy = localXY({ lat: 33.6367, lon: -84.4281 });
+  const p = xy.toLocal(33.6367 + 0.01, -84.4281 + 0.01);
+  near(p.n, 1105.4, 1); near(p.e, 926.7, 2);
+  const back = xy.toLatLon(p.e, p.n);
+  near(back.lat, 33.6467, 1e-9); near(back.lon, -84.4181, 1e-9);
+}
+
+// angDiff
+assert.equal(angDiff(350, 10), 20); assert.equal(angDiff(10, 350), -20); assert.equal(angDiff(0, 180), 180);
+
+// track: dead reckoning, horizon cap, blending, ground clamp
+{
+  const tr = createTrack(1000);
+  assert.equal(tr.pose(0), null);
+  tr.update({ e: 0, n: 0, altFt: 3000, gs: 140, hdg: 90, t: 0 }, 0);
+  let p = tr.pose(10000);
+  near(p.e, 140 * KT * 10, 0.01, "east after 10 s"); near(p.n, 0, 1e-6); assert.equal(p.onGround, false);
+  p = tr.pose(60000);
+  near(p.e, 140 * KT * HORIZON_S.air, 0.01, "air capped at horizon");
+  // next fix 15 s later, 100 m off the prediction: no jump at once, gone after a few blends
+  const pred = tr.pose(15000);
+  tr.update({ e: pred.e + 100, n: 0, altFt: 2700, gs: 140, hdg: 90, t: 15000 }, 15000);
+  near(tr.pose(15000).e, pred.e, 0.5, "no jump at the update");
+  near(tr.pose(15000 + 20000).e, pred.e + 100 + 140 * KT * HORIZON_S.air, 1, "blend gone");
+  // descending 300 ft in 15 s -> -20 ft/s, pitch down
+  const q = tr.pose(16000);
+  assert.ok(q.pitch < 0, "pitch down while descending");
+  // the same position again changes nothing
+  const before = tr.pose(17000);
+  tr.update({ e: 0, n: 0, altFt: 0, gs: 0, hdg: 0, t: 15000 }, 17000);
+  assert.deepEqual(tr.pose(17000), before);
+}
+{
+  const tr = createTrack(1000);
+  tr.update({ e: 0, n: 0, altFt: 1010, gs: 15, hdg: 0, t: 0 }, 0);
+  const p = tr.pose(30000);
+  assert.equal(p.onGround, true); assert.equal(p.altFt, 1000); assert.equal(p.agl, 0);
+  near(p.n, 15 * KT * HORIZON_S.ground, 0.01, "ground capped at horizon");
+  // a jump of a mile (reconnect) is shown at once
+  tr.update({ e: 2000, n: 0, altFt: 1010, gs: 0, hdg: 0, t: 31000 }, 31000);
+  near(tr.pose(31000).e, 2000, 0.01);
+}
+
+// snapper
+{
+  const s = createSnapper([{ p: [0, 0, 1000, 0], w: 23 }, { p: [500, -300, 500, 300], w: 23 }]);
+  let r = s.snap(200, 8, 85);
+  near(r.e, 200, 1e-9); near(r.n, 0, 1e-9); near(r.hdg, 90, 1e-9);
+  r = s.snap(200, -5, 265);
+  near(r.hdg, 270, 1e-9, "follows the line the way the aircraft points");
+  assert.equal(s.snap(200, 40, 90), null, "too far from any line");
+  r = s.snap(503, 4, 2);                       // at the crossing heading north: the north-south line
+  near(r.e, 500, 1e-9); near(r.hdg, 0, 1e-9);
+  assert.equal(s.snap(5000, 5000, 0), null);
+}
+
+// METAR
+{
+  let m = parseMetar("KATL 201252Z 29004KT 10SM FEW200 M01/M04 A3016 RMK AO2");
+  assert.equal(m.windDir, 290); assert.equal(m.windKt, 4); assert.equal(m.visSm, 10);
+  assert.deepEqual(m.layers, [{ cover: "FEW", ftAgl: 20000 }]); assert.equal(m.ceilingFt, null);
+  m = parseMetar("KDCA 201252Z 18012G22KT 1 1/2SM BR SCT004 BKN009 OVC020 08/07 A2990");
+  assert.equal(m.gustKt, 22); near(m.visSm, 1.5, 1e-9); assert.equal(m.ceilingFt, 900);
+  assert.equal(parseMetar("KXXX 201252Z VRB03KT M1/4SM FG VV001 A2990").visSm, 0.25);
+  assert.equal(parseMetar("KXXX 201252Z VRB03KT M1/4SM FG VV001 A2990").ceilingFt, 100);
+  near(parseMetar("EGLL 201250Z 24012KT 4000 BR BKN012 08/07 Q1012").visSm, 2.49, 0.01);
+  assert.equal(parseMetar("EGLL 201250Z 24012KT 9999 FEW030 08/07 Q1012").visSm, 10);
+  assert.equal(parseMetar("").visSm, 10);
+}
+
+// sun: Atlanta, 21 Jun 2026 at local solar noon (~17:30Z) high in the south; midnight below the horizon
+{
+  const noon = sunPosition(Date.UTC(2026, 5, 21, 17, 38), 33.64, -84.43);
+  near(noon.elevation, 79.8, 1.5); assert.ok(noon.azimuth > 150 && noon.azimuth < 230, "south-ish " + noon.azimuth);
+  assert.ok(sunPosition(Date.UTC(2026, 5, 21, 5, 0), 33.64, -84.43).elevation < -20);
+  const am = sunPosition(Date.UTC(2026, 2, 20, 11, 45), 33.64, -84.43);     // equinox sunrise: due east
+  near(am.elevation, 0, 3); near(am.azimuth, 90, 4);
+}
+
+// aircraft classes
+assert.equal(aircraftClass("B738", "DAL1").cls, "narrow");
+assert.equal(aircraftClass("H/B77W", "UAL1").cls, "heavy");
+assert.equal(aircraftClass("B748", "UPS1").cls, "quad");
+assert.equal(aircraftClass("CRJ9", "EDV1").cls, "rearjet");
+assert.equal(aircraftClass("E75L", "SKW1").cls, "regional");
+assert.equal(aircraftClass("DH8D", "JZA1").cls, "turboprop");
+assert.equal(aircraftClass("C56X", "EJA1").cls, "bizjet");
+assert.equal(aircraftClass("C172", "N123AB").cls, "ga");
+assert.equal(aircraftClass("EC35", "N911").cls, "heli");
+assert.equal(aircraftClass("ZZZZ", "AAL12").cls, "narrow", "unknown airline type");
+assert.equal(aircraftClass("", "N12345").cls, "ga");
+assert.equal(aircraftClass("A20N/L", "NKS1").cls, "narrow", "equipment suffix dropped");
+assert.equal(tailColor("DAL123"), "#0b2a5b");
+assert.equal(tailColor("N123"), tailColor("N123"));
+
+// tower eye
+{
+  const data = { elevFt: 1026, arp: { lat: 33.6367, lon: -84.4281 }, tower: { lat: 33.6417, lon: -84.4217, heightM: 121, floorFtMsl: 1403, headingTrue: 227 } };
+  let e = towerEye("KATL", data, [], {});
+  near(e.eyeM, (1403 - 1026) * 0.3048 + 1.7, 1e-9); assert.equal(e.headingTrue, 227);
+  e = towerEye("KDCA", { elevFt: 15, arp: { lat: 38.85, lon: -77.04 } }, [], { KDCA: { lat: 38.8546, lon: -77.0437, floorFtMsl: 215, headingTrue: 121 } });
+  near(e.eyeM, 200 * 0.3048 + 1.7, 1e-9); assert.equal(e.headingTrue, 121);
+  e = towerEye("KXYZ", { elevFt: 500, arp: { lat: 40, lon: -80 } }, [[40.01, -80.01, 150, 650], [45, -80, 300, 900]], {});
+  near(e.eyeM, 150 * 0.3048 - 6, 1e-9); assert.equal(e.src, "FAA obstacle file");
+  near(e.headingTrue, 142, 1, "no tuned heading: faces the airport centre");
+  e = towerEye("KXYZ", { elevFt: 500, arp: { lat: 40, lon: -80 } }, [[45, -80, 300, 900]], {});
+  assert.equal(e.eyeM, 30); assert.equal(e.lat, 40);
+}
+
+// nearby pilots
+{
+  const feed = { pilots: [
+    { callsign: "A", latitude: 33.7, longitude: -84.4, altitude: 3000 },
+    { callsign: "B", latitude: 35, longitude: -84.4, altitude: 3000 },
+    { callsign: "C", latitude: 33.64, longitude: -84.43, altitude: 35000 }
+  ] };
+  assert.deepEqual(nearbyPilots(feed, { lat: 33.6367, lon: -84.4281 }, 1026).map((p) => p.callsign), ["A"]);
+  assert.deepEqual(nearbyPilots(null, { lat: 0, lon: 0 }, 0), []);
+}
+
+console.log("test-cab-view: all passed");

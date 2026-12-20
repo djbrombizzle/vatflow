@@ -239,6 +239,15 @@ windows). Opening the page once with `?dside=0` turns it off in that browser (`v
 - Alerts say "verify" when the EDST doesn't know the assigned altitude (`clearedAlt`), "due" only when it does.
 - `dsideByCs` and `dsideAck` are declared with the board state (rows read them during start-up); `dsideAck` is in `pruneOldFlights`' `stores`.
 
+## Cab View (cab-view.html) and cab/
+
+`cab/` holds copies of the VATFLOW Tower Cab's airport code (github.com/djbrombizzle/msfs-tower-cabs,
+`towers/vatflow-cab/package/html_ui/Pages/VCockpit/Instruments/VatflowTower/common/`): change them in the cab and copy
+them again (cab/README.md). The 3D view is `shared/cab-view-3d.js` (three.js from jsDelivr, pinned in the page's import map) over
+`shared/cab-view-core.js` (pure; tests `node scripts/test-cab-view.mjs`). Ground layers are drawn flat with no depth, in `ORDER`,
+and every ground triangle is turned to face up in `groundMesh`: a new ground layer goes through `groundMat` / `groundMesh`.
+The picked aircraft is the cab's `VATFLOW_SELECT` localStorage key (twr-ops.js), shared with ids.html. Display only: it sends nothing.
+
 ## FSM tab (fsm.html) and the Command Center
 
 The Command Center's FSM links (`openFsm` in `shared/command-center-app.js`) open `fsm.html?apt=…[&gdt=1]` in a tab named
