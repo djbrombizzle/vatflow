@@ -278,3 +278,21 @@ The models in `shared/fsm-core.js` follow the FSM v8.4 algorithms (Appendix C): 
 holding a slot by that slot, then the rest by `wheelArrival` = IGTA - taxi), Delay Ceiling (`delayLimit` past BETA, every GDP type),
 Remove Small CTD Change (`MIN_CTD_CHANGE_MIN`), compression open slots with an owner carrier and floor, sequential airborne holding.
 Exemption by departure time uses the flight's CTD when it has one. The Schedule-Arrival exemption (`schedArr`) stays off by default.
+
+## TBFM pages (tbfm-tgui.html, tbfm-pgui.html, awd.html)
+
+Opened from the Command Center's TBFM menu (`openTbfm` in `shared/command-center-app.js`, named tabs `vatflow-tgui-<APT>`,
+`vatflow-pgui-<APT>`, `vatflow-awd`). Labelled as a simulation aid: no FAA logos, seals or data claims.
+
+- `shared/tbfm-core.js` is pure and deterministic: every browser must get the same schedule from the same feed and shared
+  state, or frozen STAs disagree. Tests `node scripts/test-tbfm.mjs`. Spacing is rounded up to whole seconds.
+- Shared state lives on the hub (`tbfm-sync.js` in vatflow-hub, tests `node test-tbfm-sync.js`): keep the op names and shapes
+  (`metering`, `config`, `rate`, `mit`, `block-add/del`, `slot-add/del`, `seq-add/del`, `manual`, `freeze`, `resched`,
+  `resched-all`) the same in `applyLocal` (practice mode) and on the hub. Freezes: the first client publishes, everyone adopts.
+- `shared/tbfm-live.js` schedules nothing until airports, nav data and winds are loaded and a feed was read after that:
+  straight-line ETAs frozen at start-up would stick. Pop-ups exist only once something was scheduled (`firstRun`).
+- The PGUI follows the TGUI's `{t:'sched', apt, at, view}` on BroadcastChannel `vatflow-tbfm` (20 s), and runs its own engine
+  otherwise. `{t:'sel', apt, id, center}` links the selection.
+- New airports: `data/tbfm/<APT>.json` and add it to `data/tbfm/index.json`.
+- Not built yet (brief phases 6–9): EDST meter list, departure scheduling, MRMS route weather flags, extended metering,
+  the terminal access level.

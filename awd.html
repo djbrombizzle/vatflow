@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aviation Weather Display (AWD) - VATFLOW</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root { --mono: "Consolas", "Lucida Console", ui-monospace, Menlo, monospace; --bg: #0a1a3a; --pan: #0f2550; --line: #2c4a80; --txt: #dce6f5; --dim: #8ea3c4; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); font: 12px var(--mono); overflow: hidden; }
+  button, select { font: 12px var(--mono); background: #16336b; color: var(--txt); border: 1px solid #3d64a8; padding: 3px 8px; border-radius: 2px; cursor: pointer; }
+  button:hover { background: #1f4589; } button.on { background: #2f6fd0; border-color: #8fb8ff; color: #fff; }
+  #top { position: absolute; top: 0; left: 0; right: 0; height: 32px; display: flex; gap: 4px; align-items: center; padding: 0 8px; background: var(--pan); border-bottom: 1px solid var(--line); }
+  #top .sim { color: #ffb347; font-weight: bold; margin-right: 8px; }
+  #top .tab { border-radius: 3px 3px 0 0; }
+  #top .sp { flex: 1; }
+  #panes { position: absolute; top: 32px; bottom: 36px; left: 0; right: 0; display: grid; gap: 3px; padding: 3px; background: #061230; }
+  #panes.v3 { grid-template-columns: 62% 1fr; grid-template-rows: 1fr 1fr; }
+  #panes.v3 #pPrecip { grid-row: 1 / 3; }
+  #panes.v1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  #panes.v1 .pane:not(.show) { display: none; }
+  .pane { position: relative; border: 1px solid var(--line); background: var(--bg); overflow: hidden; }
+  .pane .map { position: absolute; inset: 0; background: var(--bg); }
+  .pane .title { position: absolute; top: 4px; right: 4px; z-index: 800; background: #0f2550dd; border: 1px solid var(--line); padding: 2px 8px; white-space: nowrap; }
+  .pane .legend { position: absolute; top: 4px; left: 4px; z-index: 800; background: #0f2550e6; border: 1px solid var(--line); padding: 4px 6px; line-height: 1.4; font-size: 11px; }
+  .legend .bar { display: flex; height: 10px; width: 180px; margin: 2px 0; } .legend .bar span { flex: 1; }
+  .legend .ticks { display: flex; justify-content: space-between; width: 180px; color: var(--dim); font-size: 10px; }
+  #pPrecip .title, #panes.v1 .title { right: auto; left: 50%; transform: translateX(-50%); }
+  .pane .tools { position: absolute; top: 4px; right: 4px; z-index: 800; display: flex; gap: 3px; }
+  .pane .tools button { padding: 1px 6px; font-size: 11px; }
+  .pane .age { position: absolute; left: 4px; bottom: 4px; z-index: 800; background: #0f2550e6; border: 1px solid var(--line); padding: 2px 6px; font-size: 11px; line-height: 1.4; }
+  .age .old, .old { color: #ffb347; } .age .bad { color: #ff6b6b; }
+  .pane .loopbar { position: absolute; right: 4px; bottom: 22px; z-index: 800; background: #0f2550e6; border: 1px solid var(--line); padding: 3px 6px; display: flex; gap: 4px; align-items: center; }
+  .loopbar input[type=range] { width: 220px; }
+  .stale .leaflet-wx { filter: grayscale(1) brightness(.75); }
+  #bottom { position: absolute; bottom: 0; left: 0; right: 0; height: 36px; display: flex; gap: 4px; align-items: center; padding: 0 8px; background: var(--pan); border-top: 1px solid var(--line); }
+  #bottom .lbl { color: var(--dim); margin-right: 4px; }
+  #none { position: absolute; inset: 32px 0 36px 0; display: none; align-items: center; justify-content: center; z-index: 900; pointer-events: none; }
+  #none div { background: #0f2550ee; border: 1px solid var(--line); padding: 10px 16px; }
+  .leaflet-container { font-family: var(--mono); }
+  .leaflet-gl-layer { opacity: .55; }
+  .leaflet-tooltip.sg { background: #0a1a3acc; border: 1px solid #4b7bd0; color: #dce6f5; font: 10px var(--mono); white-space: pre; box-shadow: none; }
+  .leaflet-tooltip.sg:before { display: none; }
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="sim" title="Real-world weather for VATSIM traffic management. Not an FAA product.">VATFLOW AWD: SIMULATION AID</span>
+  <button class="tab on" data-view="v3">3-PANEL</button>
+  <button class="tab" data-view="pPrecip">PRECIP</button>
+  <button class="tab" data-view="pFcst">FORECAST</button>
+  <button class="tab" data-view="pTops">ECHO TOPS</button>
+  <span class="sp"></span>
+  <label>WX SOURCE <select id="src" title="Events flown without weather can turn it off"><option value="real">REAL WORLD</option><option value="none">NONE</option></select></label>
+  <button id="sync" class="on" title="Move all windows together">SYNC MAPS</button>
+  <button id="home" title="Back to the airport">HOME</button>
+  <span id="clock"></span>
+  <button id="btnTgui">TGUI ↗</button>
+</div>
+<div id="panes" class="v3">
+  <div class="pane" id="pPrecip"><div class="map"></div><div class="title">PRECIPITATION (NEXRAD MOSAIC)</div><div class="legend" data-leg="dbz"></div><div class="age"></div>
+    <div class="loopbar" data-loop="hist"><button data-a="play">▶</button><button data-a="back">◀</button><button data-a="fwd">▶|</button><input type="range" min="0" max="10" value="10"><span class="ft"></span></div></div>
+  <div class="pane" id="pFcst"><div class="map"></div><div class="title">FORECAST REFLECTIVITY (HRRR)</div><div class="legend" data-leg="dbz"></div><div class="age"></div>
+    <div class="loopbar" data-loop="fcst"><button data-a="play">▶</button><button data-a="back">◀</button><button data-a="fwd">▶|</button><input type="range" min="0" max="11" value="0"><span class="ft"></span></div></div>
+  <div class="pane" id="pTops"><div class="map"></div><div class="title">ECHO TOPS + SIGMET / CWA</div><div class="legend" data-leg="tops"></div><div class="age"></div></div>
+</div>
+<div id="none"><div>WEATHER SOURCE: NONE · no real-world weather is shown (event flown without weather)</div></div>
+<div id="bottom">
+  <span class="lbl">PRODUCTS</span>
+  <button data-p="radar" class="on">PRECIP</button>
+  <button data-p="hist">LOOP 50 MIN</button>
+  <button data-p="fcst" class="on">HRRR FCST</button>
+  <button data-p="tops" class="on">ECHO TOPS</button>
+  <button data-p="sigmet" class="on">CONV SIGMET</button>
+  <button data-p="cwa" class="on">CWA</button>
+  <button data-p="artcc" class="on">ARTCC</button>
+  <button data-p="apt" class="on">AIRPORT RINGS</button>
+  <span class="sp" style="flex:1"></span>
+  <span id="bnote" style="color:#8ea3c4">Radar older than 15 min is greyed out · weather from Iowa Environmental Mesonet and AWC</span>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+<script src="shared/vatflow-basemap.js"></script>
+<script type="module">
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const qs = new URLSearchParams(location.search);
+const APT = (qs.get("apt") || localStorage.getItem("vatflow.tbfm.apt") || "KATL").toUpperCase();
+const LS = "vatflow.awd.";
+const IEM = "https://mesonet.agron.iastate.edu";
+const tile = (layer) => `${IEM}/cache/tile.py/1.0.0/${layer}/{z}/{x}/{y}.png`;
+const MIN = 60e3, STALE_MIN = 15;
+const z = (t) => { const d = new Date(t); return `${String(d.getUTCHours()).padStart(2, "0")}${String(d.getUTCMinutes()).padStart(2, "0")}Z`; };
+const ago = (t) => { if (!t) return "AGE ?"; const m = Math.round((Date.now() - t) / MIN); return m < 1 ? "<1 MIN" : `${m} MIN`; };
+
+/* ---------- legends ---------- */
+const DBZ = [["#04e9e7", 5], ["#019ff4", 10], ["#0300f4", 15], ["#02fd02", 20], ["#01c501", 25], ["#008e00", 30], ["#fdf802", 35], ["#e5bc00", 40], ["#fd9500", 45], ["#fd0000", 50], ["#d40000", 55], ["#bc0000", 60], ["#f800fd", 65], ["#9854c6", 70]];
+const TOPS = [["#7e7e7e", 10], ["#00ccff", 15], ["#0099ff", 20], ["#00ff00", 25], ["#00cc00", 30], ["#ffff00", 35], ["#ffcc00", 40], ["#ff6600", 45], ["#ff0000", 50], ["#cc00cc", 55], ["#ffffff", 60]];
+for (const el of document.querySelectorAll(".legend")) {
+  const s = el.dataset.leg === "tops" ? TOPS : DBZ;
+  el.innerHTML = `${el.dataset.leg === "tops" ? "ECHO TOPS (KFT)" : "REFLECTIVITY (dBZ)"}<div class="bar">${s.map(([c]) => `<span style="background:${c}"></span>`).join("")}</div><div class="ticks">${s.filter((_, i) => i % 3 === 0).map(([, v]) => `<span>${v}</span>`).join("")}</div>`
+    + (el.dataset.leg === "dbz" ? `<div style="color:#8ea3c4">40+ dBZ: likely deviations</div>` : `<div style="color:#8ea3c4">SIGMET <span style="color:#ff6b6b">▭</span> CWA <span style="color:#ffd24a">▭</span></div>`);
+}
+
+/* ---------- maps ---------- */
+let prod = { radar: true, hist: false, fcst: true, tops: true, sigmet: true, cwa: true, artcc: true, apt: true };
+try { prod = { ...prod, ...JSON.parse(localStorage.getItem(LS + "prod")) }; } catch (_) {}
+let src = localStorage.getItem(LS + "src") || "real";
+$("#src").value = src;
+const panes = {};
+let home = [33.64, -84.43];
+function mk(id) {
+  const el = $("#" + id + " .map");
+  const m = L.map(el, { zoomControl: false, minZoom: 3, maxZoom: 10, attributionControl: id === "pPrecip", zoomSnap: 0.5 });
+  if (window.addVatflowBasemap) window.addVatflowBasemap(m, "Weather: Iowa Environmental Mesonet, AWC");
+  if (id === "pPrecip") L.control.zoom({ position: "topright" }).addTo(m);
+  m.createPane("wx"); m.getPane("wx").style.zIndex = 350; m.getPane("wx").classList.add("leaflet-wx");
+  m.createPane("ovl"); m.getPane("ovl").style.zIndex = 450;
+  m.setView(home, id === "pPrecip" ? 6 : 5);
+  return { id, m, el: $("#" + id), groups: { artcc: L.layerGroup(), apt: L.layerGroup(), sigmet: L.layerGroup(), cwa: L.layerGroup() } };
+}
+for (const id of ["pPrecip", "pFcst", "pTops"]) panes[id] = mk(id);
+const P = panes.pPrecip, F = panes.pFcst, T = panes.pTops;
+let syncing = false, syncOn = localStorage.getItem(LS + "sync") !== "0";
+$("#sync").classList.toggle("on", syncOn);
+for (const a of Object.values(panes)) a.m.on("moveend", () => {
+  if (!syncOn || syncing) return;
+  syncing = true;
+  for (const b of Object.values(panes)) if (b !== a) b.m.setView(a.m.getCenter(), a.m.getZoom() - (a === P ? 1 : 0) + (b === P ? 1 : 0), { animate: false });
+  syncing = false;
+});
+$("#sync").onclick = () => { syncOn = !syncOn; localStorage.setItem(LS + "sync", syncOn ? "1" : "0"); $("#sync").classList.toggle("on", syncOn); };
+$("#home").onclick = () => { P.m.setView(home, 6); };
+$("#btnTgui").onclick = () => window.open("tbfm-tgui.html?apt=" + APT, "vatflow-tgui-" + APT);
+
+/* ---------- weather layers ---------- */
+const wxOpt = { pane: "wx", opacity: 0.75, attribution: "", maxNativeZoom: 10 };
+const bust = () => Math.floor(Date.now() / (5 * MIN));
+const L_radar = L.tileLayer(tile("nexrad-n0q-900913") + "?_={b}", { ...wxOpt, b: bust });
+const L_tops = L.tileLayer(tile("nexrad-eet-900913") + "?_={b}", { ...wxOpt, b: bust });
+// Past 50 minutes: IEM keeps the mosaic every 5 minutes as nexrad-n0q-900913-mNNm.
+const HIST = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
+const L_hist = HIST.map((m) => L.tileLayer(tile(m ? `nexrad-n0q-900913-m${String(m).padStart(2, "0")}m` : "nexrad-n0q-900913") + "?_={b}", { ...wxOpt, opacity: 0, b: bust }));
+let fcstFrames = [], L_fcst = [];
+const meta = { radar: null, tops: null, hrrrInit: null };
+
+async function getJson(u) { try { const r = await fetch(u, { cache: "no-store" }); return r.ok ? await r.json() : null; } catch (_) { return null; } }
+async function loadMeta() {
+  const [a, b, c] = await Promise.all([
+    getJson(`${IEM}/data/gis/images/4326/USCOMP/n0q_0.json`),
+    getJson(`${IEM}/data/gis/images/4326/USCOMP/eet_0.json`),
+    getJson(`${IEM}/data/gis/images/4326/hrrr/refd_0000.json`),
+  ]);
+  meta.radar = a && a.meta && a.meta.valid ? Date.parse(a.meta.valid) : null;
+  meta.tops = b && b.meta && b.meta.valid ? Date.parse(b.meta.valid) : null;
+  const init = c && c.model_init_utc ? Date.parse(c.model_init_utc) : null;
+  if (init !== meta.hrrrInit) { meta.hrrrInit = init; buildFcst(); }
+  applyAll();
+}
+/** HRRR frames from now on, every 15 min for 3 hours, from the latest run IEM has. */
+function buildFcst() {
+  for (const l of L_fcst) F.m.removeLayer(l);
+  L_fcst = []; fcstFrames = [];
+  if (!meta.hrrrInit) return;
+  const first = Math.max(15, Math.ceil((Date.now() - meta.hrrrInit) / (15 * MIN)) * 15);
+  for (let k = first; k <= Math.min(first + 165, 1080); k += 15) {
+    fcstFrames.push({ min: k, valid: meta.hrrrInit + k * MIN });
+    L_fcst.push(L.tileLayer(tile(`hrrr::REFD-F${String(k).padStart(4, "0")}-0`), { ...wxOpt, opacity: 0 }));
+  }
+  const r = $("#pFcst input[type=range]");
+  r.max = fcstFrames.length - 1; r.value = 0;
+  loops.fcst.i = 0;
+}
+
+/* ---------- loops ---------- */
+const loops = { hist: { i: HIST.length - 1, timer: null }, fcst: { i: 0, timer: null } };
+function showFrame(kind) {
+  const L0 = kind === "hist" ? L_hist : L_fcst;
+  const st = loops[kind];
+  const pane = kind === "hist" ? P : F;
+  L0.forEach((l, i) => { if (!pane.m.hasLayer(l) && wxOn() && prod[kind]) l.addTo(pane.m); l.setOpacity(i === st.i ? 0.75 : 0); });
+  const bar = document.querySelector(`[data-loop="${kind}"]`);
+  bar.querySelector("input").value = st.i;
+  bar.querySelector(".ft").textContent = kind === "hist"
+    ? (meta.radar ? `${z(meta.radar - HIST[st.i] * MIN)} (−${HIST[st.i]} MIN)` : `−${HIST[st.i]} MIN`)
+    : (fcstFrames[st.i] ? `VALID ${z(fcstFrames[st.i].valid)} (+${Math.round((fcstFrames[st.i].valid - Date.now()) / MIN)} MIN)` : "NO RUN");
+}
+for (const bar of document.querySelectorAll(".loopbar")) {
+  const kind = bar.dataset.loop, st = loops[kind];
+  const n = () => (kind === "hist" ? HIST.length : fcstFrames.length) || 1;
+  bar.onclick = (e) => {
+    const a = e.target.dataset.a;
+    if (!a) return;
+    if (a === "play") {
+      if (st.timer) { clearInterval(st.timer); st.timer = null; e.target.textContent = "▶"; }
+      else { st.timer = setInterval(() => { st.i = (st.i + 1) % n(); showFrame(kind); }, 700); e.target.textContent = "❚❚"; }
+      return;
+    }
+    st.i = (st.i + (a === "fwd" ? 1 : -1) + n()) % n();
+    showFrame(kind);
+  };
+  bar.querySelector("input").oninput = (e) => { st.i = +e.target.value; showFrame(kind); };
+}
+
+/* ---------- overlays ---------- */
+let sigmets = [], cwas = [], sigAt = 0, cwaAt = 0, sigErr = false, cwaErr = false;
+// The weather hub the Command Center and the EDST already read (AWC through a CORS-safe proxy).
+const HUB = () => "https://web-production-3d9fe.up.railway.app";
+async function hubList(path, direct) {
+  try {
+    const r = await fetch(HUB() + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ want: [] }) });
+    const j = r.ok ? await r.json() : null;
+    if (j && j.ok !== false && Array.isArray(j.entries)) return j.entries;
+  } catch (_) {}
+  if (direct) { const j = await getJson(direct); if (Array.isArray(j)) return j; }
+  return null;
+}
+async function loadOverlays() {
+  const s = await hubList("/hub/airsigmet", "https://aviationweather.gov/api/data/airsigmet?format=json");
+  if (s) { sigmets = s.filter((x) => /CONVECTIVE/i.test(x.hazard || "") || /CONVECTIVE/.test(x.rawAirSigmet || "")); sigAt = Date.now(); sigErr = false; } else sigErr = true;
+  const c = await hubList("/hub/cwa", null);
+  if (c) { cwas = c; cwaAt = Date.now(); cwaErr = false; } else cwaErr = true;
+  drawOverlays();
+}
+function poly(sg, color, label, group, dash) {
+  const pts = (sg.coords || []).map((c) => [+c.lat, +c.lon]).filter((p) => isFinite(p[0]) && isFinite(p[1]));
+  if (pts.length < 3) return;
+  L.polygon(pts, { pane: "ovl", color, weight: 1.5, dashArray: dash, fillColor: color, fillOpacity: 0.08 }).bindTooltip(label, { sticky: true, className: "sg" }).addTo(group);
+}
+function drawOverlays() {
+  for (const p of Object.values(panes)) { p.groups.sigmet.clearLayers(); p.groups.cwa.clearLayers(); }
+  for (const p of [T, P]) {
+    for (const s of sigmets) {
+      const tops = s.altitudeHi1 || s.altitudeHi2;
+      poly(s, "#ff6b6b", `CONVECTIVE SIGMET ${s.seriesId || ""}\nTOPS ${tops ? "FL" + Math.round(tops / 100) : "---"}\nMOV ${s.movementDir != null ? `${String(s.movementDir).padStart(3, "0")}/${s.movementSpd ?? 0}` : "LTL"}\nUNTIL ${s.validTimeTo ? z(s.validTimeTo * 1000) : "--"}`, p.groups.sigmet);
+    }
+    for (const c of cwas) poly(c, "#ffd24a", `CWA ${esc(c.cwsu || "")} ${esc(c.seriesId || "")} ${esc(c.hazard || "")}\n${esc(c.qualifier || "")}\nUNTIL ${c.validTimeTo ? z(c.validTimeTo * 1000) : "--"}`, p.groups.cwa, "5 4");
+  }
+  applyAll();
+}
+fetch("data/artcc-boundaries-high.geojson").then((r) => r.json()).then((gj) => {
+  for (const p of Object.values(panes)) L.geoJSON(gj, { pane: "ovl", style: { color: "#7d9cd6", weight: 1, fill: false, opacity: .7 }, interactive: false }).addTo(p.groups.artcc);
+}).catch(() => {});
+fetch(`data/tbfm/${APT}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((A) => {
+  if (A && A.ll) { home = A.ll; P.m.setView(home, 6); }
+  for (const p of Object.values(panes)) {
+    for (const nm of [50, 100, 150, 220]) L.circle(home, { pane: "ovl", radius: nm * 1852, color: "#9fd0ff", weight: 1, dashArray: "2 6", fill: false, interactive: false }).addTo(p.groups.apt);
+    L.circleMarker(home, { pane: "ovl", radius: 4, color: "#fff", weight: 1, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(APT, { permanent: true, className: "sg", direction: "right" }).addTo(p.groups.apt);
+    if (A && A.meterFixes) for (const [k, m] of Object.entries(A.meterFixes)) L.circleMarker(m.ll, { pane: "ovl", radius: 3, color: "#39d353", weight: 1.5, fillOpacity: 0 }).bindTooltip(k, { className: "sg" }).addTo(p.groups.apt);
+  }
+  applyAll();
+});
+
+/* ---------- apply products, ages, staleness ---------- */
+const wxOn = () => src === "real";
+function setLayer(m, l, show) { if (show && !m.hasLayer(l)) l.addTo(m); if (!show && m.hasLayer(l)) m.removeLayer(l); }
+function applyAll() {
+  const wx = wxOn();
+  setLayer(P.m, L_radar, wx && prod.radar && !prod.hist);
+  for (const l of L_hist) setLayer(P.m, l, wx && prod.hist);
+  if (wx && prod.hist) showFrame("hist");
+  $("#pPrecip .loopbar").style.display = prod.hist ? "flex" : "none";
+  for (const l of L_fcst) setLayer(F.m, l, wx && prod.fcst);
+  if (wx && prod.fcst) showFrame("fcst");
+  setLayer(T.m, L_tops, wx && prod.tops);
+  for (const p of Object.values(panes)) for (const [k, g] of Object.entries(p.groups)) setLayer(p.m, g, (k === "sigmet" || k === "cwa" ? wx : true) && prod[k]);
+  for (const b of document.querySelectorAll("#bottom [data-p]")) b.classList.toggle("on", !!prod[b.dataset.p]);
+  $("#none").style.display = wx ? "none" : "flex";
+  ages();
+}
+function ages() {
+  const old = (t) => !t || Date.now() - t > STALE_MIN * MIN;
+  const radarOld = old(meta.radar), topsOld = old(meta.tops);
+  P.el.classList.toggle("stale", wxOn() && radarOld);
+  T.el.classList.toggle("stale", wxOn() && topsOld);
+  const cls = (o) => (o ? "old" : "");
+  $("#pPrecip .age").innerHTML = !wxOn() ? "NO WEATHER" : `RADAR ${meta.radar ? z(meta.radar) : "--"} · <span class="${cls(radarOld)}">${ago(meta.radar)}${radarOld ? " OLD (GREYED)" : ""}</span>`;
+  $("#pFcst .age").innerHTML = !wxOn() ? "NO WEATHER" : `HRRR RUN ${meta.hrrrInit ? z(meta.hrrrInit) : "--"} · <span class="${meta.hrrrInit && Date.now() - meta.hrrrInit > 4 * 3600e3 ? "old" : ""}">${ago(meta.hrrrInit)} OLD</span>`;
+  $("#pTops .age").innerHTML = !wxOn() ? "NO WEATHER" : `ECHO TOPS ${meta.tops ? z(meta.tops) : "--"} · <span class="${cls(topsOld)}">${ago(meta.tops)}${topsOld ? " OLD (GREYED)" : ""}</span><br>SIGMET ${sigErr ? '<span class="bad">NOT LOADED</span>' : `${sigmets.length} · ${ago(sigAt)}`} · CWA ${cwaErr ? '<span class="bad">NOT LOADED</span>' : `${cwas.length} · ${ago(cwaAt)}`}`;
+  $("#clock").textContent = z(Date.now());
+}
+
+/* ---------- controls ---------- */
+for (const b of document.querySelectorAll("#bottom [data-p]")) b.onclick = () => { prod[b.dataset.p] = !prod[b.dataset.p]; localStorage.setItem(LS + "prod", JSON.stringify(prod)); applyAll(); };
+$("#src").onchange = () => { src = $("#src").value; localStorage.setItem(LS + "src", src); applyAll(); };
+function setView(v) {
+  for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.dataset.view === v);
+  const el = $("#panes");
+  el.className = v === "v3" ? "v3" : "v1";
+  for (const p of Object.values(panes)) p.el.classList.toggle("show", p.id === v);
+  localStorage.setItem(LS + "view", v);
+  setTimeout(() => { for (const p of Object.values(panes)) p.m.invalidateSize(); }, 50);
+}
+for (const t of document.querySelectorAll(".tab")) t.onclick = () => setView(t.dataset.view);
+setView(qs.get("view") || localStorage.getItem(LS + "view") || "v3");
+
+loadMeta(); loadOverlays();
+setInterval(() => { loadMeta(); L_radar.redraw(); L_tops.redraw(); for (const l of L_hist) l.redraw(); }, 2 * MIN);
+setInterval(loadOverlays, 5 * MIN);
+setInterval(ages, 15000);
+</script>
+</body>
+</html>

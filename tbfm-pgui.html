@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBFM Plan View (PGUI) - VATFLOW</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root { --mono: "Consolas", "Lucida Console", ui-monospace, Menlo, monospace; --txt: #d8dde4; --unf: #f4e04d; --frz: #4aa8ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--txt); font: 12px var(--mono); overflow: hidden; }
+  button, select, input { font: 12px var(--mono); background: #23272e; color: var(--txt); border: 1px solid #555c66; padding: 2px 7px; border-radius: 2px; }
+  button:hover { background: #2f3540; cursor: pointer; }
+  #top { position: absolute; top: 0; left: 0; right: 0; height: 30px; display: flex; gap: 6px; align-items: center; padding: 0 8px; background: #15181c; border-bottom: 1px solid #4a4f57; z-index: 1000; }
+  #top .sim { color: #ffb347; font-weight: bold; }
+  #top .sp { flex: 1; }
+  .chip { padding: 2px 7px; border: 1px solid #555c66; border-radius: 9px; white-space: nowrap; }
+  .chip.ok { color: #39d353; border-color: #2a7a3a; } .chip.warn { color: #ffb347; border-color: #8a6420; } .chip.bad { color: #ff4d4d; border-color: #8a2a2a; }
+  #map { position: absolute; top: 30px; left: 0; right: 0; bottom: 0; background: #05080c; }
+  #layers { position: absolute; top: 40px; right: 10px; z-index: 1000; background: #15181cee; border: 1px solid #4a4f57; padding: 6px 8px; line-height: 1.7; }
+  #layers b { color: #fff; } #layers label { display: block; cursor: pointer; }
+  #info { position: absolute; left: 10px; bottom: 10px; z-index: 1000; background: #15181cee; border: 1px solid #4a4f57; padding: 6px 8px; min-width: 260px; display: none; line-height: 1.5; white-space: pre; }
+  .leaflet-container { font-family: var(--mono); background: #05080c; }
+  .leaflet-tooltip.db { background: transparent; border: none; box-shadow: none; font: 11px var(--mono); line-height: 1.2; padding: 0 0 0 6px; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: pre; }
+  .leaflet-tooltip.db:before, .leaflet-tooltip.fx:before { display: none; }
+  .leaflet-tooltip.db.sel, .leaflet-tooltip.db.hit { outline: 1px solid #fff; background: #ffffff1a; }
+  .leaflet-tooltip.fx { background: transparent; border: none; box-shadow: none; color: #39d353; font: bold 10px var(--mono); padding: 0 4px; text-shadow: 0 0 3px #000; }
+  .leaflet-tooltip.wx { background: #000a; border: 1px solid #333; color: #9fd7ff; font: 10px var(--mono); padding: 1px 4px; }
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="sim" title="Not an FAA product. Estimates from the VATSIM feed.">VATFLOW TBFM PGUI: SIMULATION AID</span>
+  <span id="aptName"></span>
+  <input id="search" placeholder="FIND ACID" size="9">
+  <span class="sp"></span>
+  <span id="chipSrc" class="chip"></span>
+  <span id="chipAge" class="chip"></span>
+  <span id="clock" class="chip"></span>
+  <button id="btnTgui">TGUI ↗</button>
+  <button id="btnAwd">AWD ↗</button>
+</div>
+<div id="map"></div>
+<div id="layers"><b>LAYERS</b>
+  <label><input type="checkbox" data-l="artcc" checked> ARTCC BOUNDARIES</label>
+  <label><input type="checkbox" data-l="stars" checked> STARS</label>
+  <label><input type="checkbox" data-l="fixes" checked> METER FIXES / ARCS</label>
+  <label><input type="checkbox" data-l="freeze" checked> FREEZE HORIZON</label>
+  <label><input type="checkbox" data-l="tracks" checked> TRACK HISTORY</label>
+  <label><input type="checkbox" data-l="winds"> WINDS (FL240 / FL340)</label>
+  <label><input type="checkbox" data-l="radar"> WEATHER RADAR</label>
+  <label><input type="checkbox" data-l="others"> NON-METERED TRAFFIC</label>
+</div>
+<div id="info"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+<script src="shared/vatflow-basemap.js"></script>
+<script type="module">
+import { createTbfmEngine } from "./shared/tbfm-live.js";
+import { fmtDelay, activeConfig } from "./shared/tbfm-core.js";
+import { pointWind } from "./shared/winds-aloft.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const APT = (new URLSearchParams(location.search).get("apt") || localStorage.getItem("vatflow.tbfm.apt") || "KATL").toUpperCase();
+const NM_M = 1852;
+const z = (t, sec = false) => { if (t == null) return "----"; const d = new Date(t); const h = String(d.getUTCHours()).padStart(2, "0"), m = String(d.getUTCMinutes()).padStart(2, "0"); return sec ? `${h}:${m}:${String(d.getUTCSeconds()).padStart(2, "0")}` : `${h}${m}`; };
+const LS_LAYERS = "vatflow.tbfm.pgui.layers";
+let layerOn = {}; try { layerOn = JSON.parse(localStorage.getItem(LS_LAYERS)) || {}; } catch (_) {}
+for (const cb of document.querySelectorAll("#layers input")) if (layerOn[cb.dataset.l] != null) cb.checked = layerOn[cb.dataset.l];
+const on = (k) => document.querySelector(`#layers input[data-l="${k}"]`).checked;
+
+$("btnTgui").onclick = () => window.open("tbfm-tgui.html?apt=" + APT, "vatflow-tgui-" + APT);
+$("btnAwd").onclick = () => window.open("awd.html?apt=" + APT, "vatflow-awd");
+
+const map = L.map("map", { zoomControl: true, minZoom: 4, maxZoom: 12, attributionControl: true });
+if (window.addVatflowBasemap) window.addVatflowBasemap(map);
+const G = {};
+for (const k of ["artcc", "stars", "fixes", "freeze", "tracks", "winds", "radar", "others", "targets"]) G[k] = L.layerGroup();
+G.radar = L.tileLayer("https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png?_={t}", { t: () => Math.floor(Date.now() / 300000), opacity: 0.6, attribution: "NEXRAD: Iowa Environmental Mesonet", zIndex: 400 });
+G.targets.addTo(map);
+function applyLayers() {
+  for (const cb of document.querySelectorAll("#layers input")) {
+    const k = cb.dataset.l;
+    layerOn[k] = cb.checked;
+    if (cb.checked && !map.hasLayer(G[k])) G[k].addTo(map);
+    if (!cb.checked && map.hasLayer(G[k])) map.removeLayer(G[k]);
+  }
+  localStorage.setItem(LS_LAYERS, JSON.stringify(layerOn));
+  E.wantOthers = on("others");
+  if (E.wantOthers && !E.othersAt) E.refresh();
+  draw();
+}
+document.querySelectorAll("#layers input").forEach((cb) => (cb.onchange = applyLayers));
+setInterval(() => { if (map.hasLayer(G.radar)) G.radar.redraw(); }, 300000);
+
+let search = "";
+$("search").oninput = () => { search = $("search").value.trim().toUpperCase(); draw(); };
+$("search").onkeydown = (e) => { if (e.key === "Enter") { const f = flights().find((x) => x.id.includes(search)); if (f) E.select(f.id, true); } };
+
+const E = createTbfmEngine({ apt: APT, follow: true, onUpdate: () => draw() });
+E.start().then(() => {
+  if (E.error) { $("aptName").textContent = E.error; return; }
+  const A = E.A;
+  $("aptName").textContent = `${APT} ${A.name || ""}`;
+  map.setView(A.ll, 7);
+  drawStatic();
+  applyLayers();
+});
+
+/* ---------- static layers ---------- */
+function drawStatic() {
+  const A = E.A;
+  // Freeze horizon and outer arc
+  if ((A.freeze || {}).by !== "min") L.circle(A.ll, { radius: (A.freeze.nm || 220) * NM_M, color: "#4aa8ff", weight: 1.5, dashArray: "8 6", fill: false, interactive: false }).bindTooltip(`FREEZE HORIZON ${A.freeze.nm} NM`, { className: "fx", permanent: false }).addTo(G.freeze);
+  if (A.outerArcNm) L.circle(A.ll, { radius: A.outerArcNm * NM_M, color: "#8b6cff", weight: 1, dashArray: "3 6", fill: false, interactive: false }).addTo(G.freeze);
+  // Meter fixes and the meter arc through them
+  const d = Object.values(A.meterFixes).map((m) => map.distance(A.ll, m.ll));
+  L.circle(A.ll, { radius: d.reduce((a, b) => a + b, 0) / d.length, color: "#39d353", weight: 1, dashArray: "2 5", fill: false, interactive: false }).addTo(G.fixes);
+  for (const [k, m] of Object.entries(A.meterFixes)) {
+    L.polyline([m.ll, A.ll], { color: "#39d35355", weight: 1, interactive: false }).addTo(G.fixes);
+    L.circleMarker(m.ll, { radius: 4, color: "#39d353", weight: 2, fillOpacity: 0 }).bindTooltip(k, { permanent: true, className: "fx", direction: "right" }).addTo(G.fixes);
+  }
+  L.circleMarker(A.ll, { radius: 5, color: "#fff", weight: 1, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(APT, { permanent: true, className: "fx", direction: "right" }).addTo(G.fixes);
+  // ARTCC boundaries (high)
+  fetch("data/artcc-boundaries-high.geojson").then((r) => r.json()).then((gj) => {
+    L.geoJSON(gj, { style: { color: "#6a7380", weight: 1, fill: false }, interactive: false }).addTo(G.artcc);
+  }).catch(() => {});
+  // STARs to this airport (procedures from the nav data)
+  fetch("data/nav/procedures.json").then((r) => r.json()).then((P) => {
+    for (const [name, p] of Object.entries(P)) {
+      if (p.type !== "STAR" || !(p.apt || []).includes(APT)) continue;
+      const legs = [p.common, ...Object.values(p.transitions || {})].filter((l) => l && l.length > 1);
+      for (const l of legs) L.polyline(l.map((x) => [x[1], x[2]]), { color: "#2f7d8c", weight: 1.5, opacity: .8 }).bindTooltip(name, { sticky: true, className: "wx" }).addTo(G.stars);
+    }
+  }).catch(() => {});
+}
+
+/* ---------- live ---------- */
+const flights = () => ((E.view && E.view.flights) || []).filter((f) => f.lat != null && f.air);
+/** Position projected from the feed time along the heading (positions are 15 s old at most). */
+function proj(f, at) {
+  const dt = Math.min(Math.max(0, (Date.now() - at) / 1000), 60);
+  const d = (f.gs || 0) * dt / 3600 / 60; // degrees of arc
+  const h = (f.hdg || 0) * Math.PI / 180;
+  return [f.lat + d * Math.cos(h), f.lon + d * Math.sin(h) / Math.cos(f.lat * Math.PI / 180)];
+}
+function leader(ll, hdg, gs) {
+  const nm = (gs || 0) / 60 * 2; // two minutes ahead
+  const h = (hdg || 0) * Math.PI / 180;
+  return [ll[0] + nm / 60 * Math.cos(h), ll[1] + nm / 60 * Math.sin(h) / Math.cos(ll[0] * Math.PI / 180)];
+}
+const markers = new Map();
+function draw() {
+  if (!E.A) return;
+  tick();
+  const V = E.view;
+  if (!V) return;
+  const at = V.feedAt || Date.now();
+  G.targets.clearLayers(); G.tracks.clearLayers(); G.others.clearLayers(); G.winds.clearLayers();
+  for (const f of flights()) {
+    const ll = proj(f, at);
+    const col = f.status === "gone" ? "#888" : f.unmetered ? "#c8ced6" : f.frozen ? "#4aa8ff" : "#f4e04d";
+    const sel = f.id === E.selected, hit = search && f.id.includes(search);
+    if (on("tracks")) {
+      const tr = (V.tracks || {})[f.id] || [];
+      for (const p of tr.slice(-12)) L.circleMarker([p[0], p[1]], { radius: 1.2, color: col, weight: 0, fillColor: col, fillOpacity: .55, interactive: false }).addTo(G.tracks);
+    }
+    L.polyline([ll, leader(ll, f.hdg, f.gs)], { color: col, weight: 1, interactive: false }).addTo(G.targets);
+    const m = L.circleMarker(ll, { radius: sel ? 6 : 4, color: sel ? "#fff" : col, weight: sel ? 2 : 1.5, fillColor: col, fillOpacity: .9 });
+    const d = fmtDelay(f.delay);
+    const l3 = f.unmetered ? `${f.mf} UNMETERED` : `${f.mf} ${z(f.sta && f.sta.mf)} ${d.min}${f.manual ? " M" : ""}`;
+    m.bindTooltip(`<span style="color:${col}">${esc(f.acid)}${f.warnings.length ? " !" : ""}\n${String(Math.round((f.alt || 0) / 100)).padStart(3, "0")} ${f.gs}\n${esc(l3)}</span>`, { permanent: true, direction: "right", offset: [6, 0], className: `db${sel ? " sel" : ""}${hit ? " hit" : ""}`, interactive: true });
+    m.on("click", () => E.select(f.id));
+    m.addTo(G.targets);
+  }
+  if (on("others")) for (const o of E.others || []) {
+    const ll = proj(o, E.othersAt);
+    L.circleMarker(ll, { radius: 2.5, color: "#7d8590", weight: 1, fillColor: "#7d8590", fillOpacity: .6 }).bindTooltip(`${o.id} ${Math.round(o.alt / 100)} ${o.gs}\n${o.dep || ""}→${o.arr || ""} ${o.type || ""}`, { className: "db" }).addTo(G.others);
+  }
+  if (on("winds")) for (const [k, m] of Object.entries(E.A.meterFixes)) {
+    const w = [24000, 34000].map((a) => pointWind(m.ll[0], m.ll[1], a));
+    if (w.some(Boolean)) L.circleMarker(m.ll, { radius: 1, opacity: 0 }).bindTooltip(w.map((x, i) => `FL${i ? 340 : 240} ${x ? `${String(Math.round(x.dirDeg)).padStart(3, "0")}/${Math.round(x.spdKt)}` : "--"}`).join("<br>"), { permanent: true, className: "wx", direction: "bottom", offset: [0, 10] }).addTo(G.winds);
+  }
+  if (E.centerReq) { const f = flights().find((x) => x.id === E.centerReq); if (f) map.panTo(proj(f, at)); E.centerReq = null; }
+  info();
+}
+function info() {
+  const f = ((E.view && E.view.flights) || []).find((x) => x.id === E.selected);
+  const el = $("info");
+  if (!f) { el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.textContent = [
+    `${f.acid}  ${f.type || ""}/${f.wake}  ${f.dep || ""}→${APT}`,
+    `${f.mf}  ETA ${z(f.eta.mf, true)}  STA ${z(f.sta && f.sta.mf, true)}  DLY ${fmtDelay(f.delay).mmss}`,
+    `RWY ${f.rwy || "--"}  ETA ${z(f.eta.rwy, true)}  STA ${z(f.sta && f.sta.rwy, true)}`,
+    `${f.unmetered ? "UNMETERED" : f.manual ? "MANUAL STA" : f.frozen ? "FROZEN" : "NOT FROZEN"}${f.popup ? "  POP-UP" : ""}${f.lowConf ? "  LOW CONFIDENCE" : ""}`,
+    f.air ? `${f.alt} FT  ${f.gs} KT  ${f.distApt} NM` : "",
+    ...(f.warnings || []), ...(f.conflicts || []),
+  ].filter(Boolean).join("\n");
+}
+function tick() {
+  $("clock").textContent = z(Date.now(), true) + "Z";
+  const V = E.view;
+  const follow = Date.now() - E.following < 20000;
+  const s = $("chipSrc");
+  s.textContent = follow ? "LINKED TO TGUI" : "OWN SCHEDULE (NO TGUI OPEN)";
+  s.className = "chip " + (follow ? "ok" : "warn");
+  s.title = follow ? "Times and colors are the open TGUI's schedule" : "No TGUI tab is sending its schedule: this tab works out the same schedule itself";
+  const age = V && V.feedAt ? Math.round((Date.now() - V.feedAt) / 1000) : null;
+  $("chipAge").textContent = age == null ? "FEED …" : `DATA ${age}s (PROJECTED)`;
+  $("chipAge").className = "chip " + (age == null ? "" : age > 90 ? "bad" : age > 45 ? "warn" : "ok");
+}
+setInterval(() => draw(), 3000);
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
