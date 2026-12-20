@@ -866,7 +866,11 @@ view.upgrades = () => {
 };
 
 /** Why the pilot cannot sell an airline of theirs right now, or "". */
-const sellBlock = a => (Object.keys(st.owned).length < 2 ? "It is your only airline: a career needs one"
+/** The pilot was given this airline (first airline or a free flow-up). Older careers have no mark: their transactions say so. */
+const gotFree = a => !!st.owned[a.code]?.free
+  || st.tx.some(t => t.amt === 0 && (t.desc === `Airline ${a.name} (first airline, free)` || String(t.desc).startsWith(`Airline ${a.name} (flow-up from `)));
+const sellBlock = a => (gotFree(a) ? "You were given this airline for free, so it cannot be sold"
+  : Object.keys(st.owned).length < 2 ? "It is your only airline: a career needs one"
   : st.bond?.airline === a.code ? "Pay off the training bond you owe this airline first" : "");
 function sellBtn(a) {
   const s = airlineSale(a.value), why = sellBlock(a);
@@ -1911,7 +1915,7 @@ const act = {
   "start-go"() {
     const f = ui.start, a = AL[f?.code];
     if (started() || !a?.starter || !a.starterRatings.includes(f.rating) || !a.hubs.includes(f.hub)) return;
-    st.owned[a.code] = { hubs: [f.hub] };
+    st.owned[a.code] = { hubs: [f.hub], free: true };
     st.ratings = [f.rating];
     st.location = f.hub;
     charge(0, `Type rating ${RATING[f.rating].name} (first rating, free)`);
@@ -2000,7 +2004,7 @@ const act = {
   "flow-claim"(d) {
     const f = flowOf(d.code), to = AL[d.id];
     if (!f || !f.free || f.claimed || !owns(d.code) || f.hours < FLOW_HOURS || !to || owns(to.code) || !f.partners.includes(to)) return;
-    st.owned[to.code] = { hubs: [to.hubs[0]] };
+    st.owned[to.code] = { hubs: [to.hubs[0]], free: true };
     (st.flow ||= {})[d.code] = to.code;
     charge(0, `Airline ${to.name} (flow-up from ${AL[d.code].name}, free), crew base ${to.hubs[0]}`);
     toast(`You flowed up to ${to.name}, based at ${to.hubs[0]}. Train on one of its aircraft there.`);
