@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as T from "../shared/tbfm-core.js";
+import { buildAdaptation, AAR } from "./build-tbfm-adaptations.mjs";
 
 let passed = 0;
 const t = (name, fn) => { fn(); passed++; console.log("ok  " + name); };
@@ -213,6 +214,42 @@ t("shared state: frozen STAs adopted, rates from a time, reschedule requests app
   assert.equal(T.configFrom(ATL, S, T.prevOf(r2), seen).config.rescheduleAll, true);
   assert.equal(T.applyLocal(S, { op: "nope" }, NOW), S);
   assert.equal(S.log[0].op, "resched-all");
+});
+
+t("every adapted airport: meter fixes, runway configurations and rates that the scheduler can use", () => {
+  const list = JSON.parse(readFileSync(new URL("../data/tbfm/index.json", import.meta.url)));
+  for (const a of Object.keys(AAR)) assert.ok(list.includes(a), `${a} (Airport Status) has a TBFM adaptation`);
+  for (const a of list) {
+    const A = JSON.parse(readFileSync(new URL(`../data/tbfm/${a}.json`, import.meta.url)));
+    assert.equal(A.apt, a);
+    const fixes = Object.keys(A.meterFixes);
+    assert.ok(fixes.length >= 2, `${a}: meter fixes`);
+    for (const [k, v] of Object.entries(A.meterFixes)) {
+      const d = T.distNm(v.ll, A.ll);
+      assert.ok(d >= 10 && d <= 120, `${a} ${k}: ${d.toFixed(0)} nm out`);
+      assert.ok(A.mfRate[k] > 0, `${a} ${k}: rate`);
+    }
+    assert.ok(A.runwayConfigs[A.runwayConfig], `${a}: default configuration`);
+    for (const c of Object.values(A.runwayConfigs)) {
+      assert.ok(c.arrivals.length >= 1, `${a} ${c.name}: arrival runways`);
+      for (const k of fixes) assert.ok(c.arrivals.includes(c.fixRunway[k]), `${a} ${c.name}: ${k} goes to an active runway`);
+      for (const r of c.arrivals) assert.ok(A.rwyRate[r] > 0, `${a} ${r}: runway rate`);
+    }
+    // A STAR named in two meter fixes would be metered twice.
+    const stars = fixes.flatMap((k) => A.meterFixes[k].stars);
+    assert.equal(new Set(stars).size, stars.length, `${a}: each STAR in one meter fix`);
+    if (A.generated) assert.deepEqual(A, buildAdaptation(a), `${a}: up to date with scripts/build-tbfm-adaptations.mjs`);
+    // A flight filed on each STAR gets its meter fix; with no STAR, the nearest flow at low confidence.
+    for (const k of fixes) for (const s of A.meterFixes[k].stars) assert.equal(T.meterFixFor(`XXX ${s}1`, A).mf, k, `${a} ${s}1 -> ${k}`);
+    // A whole bank schedules on every configuration without conflicts or inactive-runway warnings.
+    for (const cfgName of Object.keys(A.runwayConfigs)) {
+      const flights = fixes.flatMap((k, i) => [0, 1, 2].map((j) => ({ id: `${k}${j}`, mf: k, eta: { mf: at(12, i, j * 40), rwy: at(12, 15 + i, j * 40) }, wake: "M" })));
+      const r = T.schedule(flights, { ...A, runwayConfig: cfgName }, NOW);
+      assert.equal(r.conflicts.length, 0, `${a} ${cfgName}: conflicts`);
+      assert.ok(!r.warnings.some((w) => /NOT ACTIVE/.test(w)), `${a} ${cfgName}: inactive runway`);
+      assert.ok(r.flights.every((f) => f.sta && f.delay >= 0), `${a} ${cfgName}: every flight has an STA`);
+    }
+  }
 });
 
 console.log(`\n${passed} passed`);
