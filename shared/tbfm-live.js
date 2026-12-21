@@ -123,7 +123,9 @@ export function createTbfmEngine({ apt, follow = false, onUpdate = () => {} }) {
     if (etaCache.has(k)) return etaCache.get(k);
     if (etaCache.size > 4000) etaCache.clear();
     let r = null;
-    try { r = gateEtaFor(p, star.star, now); } catch (_) { r = null; }
+    // ETA to the meter fix itself (on the expanded STAR), not to the STAR's first point.
+    const gate = ((E.A.meterFixes[star.mf] || {}).gates || {})[star.star] || star.mf;
+    try { r = gateEtaFor(p, { name: gate, ll: E.A.meterFixes[star.mf].ll }, now); } catch (_) { r = null; }
     etaCache.set(k, r);
     return r;
   }

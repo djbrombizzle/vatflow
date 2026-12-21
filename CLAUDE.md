@@ -301,7 +301,10 @@ Opened from the Command Center's TBFM menu (`openTbfm` in `shared/command-center
   straight-line ETAs frozen at start-up would stick. Pop-ups exist only once something was scheduled (`firstRun`).
 - The PGUI follows the TGUI's `{t:'sched', apt, at, view}` on BroadcastChannel `vatflow-tbfm` (20 s), and runs its own engine
   otherwise. `{t:'sel', apt, id, center}` links the selection.
-- New airports: `data/tbfm/<APT>.json` and add it to `data/tbfm/index.json`.
+- Airports: `data/tbfm/<APT>.json`, listed in `data/tbfm/index.json`. KATL is hand-made (`"hand": true`); the others are generated
+  by `node scripts/build-tbfm-adaptations.mjs` from the nav data (re-run it after a nav data refresh; test-tbfm checks the files are
+  up to date). A meter fix's `gates` names, per STAR, the fix where that STAR's ETA is taken when it joins the meter fix without
+  passing it; `gateFixFor` takes `{name, ll}` and falls back to the route point nearest the meter fix (15 nm).
 - Not built yet (brief phases 6–9): EDST meter list, departure scheduling, MRMS route weather flags, extended metering,
   the terminal access level.
 

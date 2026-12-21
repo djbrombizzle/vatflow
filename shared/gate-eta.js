@@ -23,10 +23,20 @@ export const TERMINAL_KT = 190;        // gate to touchdown, descending on the S
 export const TERMINAL_PAD_MIN = 1.5;
 export const GATE_LINE_NM = 8;         // half-length of the line drawn across the route at the gate fix
 
-/** The gate fix among a route's expanded anchors: { name, ll, index } or null. */
+/**
+ * The gate fix among a route's expanded anchors: { name, ll, index } or null. `gate` is a fix name, or
+ * { name, ll } (TBFM meter fixes): a route that doesn't name the fix then uses its point nearest `ll`
+ * within GATE_NEAR_NM (a STAR branch passing close by) before falling back to the first STAR point.
+ */
+export const GATE_NEAR_NM = 15;
 export function gateFixFor(anchors, gate) {
   if (!anchors || !anchors.length || !gate) return null;
-  let i = anchors.findIndex(a => a.name === gate && a.ll);
+  const name = typeof gate === "object" ? gate.name : gate;
+  let i = anchors.findIndex(a => a.name === name && a.ll);
+  if (i < 0 && typeof gate === "object" && gate.ll) {
+    let d = GATE_NEAR_NM;
+    anchors.forEach((a, k) => { if (!a.ll) return; const x = haversineNm(a.ll[0], a.ll[1], gate.ll[0], gate.ll[1]); if (x <= d) { d = x; i = k; } });
+  }
   if (i < 0) i = anchors.findIndex(a => a.kind === "star" && a.ll);
   if (i < 0) return null;
   return { name: anchors[i].name, ll: anchors[i].ll, index: i };

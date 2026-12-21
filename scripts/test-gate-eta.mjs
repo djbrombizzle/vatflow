@@ -31,6 +31,10 @@ t("gate fix is the STAR's namesake fix when the route has it", () => {
     { name: "GRNCH", ll: [3, 3], index: 2 });
   assert.equal(gateFixFor([{ name: "A", ll: [1, 1], kind: "fix" }, { name: "B", ll: [2, 2], kind: "star" }], "ZZZZZ").name, "B");
   assert.equal(gateFixFor([{ name: "A", ll: [1, 1], kind: "fix" }], "ZZZZZ"), null);
+  // { name, ll }: a route that misses the named fix uses its point nearest it (within 15 nm), not the STAR's first point.
+  const near = [{ name: "A", ll: [1, 1], kind: "fix" }, { name: "B", ll: [2, 2], kind: "star" }, { name: "C", ll: [3.05, 3], kind: "star" }];
+  assert.equal(gateFixFor(near, { name: "MF", ll: [3, 3] }).name, "C");
+  assert.equal(gateFixFor(near, { name: "MF", ll: [9, 9] }).name, "B");
 });
 
 t("ground departure: gate ETA from the climb profile, landing after it", () => {

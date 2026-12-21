@@ -1,38 +1,144 @@
 {
   "apt": "KATL",
   "name": "Atlanta Hartsfield-Jackson",
-  "ll": [33.6367, -84.4281],
+  "ll": [
+    33.6367,
+    -84.4281
+  ],
   "artcc": "ZTL",
+  "hand": true,
   "note": "VATFLOW TBFM adaptation (simulation aid, not FAA data). Meter fixes are the RNAV STAR corner posts from the FAA NASR nav data; runways, rates, separations and freeze settings are design choices to tune.",
   "meterFixes": {
-    "CHPPR": { "stars": ["CHPPR"], "ll": [34.14383, -84.96877], "corner": "NW" },
-    "GLAVN": { "stars": ["GLAVN"], "ll": [34.04992, -85.05128], "corner": "NW" },
-    "ONDRE": { "stars": ["ONDRE"], "ll": [34.19412, -83.97356], "corner": "NE" },
-    "OZZZI": { "stars": ["OZZZI"], "ll": [34.09563, -83.83449], "corner": "NE" },
-    "JJEDI": { "stars": ["JJEDI", "SITTH"], "ll": [33.19039, -83.82271], "corner": "SE" },
-    "HOBTT": { "stars": ["HOBTT", "GNDLF"], "ll": [33.17929, -85.02036], "corner": "SW" }
+    "CHPPR": {
+      "stars": [
+        "CHPPR"
+      ],
+      "ll": [
+        34.14383,
+        -84.96877
+      ],
+      "corner": "NW"
+    },
+    "GLAVN": {
+      "stars": [
+        "GLAVN"
+      ],
+      "ll": [
+        34.04992,
+        -85.05128
+      ],
+      "corner": "NW"
+    },
+    "ONDRE": {
+      "stars": [
+        "ONDRE"
+      ],
+      "ll": [
+        34.19412,
+        -83.97356
+      ],
+      "corner": "NE"
+    },
+    "OZZZI": {
+      "stars": [
+        "OZZZI"
+      ],
+      "ll": [
+        34.09563,
+        -83.83449
+      ],
+      "corner": "NE"
+    },
+    "JJEDI": {
+      "stars": [
+        "JJEDI",
+        "SITTH"
+      ],
+      "ll": [
+        33.19039,
+        -83.82271
+      ],
+      "corner": "SE",
+      "gates": {
+        "SITTH": "SITTH"
+      }
+    },
+    "HOBTT": {
+      "stars": [
+        "HOBTT",
+        "GNDLF"
+      ],
+      "ll": [
+        33.17929,
+        -85.02036
+      ],
+      "corner": "SW",
+      "gates": {
+        "GNDLF": "GNDLF"
+      }
+    }
   },
   "outerArcNm": 150,
   "runwayConfig": "WEST",
   "runwayConfigs": {
     "WEST": {
       "name": "WEST",
-      "arrivals": ["26R", "27L", "28"],
-      "fixRunway": { "CHPPR": "26R", "GLAVN": "26R", "ONDRE": "26R", "OZZZI": "27L", "JJEDI": "27L", "HOBTT": "28" }
+      "arrivals": [
+        "26R",
+        "27L",
+        "28"
+      ],
+      "fixRunway": {
+        "CHPPR": "26R",
+        "GLAVN": "26R",
+        "ONDRE": "26R",
+        "OZZZI": "27L",
+        "JJEDI": "27L",
+        "HOBTT": "28"
+      }
     },
     "EAST": {
       "name": "EAST",
-      "arrivals": ["8L", "9R", "10"],
-      "fixRunway": { "CHPPR": "8L", "GLAVN": "8L", "ONDRE": "8L", "OZZZI": "9R", "JJEDI": "9R", "HOBTT": "10" }
+      "arrivals": [
+        "8L",
+        "9R",
+        "10"
+      ],
+      "fixRunway": {
+        "CHPPR": "8L",
+        "GLAVN": "8L",
+        "ONDRE": "8L",
+        "OZZZI": "9R",
+        "JJEDI": "9R",
+        "HOBTT": "10"
+      }
     }
   },
   "aar": 126,
-  "rwyRate": { "26R": 42, "27L": 42, "28": 42, "8L": 42, "9R": 42, "10": 42 },
-  "mfRate": { "CHPPR": 30, "GLAVN": 30, "ONDRE": 30, "OZZZI": 30, "JJEDI": 30, "HOBTT": 30 },
+  "rwyRate": {
+    "26R": 42,
+    "27L": 42,
+    "28": 42,
+    "8L": 42,
+    "9R": 42,
+    "10": 42
+  },
+  "mfRate": {
+    "CHPPR": 30,
+    "GLAVN": 30,
+    "ONDRE": 30,
+    "OZZZI": 30,
+    "JJEDI": 30,
+    "HOBTT": 30
+  },
   "mitNm": 5,
   "mfGs": 320,
   "finalKt": 140,
-  "freeze": { "by": "nm", "nm": 220, "min": 19 },
+  "freeze": {
+    "by": "nm",
+    "nm": 220,
+    "min": 19
+  },
   "seqFreezeMin": 5,
   "maxTraconDelayMin": 3,
   "amdtMin": 1
