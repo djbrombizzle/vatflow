@@ -987,6 +987,9 @@ function renderBarGraph(win, st) {
   st.ignoreScroll = Math.round(sl);
   sc.scrollLeft = sl;
   sc.onscroll = () => {
+    // A redraw replaces the scroll bar, and the browser still sends a scroll event for the old one, which reads 0:
+    // taken as a scroll, it threw the graph 12 hours back. Only the bar on screen, with room to scroll, counts.
+    if (!sc.isConnected || maxSl <= 0) return;
     if (Math.abs(sc.scrollLeft - st.ignoreScroll) <= 1) return;
     const t = span0 + (sc.scrollLeft / Math.max(1, maxSl)) * (span1 - span0 - vis);
     const ns = Math.round(t / g.binMs) * g.binMs;
