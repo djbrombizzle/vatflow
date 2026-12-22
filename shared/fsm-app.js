@@ -896,7 +896,7 @@ function adlElementsWindow() {
 }
 function configWindow() {
   const cfg = [["LOG_LEVEL", "0x7FF"], ["DISPLAY_ALERT", "true"], ["ADL_SOURCE", "data.vatsim.net/v3/vatsim-data.json"], ["ADL_INTERVAL", "30 s"], ["HUB", D.hubState], ["CC_SYNC", D.cc.ok ? "hub" : "local (BroadcastChannel " + Dm.CHANNEL + ")"],
-    ["TAXI_TIME", Dm.TAXI_MIN + " min"], ["STALE_DATA", "11 min"], ["DEFAULT_OPEN_WITH", "Time Line, Bar Graph"], ["DELAY_LIMIT", "180"], ["EXEMPT_WITHIN", "45 min"], ["VERSION", VERSION]];
+    ["TAXI_TIME", Dm.TAXI_MIN + " min"], ["STALE_DATA", "11 min"], ["DEFAULT_OPEN_WITH", "Time Line, Bar Graph"], ["DELAY_LIMIT", "180"], ["EXEMPT_WITHIN", "none (set in GDT Setup > Scope)"], ["VERSION", VERSION]];
   UI.dialog({ title: "Configuration Settings", w: 480, html: `<div class="tree" style="height:280px"><div class="tn">&#128193; ROOT</div>${cfg.map(([k, v]) => `<div class="tn" style="--lv:1">&#128196; ${esc(k)} <span class="note">${esc(v)}</span></div>`).join("")}</div>`, buttons: [{ label: "Close", def: true }] });
 }
 

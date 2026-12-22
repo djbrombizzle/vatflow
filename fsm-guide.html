@@ -230,14 +230,14 @@
       <li><b>Ask why.</b> Message the departure airports' delivery or ground controllers. Is there a clearance or taxi queue? If yes, the delay is real and the flights <i>will</i> come, just later. If no, they're probably pilots waiting or AFK.</li>
       <li><b>Give it 2-3 refreshes.</b> Watch where the dark green goes. If it melts away (pilots take off, or disconnect and turn cyan), do nothing. If it keeps piling up in the next hours, plan for the bow wave.</li>
       <li><b>Count the prefiles as soft.</b> A prefile still not connected 30 minutes after its filed time probably won't fly soon. Don't build a program around those flights. If you build a GDP while lots of them are still out there, <span class="k">GDP - GAAP</span> keeps open slots for them, so you don't have to guess.</li>
-      <li><b>If you need a GDP, change one setting.</b> The default <b>Exempt All Flights Departing Within 45 Minutes</b> exempts almost every dark green flight: the FSM expects a parked pilot to leave in about 24 minutes. In the Scope tab, set it to about <span class="k">20</span> minutes. Parked late pilots then get EDCTs and are spread out. Taxiing ones stay exempt, so nobody gets called back from the runway.</li>
+      <li><b>If you need a GDP, leave the time exemption off.</b> By default the FSM exempts only flights already in the air, so late pilots still parked get EDCTs and are spread out. Be careful with <b>Exempt All Flights Departing Within</b>: the FSM expects a parked late pilot to leave in about 24 minutes, so even a 30-minute exemption skips nearly all of them. To spare pilots already taxiing, use <span class="k">10</span> minutes, or name them in <b>Exempt Individual Flights</b>.</li>
       <li><b>If they are all leaving at once,</b> and the hour they land in is already full, a short <a href="#gs">Ground Stop</a> (30 minutes, small scope) holds the wave while you model a GDP.</li>
     </ol>
     <table>
       <tr><th style="width:32%">What you see</th><th style="width:30%">What it probably means</th><th>What to do</th></tr>
       <tr><td>Some dark green, the rest of the bar solid</td><td>Normal event noise</td><td>Nothing. Keep watching.</td></tr>
       <tr><td>Dark green melting away each refresh</td><td>Pilots are taking off or giving up</td><td>Nothing. The demand is sorting itself out.</td></tr>
-      <tr><td>Dark green piling into the next hours, over the line</td><td>A bow wave is building</td><td>GDP with the exemption at about 20 min. Tell approach which hour will be heavy.</td></tr>
+      <tr><td>Dark green piling into the next hours, over the line</td><td>A bow wave is building</td><td>GDP with the time exemption off. Tell approach which hour will be heavy.</td></tr>
       <tr><td>Lots of dark green and ground says there's a big queue</td><td>Real departure delay at the origins</td><td>The flights will come, later. Plan the GDP around them. Don't count them as no-shows.</td></tr>
       <tr><td>Lots of dark green, most not connected</td><td>Prefiles that may never fly</td><td>Treat as soft. Consider GAAP. Don't lower the rate for them.</td></tr>
     </table>
@@ -417,7 +417,7 @@
       <li><b>Pick the type.</b> In GDT Setup, set <b>Program Type</b> to <span class="k">GDP - DAS</span>.</li>
       <li><b>Set the times (Parameters tab).</b> <b>Start</b> = the first hour over the line. <b>End</b> = when demand drops back under it. Too long a program delays flights for nothing.</li>
       <li><b>Set the rate.</b> Program Rate = what the airport can really land per hour (the AAR, or the approach controller's number). Lower rate = more delay.</li>
-      <li><b>Set the scope (Scope tab).</b> Who gets delayed. <span class="k">1stTier</span> (your center and its neighbors) is a good start. Leave <b>Exempt All Flights Departing Within 45 Minutes</b> on, so pilots about to push aren't hit. With lots of dark green, lower it to about 20 (see <a href="#late">section 4</a>).</li>
+      <li><b>Set the scope (Scope tab).</b> Who gets delayed. <span class="k">1stTier</span> (your center and its neighbors) is a good start. By default only airborne flights are exempt, so the program works on everyone still on the ground, right away. If you want to spare pilots about to push, choose <b>Exempt All Flights Departing Within</b> and type the minutes yourself (10 spares pilots already taxiing). The longer it is, the fewer flights the program can move: see <a href="#late">section 4</a>.</li>
       <li><b>Click Model.</b> Any change turns the border red until you model again. The hatched bars on the GDT Bar Graph show the result: they should sit at or just under the line.</li>
       <li><b>Check the delays.</b> Look at the average and maximum delay. On VATSIM, aim for an average under about 30 minutes. If it's much higher, check that the rate isn't too low, and tell the event team.</li>
       <li><b>Send.</b> <b>Run Proposed</b> warns everyone it's coming (good 30-60 minutes ahead). <b>Run Actual</b> makes it real. Both open the <b>Coversheet</b>: check the numbers, pick a cause (for example volume), tick the check box and click <b>Send</b>.</li>
@@ -474,7 +474,7 @@
       <tr><td>Trusting the graph without checking the AAR</td><td>Check the white line first. It must match the runways in use and the controllers on duty.</td></tr>
       <tr><td>Waiting too long to start a GDP</td><td>Decide 60-90 minutes before the peak. Once flights are airborne, a GDP can't help them.</td></tr>
       <tr><td>Reacting to the dotted outlines and dark green alone</td><td>Those numbers are soft. Give them 15-30 minutes, then look again.</td></tr>
-      <tr><td>Building a GDP with the 45-minute exemption while lots of flights are late</td><td>Those late flights all stay exempt and land as a wave. Lower the exemption to about 20 minutes.</td></tr>
+      <tr><td>Turning on a long departure-time exemption (30-45 minutes)</td><td>The FSM expects most ground flights to leave within that time, so they all stay exempt and land as a wave. Leave it off, or use 10 minutes to spare taxiing pilots.</td></tr>
       <tr><td>Setting the rate too low "just to be safe"</td><td>Every slot you take away is real delay for a real pilot. Use the honest rate, and revise if needed.</td></tr>
       <tr><td>A huge, long Ground Stop</td><td>Short and small, then a GDP if the problem lasts.</td></tr>
       <tr><td>Forgetting to purge at the end</td><td>Purge as soon as demand is back under the line.</td></tr>

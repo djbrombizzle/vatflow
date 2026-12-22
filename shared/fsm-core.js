@@ -158,7 +158,7 @@ export function exemptReason(f, p, now, ctd = null) {
   if (!inScope) return "OUT OF SCOPE";
   if (f.active) return "ACTIVE";
   if (s.exemptActiveOnly) return "";
-  const within = s.exemptWithinMin ?? 45;
+  const within = s.exemptWithinMin ?? 0;
   // Exempt by departure time: the flight's CTD when it already has one, else its ETD (Appendix C, RBS++ Step 2b).
   const t = ctd ?? f.etd;
   if (t != null && within > 0 && t - now < within * MIN) return "DEP WITHIN " + within;
@@ -312,7 +312,7 @@ export function modelProgram(flights, p, now) {
     if (prev[f.cs] != null && f.eta >= start && !rev?.purgeAfter) return true;
     return !f.active && inWin(wheelArrival(f));
   }).sort((a, b) => a.eta - b.eta || a.cs.localeCompare(b.cs));
-  const plus = (p.scope?.exemptActiveOnly ? 0 : p.scope?.exemptWithinMin ?? 45) * MIN;
+  const plus = (p.scope?.exemptActiveOnly ? 0 : p.scope?.exemptWithinMin ?? 0) * MIN;
   // A revision keeps the EDCTs of flights outside the revised period unless they are purged.
   const keep = [], ration = [];
   for (const f of inTime) {
@@ -537,7 +537,7 @@ const snap = (t, slots) => { let best = t, d = Infinity; for (const s of slots) 
 export function modelBlanket(flights, base, edcts, minutes, now, scope) {
   const p = { ...base, type: "BLANKET", scope: scope || base.scope };
   const sc = p.scope || {};
-  const plus = (sc.exemptActiveOnly ? 0 : sc.exemptWithinMin ?? 45) * MIN;
+  const plus = (sc.exemptActiveOnly ? 0 : sc.exemptWithinMin ?? 0) * MIN;
   const dz = now + plus;
   const byCs = new Map(flights.map((f) => [f.cs, f]));
   const rows = [];

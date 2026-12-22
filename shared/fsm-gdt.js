@@ -101,7 +101,7 @@ function defaults(apt, start, center, type) {
     include: { arrFix: "ALL", type: "ALL", carrier: "ALL" },
     scope: {
       by: "Tier", tier: "Internal", centers: F.tierScope("Internal", center, D.neighbors).centers.filter((c) => F.US_CENTERS.includes(c) || F.CAN_CENTERS.includes(c)),
-      exemptAirports: [], airports: [], destExempt: [], exemptActiveOnly: type === "GS", exemptWithinMin: 45, exemptFlights: [],
+      exemptAirports: [], airports: [], destExempt: [], exemptActiveOnly: true, exemptWithinMin: 0, exemptFlights: [],
       distanceNm: 199, centersExempt: [], centersNonExempt: [], nonExemptIfDist: [],
     },
     modeling: { powerRunBy: "", startDist: 200, endDist: 2600, step: 200, cancelTime: start, freezeCancel: false, nStart: 2, nEnd: 2, minAdj: -30, maxAdj: 30, adjStep: 10, earliest: start, latest: start + HOUR, timeStep: 15 },
