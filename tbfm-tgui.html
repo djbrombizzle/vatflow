@@ -73,6 +73,7 @@
     <button id="btnLog">LOG</button>
     <button id="btnPgui">PGUI ↗</button>
     <button id="btnAwd">AWD ↗</button>
+    <button id="btnGuide" title="Plain-language guide to the TGUI and PGUI (new tab)">GUIDE ?</button>
   </div>
   <div id="practice">PRACTICE: changes stay in this browser and are not shared</div>
   <div id="warn"></div>
@@ -119,6 +120,7 @@ $("apt").onchange = () => { localStorage.setItem("vatflow.tbfm.apt", $("apt").va
 $("win").onchange = () => { winMin = +$("win").value; localStorage.setItem("vatflow.tbfm.win", winMin); draw(); };
 $("btnPgui").onclick = () => window.open("tbfm-pgui.html?apt=" + APT, "vatflow-pgui-" + APT);
 $("btnAwd").onclick = () => window.open("awd.html?apt=" + APT, "vatflow-awd");
+$("btnGuide").onclick = () => window.open("tbfm-guide.html", "vatflow-tbfm-guide");
 $("btnLoad").onclick = () => { $("load").classList.toggle("hide"); $("btnLoad").classList.toggle("on"); draw(); };
 $("search").oninput = () => { search = $("search").value.trim().toUpperCase(); draw(); };
 $("search").onkeydown = (e) => { if (e.key === "Enter" && hits.size) E.select([...hits][0], true); };

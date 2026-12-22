@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBFM Guide (TGUI / PGUI) - VATFLOW</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2530; --muted: #5b6673; --line: #dde2e8;
+    --blue: #1f6feb; --green: #1a8f4c; --amber: #c27c00; --red: #c9302c; --purple: #6f42c1;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--ui); }
+  .page { max-width: 960px; margin: 0 auto; padding: 32px 22px 80px; }
+  header.hero { background: linear-gradient(135deg, #0d3b78, #1f6feb); color: #fff; border-radius: 16px; padding: 34px 32px; margin-bottom: 24px; }
+  header.hero .eyebrow { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; opacity: .85; margin: 0 0 8px; }
+  header.hero h1 { margin: 0 0 10px; font-size: clamp(30px, 5vw, 44px); line-height: 1.15; }
+  header.hero p { margin: 0; max-width: 42rem; font-size: 18px; opacity: .95; }
+  nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 22px; margin-bottom: 28px; }
+  nav.toc b { display: block; margin-bottom: 6px; }
+  nav.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 34px; }
+  nav.toc a { color: var(--blue); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; margin-bottom: 22px; }
+  section h2 { margin: 0 0 6px; font-size: 26px; display: flex; align-items: center; gap: 12px; }
+  section h2 .n { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 18px; display: grid; place-items: center; }
+  section .lede { color: var(--muted); margin: 0 0 16px; }
+  h3 { margin: 22px 0 8px; font-size: 19px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .box { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fbfcfd; }
+  .box h4 { margin: 0 0 6px; font-size: 17px; }
+  .box p { margin: 0; font-size: 15.5px; }
+  .ok { border-left: 6px solid var(--green); }
+  .warn { border-left: 6px solid var(--amber); }
+  .bad { border-left: 6px solid var(--red); }
+  .info { border-left: 6px solid var(--blue); }
+  .tip { background: #eef5ff; border: 1px solid #c8dcfb; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .tip::before { content: "TIP  "; font-weight: 700; color: var(--blue); letter-spacing: .06em; }
+  .careful { background: #fff6e6; border: 1px solid #f1d39a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .careful::before { content: "CAREFUL  "; font-weight: 700; color: var(--amber); letter-spacing: .06em; }
+  figure { margin: 12px 0 4px; }
+  figure svg { width: 100%; height: auto; display: block; border-radius: 10px; }
+  figcaption { font-size: 14.5px; color: var(--muted); margin-top: 6px; text-align: center; }
+  .key { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 22px; margin: 10px 0; }
+  .key div { display: flex; gap: 10px; align-items: flex-start; font-size: 15.5px; }
+  .sw { flex: none; width: 22px; height: 22px; border-radius: 4px; border: 1px solid #0003; margin-top: 2px; }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 10px 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 4px 0 12px 48px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; background: #e7effc; color: var(--blue); font-weight: 700; display: grid; place-items: center; }
+  .k { font-family: ui-monospace, Menlo, Consolas, monospace; background: #eef1f4; border: 1px solid #d5dbe1; border-radius: 5px; padding: 0 6px; font-size: .92em; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; margin: 8px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f4f7; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 700; color: #fff; }
+  .p-ok { background: var(--green); } .p-warn { background: var(--amber); } .p-bad { background: var(--red); } .p-info { background: var(--blue); }
+  .foot { text-align: center; color: var(--muted); font-size: 14px; margin-top: 30px; }
+  .back { display: inline-block; margin-bottom: 14px; color: var(--blue); text-decoration: none; font-size: 15px; }
+  @media (max-width: 760px) { .grid2, .grid3, .key { grid-template-columns: 1fr; } nav.toc ol { columns: 1; } section { padding: 20px 18px; } }
+  @media print { body { background: #fff; } section, nav.toc { break-inside: avoid; } header.hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .back { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back" href="tbfm-tgui.html">&larr; Back to the TGUI</a>
+  <header class="hero">
+    <p class="eyebrow">VATFLOW &middot; TBFM simulation aid</p>
+    <h1>Metering Arrivals with the TGUI and PGUI</h1>
+    <p>A plain-language guide to time-based metering: what the timelines show, what the colors mean, what to do with a delay, and when metering is the right tool. No experience needed.</p>
+  </header>
+
+  <nav class="toc">
+    <b>In this guide</b>
+    <ol>
+      <li><a href="#idea">The one big idea</a></li>
+      <li><a href="#tgui">Reading a TGUI timeline</a></li>
+      <li><a href="#colors">What the colors and marks mean</a></li>
+      <li><a href="#pgui">Reading the PGUI map</a></li>
+      <li><a href="#load">The load graph</a></li>
+      <li><a href="#when">When to turn metering on</a></li>
+      <li><a href="#delay">What to do with a delay</a></li>
+      <li><a href="#tools">The tools, step by step</a></li>
+      <li><a href="#trouble">When the schedule looks wrong</a></li>
+      <li><a href="#access">Who can change what</a></li>
+      <li><a href="#mistakes">Common mistakes</a></li>
+      <li><a href="#words">Words you will see</a></li>
+    </ol>
+  </nav>
+
+  <!-- 1 -->
+  <section id="idea">
+    <h2><span class="n">1</span>The one big idea</h2>
+    <p class="lede">TBFM gives every arriving airplane a <b>time to cross a meter fix</b>, so they reach the runway evenly spaced instead of in bunches.</p>
+    <figure>
+      <svg viewBox="0 0 860 230" role="img" aria-label="Bunched arrivals become evenly spaced">
+        <rect width="860" height="230" fill="#0b0f14"/>
+        <g font-family="Segoe UI, Arial" font-size="15" fill="#fff" text-anchor="middle">
+          <text x="210" y="28" font-weight="700">Without metering</text><text x="650" y="28" font-weight="700">With metering</text>
+        </g>
+        <line x1="40" y1="120" x2="380" y2="120" stroke="#5b6673" stroke-width="2"/>
+        <g fill="#f4e04d"><circle cx="90" cy="120" r="9"/><circle cx="112" cy="120" r="9"/><circle cx="134" cy="120" r="9"/><circle cx="156" cy="120" r="9"/><circle cx="300" cy="120" r="9"/></g>
+        <circle cx="370" cy="120" r="14" fill="none" stroke="#39d353" stroke-width="3"/>
+        <text x="210" y="165" text-anchor="middle" font-family="Segoe UI, Arial" font-size="14" fill="#f39a92">Four arrive at once, then a gap.</text>
+        <text x="210" y="187" text-anchor="middle" font-family="Segoe UI, Arial" font-size="14" fill="#f39a92">Approach has to hold or vector them all.</text>
+        <line x1="480" y1="120" x2="820" y2="120" stroke="#5b6673" stroke-width="2"/>
+        <g fill="#4aa8ff"><circle cx="520" cy="120" r="9"/><circle cx="580" cy="120" r="9"/><circle cx="640" cy="120" r="9"/><circle cx="700" cy="120" r="9"/><circle cx="760" cy="120" r="9"/></g>
+        <circle cx="810" cy="120" r="14" fill="none" stroke="#39d353" stroke-width="3"/>
+        <text x="650" y="165" text-anchor="middle" font-family="Segoe UI, Arial" font-size="14" fill="#7ee2a0">Evenly spaced at the meter fix.</text>
+        <text x="650" y="187" text-anchor="middle" font-family="Segoe UI, Arial" font-size="14" fill="#7ee2a0">Center absorbs the delay early, a little at a time.</text>
+        <text x="430" y="218" text-anchor="middle" font-family="Segoe UI, Arial" font-size="13" fill="#9aa5b1">Green ring = the meter fix (the entry point to the approach airspace)</text>
+      </svg>
+    </figure>
+    <div class="grid3">
+      <div class="box info"><h4>ETA</h4><p>When the airplane <b>would</b> reach the meter fix if nobody did anything.</p></div>
+      <div class="box info"><h4>STA</h4><p>When TBFM <b>wants</b> it there: its slot in the line.</p></div>
+      <div class="box info"><h4>Delay</h4><p>STA minus ETA. The minutes center has to take out before the meter fix.</p></div>
+    </div>
+    <div class="tip">Metering works on airplanes <b>already flying</b>. It complements the FSM: a GDP holds flights on the ground hours ahead, while TBFM fine-tunes the ones in the air in the last hour or so. See the <a href="fsm-guide.html">FSM Event Guide</a> for ground programs.</div>
+  </section>
+
+  <!-- 2 -->
+  <section id="tgui">
+    <h2><span class="n">2</span>Reading a TGUI timeline</h2>
+    <p class="lede">The TGUI shows one column per <b>meter fix</b> (MF) and per <b>arrival runway</b> (RWY). Time runs <b>up</b>: now is near the bottom, the future is above.</p>
+    <div class="grid2">
+      <figure>
+        <svg viewBox="0 0 420 470" role="img" aria-label="A labelled timeline">
+          <rect width="420" height="470" fill="#000"/>
+          <rect x="0" y="0" width="420" height="58" fill="#0d1014"/>
+          <g font-family="Consolas, monospace" font-size="13" text-anchor="middle">
+            <text x="210" y="18" fill="#fff" font-weight="700">CHPPR MF</text><text x="210" y="34" fill="#d8dde4">RATE 30/HR · 5 MIT</text><text x="210" y="50" fill="#39d353">METERED</text>
+          </g>
+          <line x1="210" y1="70" x2="210" y2="440" stroke="#9aa3ad"/>
+          <g font-family="Consolas, monospace" font-size="11" fill="#9aa3ad" text-anchor="middle"><text x="210" y="96">1840</text><text x="210" y="196">1830</text><text x="210" y="296">1820</text><text x="210" y="396">1810</text></g>
+          <g stroke="#9aa3ad"><line x1="204" y1="104" x2="216" y2="104"/><line x1="204" y1="204" x2="216" y2="204"/><line x1="204" y1="304" x2="216" y2="304"/><line x1="204" y1="404" x2="216" y2="404"/></g>
+          <line x1="0" y1="424" x2="420" y2="424" stroke="#39d353" stroke-dasharray="3 3"/>
+          <g font-family="Consolas, monospace" font-size="12">
+            <text x="196" y="380" fill="#c8ced6" text-anchor="end">DAL123 B739</text><line x1="204" y1="376" x2="198" y2="376" stroke="#5d646e"/>
+            <text x="196" y="362" fill="#c8ced6" text-anchor="end">AAL45 A321</text>
+            <text x="196" y="344" fill="#c8ced6" text-anchor="end">SWA8 B38M</text>
+            <text x="196" y="230" fill="#c8ced6" text-anchor="end">UAL9 A320</text>
+            <text x="224" y="380" fill="#4aa8ff">DAL123 <tspan fill="#fff">0</tspan></text>
+            <text x="224" y="330" fill="#4aa8ff">AAL45 <tspan fill="#fff">3</tspan></text>
+            <text x="224" y="280" fill="#f4e04d">SWA8 <tspan fill="#fff">6</tspan></text>
+            <text x="224" y="230" fill="#f4e04d">UAL9 <tspan fill="#fff">0</tspan></text>
+          </g>
+          <g stroke="#5d646e"><line x1="204" y1="358" x2="198" y2="358"/><line x1="204" y1="340" x2="198" y2="340"/><line x1="204" y1="226" x2="198" y2="226"/></g>
+          <g opacity=".7"><line x1="216" y1="376" x2="222" y2="376" stroke="#4aa8ff"/><line x1="216" y1="326" x2="222" y2="326" stroke="#4aa8ff"/><line x1="216" y1="276" x2="222" y2="276" stroke="#f4e04d"/><line x1="216" y1="226" x2="222" y2="226" stroke="#f4e04d"/></g>
+          <g font-family="Segoe UI, Arial" font-size="13" font-weight="700">
+            <circle cx="395" cy="28" r="12" fill="#fff"/><text x="395" y="33" text-anchor="middle">A</text>
+            <circle cx="60" cy="300" r="12" fill="#c8ced6"/><text x="60" y="305" text-anchor="middle">B</text>
+            <circle cx="380" cy="300" r="12" fill="#f4e04d"/><text x="380" y="305" text-anchor="middle">C</text>
+            <circle cx="395" cy="424" r="12" fill="#39d353"/><text x="395" y="429" text-anchor="middle">D</text>
+            <circle cx="250" cy="96" r="12" fill="#9aa3ad"/><text x="250" y="101" text-anchor="middle">E</text>
+          </g>
+        </svg>
+        <figcaption>One meter fix timeline. A short line joins each tag to its exact time. When tags are crowded they are pushed apart, and the line slants to show where each one belongs.</figcaption>
+      </figure>
+      <div>
+        <div class="box" style="margin-bottom:10px"><h4>A &middot; The header</h4><p>The fix or runway name, its <b>rate</b> (airplanes per hour it accepts), the spacing (<b>MIT</b> at a meter fix, <b>WAKE SEP</b> on a runway) and whether it is <b>METERED</b>. Click it for that timeline's menu.</p></div>
+        <div class="box" style="margin-bottom:10px"><h4>B &middot; Left side: ETAs</h4><p>Where each airplane would be with no action. Callsign and type.</p></div>
+        <div class="box" style="margin-bottom:10px"><h4>C &middot; Right side: STAs</h4><p>The time TBFM assigned. The white number is the <b>delay in minutes</b>. SWA8 in the picture: ETA 1816, STA 1822, so 6 minutes to absorb.</p></div>
+        <div class="box" style="margin-bottom:10px"><h4>D &middot; Green dashed line = now</h4><p>Tags move down toward it as time passes.</p></div>
+        <div class="box"><h4>E &middot; Time ticks</h4><p>Every 10 minutes labelled (Zulu). Change how far ahead you see with <span class="k">WIN</span> (30-120 minutes).</p></div>
+      </div>
+    </div>
+    <div class="tip">Hover any tag for the full story: ETA and STA at the meter fix and runway, the delay, frozen or not, altitude, speed, distance, and any warning. Type a callsign in <span class="k">FIND ACID</span> to highlight it on the TGUI and the PGUI.</div>
+  </section>
+
+  <!-- 3 -->
+  <section id="colors">
+    <h2><span class="n">3</span>What the colors and marks mean</h2>
+    <p class="lede">The STA tags (right side) and the PGUI targets use the same colors.</p>
+    <div class="key">
+      <div><span class="sw" style="background:#f4e04d"></span><span><b>Yellow, not frozen.</b> Still outside the freeze horizon. Its STA can still change as ETAs change. Don't issue it yet.</span></div>
+      <div><span class="sw" style="background:#4aa8ff"></span><span><b>Blue, frozen.</b> Inside the freeze horizon. The STA is locked: this is the time to work to.</span></div>
+      <div><span class="sw" style="background:#ff4d4d"></span><span><b>Red, problem.</b> A conflict (too close to another flight) or a runway that isn't active in this configuration. Fix it.</span></div>
+      <div><span class="sw" style="background:#c8ced6"></span><span><b>White, unmetered.</b> Metering is off at this fix or airport. Times are shown, no delay is given.</span></div>
+      <div><span class="sw" style="background:#888"></span><span><b>Gray, disconnected.</b> The pilot left the network. The slot is held 5 minutes in case they come back.</span></div>
+      <div><span class="sw" style="background:#7a5cff"></span><span><b>Purple, blocked.</b> A hatched block or a "BLOCKED" slot: time kept empty on purpose.</span></div>
+    </div>
+    <table>
+      <tr><th style="width:18%">Mark</th><th>Meaning</th></tr>
+      <tr><td><span class="k">M</span></td><td>Manual STA: someone set this time by hand. It won't move on its own.</td></tr>
+      <tr><td><span class="k">P</span></td><td>Pop-up: first seen already inside the freeze horizon (connected late or departed close by). It took the next open slot.</td></tr>
+      <tr><td><span class="k">D</span></td><td>Disconnected.</td></tr>
+      <tr><td><span class="k">!</span></td><td>A warning. Hover to read it.</td></tr>
+      <tr><td><span class="k">?</span> (left side)</td><td>Low-confidence ETA: the route couldn't be matched to a STAR, so the ETA is a guess.</td></tr>
+    </table>
+    <figure>
+      <svg viewBox="0 0 860 120" role="img" aria-label="Life of a tag">
+        <rect width="860" height="120" fill="#fff"/>
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6673"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="15" text-anchor="middle">
+          <rect x="30" y="30" width="230" height="50" rx="10" fill="#fdf8d6" stroke="#c9a800"/><text x="145" y="52" font-weight="700" fill="#8a7300">Yellow: planning</text><text x="145" y="71" font-size="13" fill="#5b6673">far away, may still change</text>
+          <rect x="315" y="30" width="230" height="50" rx="10" fill="#e3f0ff" stroke="#4aa8ff"/><text x="430" y="52" font-weight="700" fill="#1f6feb">Blue: frozen</text><text x="430" y="71" font-size="13" fill="#5b6673">locked: work to it now</text>
+          <rect x="600" y="30" width="230" height="50" rx="10" fill="#e8f6ee" stroke="#1a8f4c"/><text x="715" y="52" font-weight="700" fill="#1a8f4c">Crosses the fix</text><text x="715" y="71" font-size="13" fill="#5b6673">on time = delay absorbed</text>
+          <g stroke="#5b6673" stroke-width="2"><line x1="262" y1="55" x2="311" y2="55" marker-end="url(#a1)"/><line x1="547" y1="55" x2="596" y2="55" marker-end="url(#a1)"/></g>
+          <text x="288" y="105" font-size="13" fill="#5b6673">crosses the freeze horizon (usually 220 nm out)</text>
+        </g>
+      </svg>
+    </figure>
+  </section>
+
+  <!-- 4 -->
+  <section id="pgui">
+    <h2><span class="n">4</span>Reading the PGUI map</h2>
+    <p class="lede">The PGUI is the same schedule on a map. Open it with <span class="k">PGUI &#8599;</span> on the TGUI. Use it to see <b>where</b> each airplane is when it has to absorb its delay.</p>
+    <div class="grid2">
+      <figure>
+        <svg viewBox="0 0 420 380" role="img" aria-label="PGUI map sketch">
+          <rect width="420" height="380" fill="#10161d"/>
+          <circle cx="210" cy="200" r="165" fill="none" stroke="#4aa8ff" stroke-width="1.5" stroke-dasharray="8 6"/>
+          <circle cx="210" cy="200" r="115" fill="none" stroke="#8b6cff" stroke-dasharray="3 6"/>
+          <circle cx="210" cy="200" r="55" fill="none" stroke="#39d353" stroke-dasharray="2 5"/>
+          <g stroke="#39d35366"><line x1="170" y1="162" x2="210" y2="200"/><line x1="255" y1="165" x2="210" y2="200"/><line x1="255" y1="240" x2="210" y2="200"/><line x1="165" y1="238" x2="210" y2="200"/></g>
+          <g fill="none" stroke="#39d353" stroke-width="2"><circle cx="170" cy="162" r="5"/><circle cx="255" cy="165" r="5"/><circle cx="255" cy="240" r="5"/><circle cx="165" cy="238" r="5"/></g>
+          <circle cx="210" cy="200" r="5" fill="#fff"/>
+          <g font-family="Consolas, monospace" font-size="11">
+            <circle cx="70" cy="80" r="4" fill="#f4e04d"/><text x="78" y="72" fill="#f4e04d">SWA8</text><text x="78" y="85" fill="#f4e04d">350 460</text><text x="78" y="98" fill="#f4e04d">CHPPR 1822 6</text>
+            <circle cx="120" cy="140" r="4" fill="#4aa8ff"/><text x="128" y="134" fill="#4aa8ff">AAL45</text><text x="128" y="147" fill="#4aa8ff">240 410</text>
+            <circle cx="330" cy="300" r="4" fill="#4aa8ff"/><text x="338" y="294" fill="#4aa8ff">DAL7</text>
+          </g>
+          <g font-family="Segoe UI, Arial" font-size="12">
+            <text x="210" y="28" text-anchor="middle" fill="#4aa8ff">freeze horizon</text>
+            <text x="210" y="80" text-anchor="middle" fill="#a993ff">outer arc</text>
+            <text x="210" y="138" text-anchor="middle" fill="#7ee2a0">meter fixes</text>
+          </g>
+        </svg>
+        <figcaption>Blue dashed ring = freeze horizon. Purple = outer meter arc. Green = meter fixes.</figcaption>
+      </figure>
+      <div>
+        <div class="box" style="margin-bottom:10px"><h4>Data block</h4><p>Line 1: callsign (<b>!</b> = warning). Line 2: altitude in hundreds of feet and groundspeed. Line 3: meter fix, STA and delay in minutes (<b>M</b> = manual).</p></div>
+        <div class="box" style="margin-bottom:10px"><h4>Colors</h4><p>The same as the TGUI: yellow not frozen, blue frozen, white unmetered, gray disconnected.</p></div>
+        <div class="box" style="margin-bottom:10px"><h4>Layers</h4><p>Turn on and off: ARTCC boundaries, STARs, meter fixes and arcs, the freeze horizon, track history, winds aloft, weather radar, and non-metered traffic.</p></div>
+        <div class="box"><h4>Linked selection</h4><p>Click a target and it is selected on the TGUI too, and the other way round. The chip at the top says whether the map is following the TGUI's schedule.</p></div>
+      </div>
+    </div>
+    <div class="tip">Big delays far out are fine: there's plenty of room to absorb them. Big delays on airplanes already close to the meter fix are the problem. The PGUI shows that at a glance.</div>
+  </section>
+
+  <!-- 5 -->
+  <section id="load">
+    <h2><span class="n">5</span>The load graph</h2>
+    <p class="lede">At the bottom of the TGUI (toggle with <span class="k">LOAD</span>). It answers: in the next hour, is more coming than the fix or runway can take?</p>
+    <figure>
+      <svg viewBox="0 0 860 200" role="img" aria-label="Load graph">
+        <rect width="860" height="200" fill="#07090b"/>
+        <g>
+          <rect x="60" y="110" width="40" height="60" fill="none" stroke="#8b929c" stroke-width="2"/><rect x="104" y="120" width="40" height="50" fill="#4aa8ff"/>
+          <rect x="200" y="50" width="40" height="120" fill="none" stroke="#8b929c" stroke-width="2"/><rect x="244" y="90" width="40" height="80" fill="#4aa8ff"/>
+          <rect x="340" y="40" width="40" height="130" fill="none" stroke="#8b929c" stroke-width="2"/><rect x="384" y="90" width="40" height="80" fill="#4aa8ff"/>
+          <rect x="480" y="100" width="40" height="70" fill="none" stroke="#8b929c" stroke-width="2"/><rect x="524" y="90" width="40" height="80" fill="#4aa8ff"/>
+          <rect x="620" y="140" width="40" height="30" fill="none" stroke="#8b929c" stroke-width="2"/><rect x="664" y="96" width="40" height="74" fill="#4aa8ff"/>
+        </g>
+        <line x1="40" y1="90" x2="820" y2="90" stroke="#ff4d4d" stroke-width="2"/>
+        <g font-family="Segoe UI, Arial" font-size="13" fill="#d8dde4">
+          <text x="44" y="24">&#9633; ETA (demand)   &#9632; STA (after metering)   red line = acceptance rate</text>
+          <text x="440" y="192" text-anchor="middle" fill="#9aa5b1">ETA bars over the red line, STA bars at or under it: metering is moving the extra into later bins.</text>
+        </g>
+      </svg>
+    </figure>
+    <div class="grid2">
+      <div class="box ok"><h4>Outlines under the red line</h4><p>Demand fits. Metering will give little or no delay.</p></div>
+      <div class="box warn"><h4>Outlines over, blue bars at the line</h4><p>Metering is working: the extra flights get delay and move into later bins.</p></div>
+      <div class="box bad"><h4>Blue bars piling up far to the right</h4><p>The delay is growing faster than it clears. Time to think about upstream help (section 7).</p></div>
+      <div class="box info"><h4>FLOW</h4><p>Pick which meter fix or runway the graph shows with the <b>FLOW</b> list next to it.</p></div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section id="when">
+    <h2><span class="n">6</span>When to turn metering on</h2>
+    <figure>
+      <svg viewBox="0 0 860 300" role="img" aria-label="Metering decision chart">
+        <rect width="860" height="300" fill="#fff"/>
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6673"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="15" text-anchor="middle">
+          <rect x="200" y="16" width="460" height="56" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
+          <text x="430" y="40" font-weight="700" fill="#0d3b78">In the next 30-60 minutes, are ETAs over the rate?</text><text x="430" y="60" font-size="13.5" fill="#1d2530">Load graph outlines above the red line</text>
+          <line x1="200" y1="44" x2="110" y2="44" stroke="#5b6673" stroke-width="2"/><line x1="110" y1="44" x2="110" y2="104" stroke="#5b6673" stroke-width="2" marker-end="url(#a2)"/><text x="150" y="36" fill="#1a8f4c" font-weight="700">NO</text>
+          <rect x="20" y="108" width="180" height="56" rx="12" fill="#e8f6ee" stroke="#1a8f4c" stroke-width="2"/><text x="110" y="132" font-weight="700" fill="#1a8f4c">LEAVE IT OFF</text><text x="110" y="152" font-size="13.5" fill="#1d2530">or on with tiny delays</text>
+          <line x1="430" y1="72" x2="430" y2="112" stroke="#5b6673" stroke-width="2" marker-end="url(#a2)"/><text x="452" y="98" fill="#c9302c" font-weight="700">YES</text>
+          <rect x="230" y="116" width="400" height="56" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
+          <text x="430" y="140" font-weight="700" fill="#0d3b78">Are the biggest delays under about 10 minutes?</text><text x="430" y="160" font-size="13.5" fill="#1d2530">Look at the numbers on the STA tags</text>
+          <line x1="630" y1="144" x2="720" y2="144" stroke="#5b6673" stroke-width="2"/><line x1="720" y1="144" x2="720" y2="196" stroke="#5b6673" stroke-width="2" marker-end="url(#a2)"/><text x="676" y="136" fill="#c9302c" font-weight="700">NO</text>
+          <rect x="590" y="200" width="250" height="84" rx="12" fill="#fdecea" stroke="#c9302c" stroke-width="2"/><text x="715" y="226" font-weight="700" fill="#c9302c">METER + GET UPSTREAM HELP</text><text x="715" y="248" font-size="13.5" fill="#1d2530">MIT from the next centers,</text><text x="715" y="266" font-size="13.5" fill="#1d2530">or a GDP in the FSM</text>
+          <line x1="430" y1="172" x2="430" y2="212" stroke="#5b6673" stroke-width="2" marker-end="url(#a2)"/><text x="452" y="198" fill="#1a8f4c" font-weight="700">YES</text>
+          <rect x="250" y="216" width="320" height="60" rx="12" fill="#efe8fb" stroke="#6f42c1" stroke-width="2"/><text x="410" y="242" font-weight="700" fill="#6f42c1">METERING ON</text><text x="410" y="262" font-size="13.5" fill="#1d2530">Center absorbs the delays</text>
+        </g>
+      </svg>
+      <figcaption>Rules of thumb for VATSIM, not hard rules. Agree with the center and approach controllers before you start.</figcaption>
+    </figure>
+    <div class="grid2">
+      <div class="box bad"><h4>Turn it on when</h4><p>A push is coming that is over the rate, the approach controller is getting bunches at the same fix, or holding has started at the field.</p></div>
+      <div class="box ok"><h4>Turn it off when</h4><p>Demand is back under the rate, or there aren't enough controllers online to deliver the times. Metering nobody follows just adds noise.</p></div>
+    </div>
+    <div class="careful">Metering needs a <b>center</b> controller to deliver the times. With only an approach controller online, use it as a planning picture, not as times to issue.</div>
+  </section>
+
+  <!-- 7 -->
+  <section id="delay">
+    <h2><span class="n">7</span>What to do with a delay</h2>
+    <p class="lede">The number on a frozen (blue) tag is how many minutes that airplane must lose before the meter fix. The center controller chooses how.</p>
+    <table>
+      <tr><th style="width:20%">Delay</th><th style="width:34%">Usual way to absorb it</th><th>Notes</th></tr>
+      <tr><td><span class="pill p-ok">0-2 min</span></td><td>Speed reduction</td><td>Slow down early, at cruise or in the descent. The earlier you start, the less you need.</td></tr>
+      <tr><td><span class="pill p-info">2-6 min</span></td><td>Speed plus a vector or path stretch</td><td>A turn off the route and back. Done well before the fix.</td></tr>
+      <tr><td><span class="pill p-warn">6-10 min</span></td><td>Vectors, or a short hold upstream</td><td>Hold well before the meter fix, not at it.</td></tr>
+      <tr><td><span class="pill p-bad">Over 10 min</span></td><td>Holding, and ask for help</td><td>Too much for the last center to take alone. Ask the TMU for miles-in-trail from the neighbors, or a GDP.</td></tr>
+    </table>
+    <figure>
+      <svg viewBox="0 0 860 150" role="img" aria-label="Absorb delay early">
+        <rect width="860" height="150" fill="#fff"/>
+        <g font-family="Segoe UI, Arial" font-size="14">
+          <line x1="40" y1="70" x2="820" y2="70" stroke="#9aa5b1" stroke-width="4"/>
+          <circle cx="820" cy="70" r="12" fill="none" stroke="#1a8f4c" stroke-width="3"/><text x="820" y="104" text-anchor="middle" fill="#1a8f4c">meter fix</text>
+          <rect x="60" y="40" width="460" height="16" rx="8" fill="#bfe3cc"/><text x="290" y="32" text-anchor="middle" fill="#1a8f4c">Good: a little speed over a long way</text>
+          <rect x="640" y="84" width="140" height="16" rx="8" fill="#f8c7c3"/><text x="710" y="128" text-anchor="middle" fill="#c9302c">Bad: all of it at the last minute</text>
+        </g>
+      </svg>
+      <figcaption>Delay is cheapest when it is spread out early. Start as soon as the tag turns blue.</figcaption>
+    </figure>
+    <div class="tip">The goal is to cross the meter fix <b>at the STA</b>, within about a minute. Early is as bad as late: an early airplane takes someone else's slot.</div>
+  </section>
+
+  <!-- 8 -->
+  <section id="tools">
+    <h2><span class="n">8</span>The tools, step by step</h2>
+    <p class="lede">Right-click a <b>flight tag</b> for flight tools. Right-click an empty part of a <b>timeline</b>, or click its header, for timeline tools.</p>
+    <h3>Top bar</h3>
+    <table>
+      <tr><th style="width:26%">Button</th><th>What it does</th></tr>
+      <tr><td><span class="k">Airport</span> / <span class="k">Config</span></td><td>Pick the airport and the runway configuration. Make sure the configuration matches the runways actually in use.</td></tr>
+      <tr><td><span class="k">METERING ON/OFF</span></td><td>Turns metering on or off for the whole airport.</td></tr>
+      <tr><td><span class="k">TIMELINES</span></td><td>Choose which meter fixes and runways are shown.</td></tr>
+      <tr><td><span class="k">FIND ACID</span></td><td>Highlights a callsign. Enter selects it.</td></tr>
+      <tr><td><span class="k">PRACTICE</span></td><td>Try every tool without changing the shared schedule. Changes stay in your browser.</td></tr>
+      <tr><td><span class="k">RESCHEDULE ALL</span></td><td>Recalculates every STA, frozen ones too. Controllers may already be working to those times: use it rarely, and tell them first.</td></tr>
+      <tr><td><span class="k">LOAD</span> / <span class="k">LOG</span></td><td>Show or hide the load graph. The log lists every change: who, when, old and new.</td></tr>
+      <tr><td><span class="k">PGUI &#8599;</span> / <span class="k">AWD &#8599;</span></td><td>Open the map, or the weather display, in their own tabs.</td></tr>
+    </table>
+    <h3>Flight tools (right-click a tag)</h3>
+    <ol class="steps">
+      <li><b>Set STA manually</b>: type a time. Or <b>drag</b> a tag on a meter fix timeline: a preview shows how many other flights move and the change in total delay, then you confirm. Esc cancels.</li>
+      <li><b>Find slot</b>: the next open slot after its ETA, or after a time you type. Good for a pop-up or a flight that needs a later time.</li>
+      <li><b>Clear manual STA</b>: give the flight back to the scheduler.</li>
+      <li><b>Reschedule this flight</b>: recalculate just this one, for example after a big route change.</li>
+      <li><b>Sequence: this one before / after&hellip;</b>: force an order between two flights.</li>
+      <li><b>Show on PGUI</b>: select it and open the map.</li>
+    </ol>
+    <h3>Timeline tools (right-click a timeline)</h3>
+    <ol class="steps">
+      <li><b>Add blocked interval</b>: keep a stretch of time empty, for example a runway inspection or a departure push.</li>
+      <li><b>Add blocked slot</b> (meter fix): hold one slot open, for example for a flight you know is coming.</li>
+      <li><b>Change acceptance rate</b> from a time: lower it when approach is struggling, raise it when they can take more.</li>
+      <li><b>Change stream separation (MIT)</b> (meter fix): the miles-in-trail at that fix.</li>
+      <li><b>Metering on / off at this fix</b>: just this fix, the rest stay as they are.</li>
+      <li><b>Remove</b> a block, a slot or a sequence order you added.</li>
+    </ol>
+  </section>
+
+  <!-- 9 -->
+  <section id="trouble">
+    <h2><span class="n">9</span>When the schedule looks wrong</h2>
+    <table>
+      <tr><th style="width:32%">What you see</th><th style="width:30%">Why</th><th>What to do</th></tr>
+      <tr><td>Red tags saying the runway isn't active</td><td>The runway configuration doesn't match</td><td>Pick the right configuration in the top bar.</td></tr>
+      <tr><td>A red CONFLICT in the warning strip</td><td>Two flights too close, often after a manual STA</td><td>Move one with Find slot, or clear the manual STA.</td></tr>
+      <tr><td>Lots of <span class="k">P</span> pop-ups</td><td>Pilots connecting late or departing nearby</td><td>Normal at events. They take open slots and never move frozen flights.</td></tr>
+      <tr><td><span class="k">?</span> next to ETAs</td><td>Route didn't match a STAR</td><td>Treat that ETA as rough. Check the pilot's route.</td></tr>
+      <tr><td>FEED chip yellow or red</td><td>VATSIM data is old</td><td>Times are projected from the last good data. Wait for it to recover.</td></tr>
+      <tr><td>Nothing scheduled yet</td><td>Still loading nav data, winds and the feed</td><td>Wait. TBFM schedules nothing until it can expand routes, so start-up times don't stick.</td></tr>
+      <tr><td>Delays keep growing</td><td>Demand is over the rate for too long</td><td>Metering alone can't fix it: ask for MIT upstream or a GDP (<a href="fsm-guide.html">FSM guide</a>).</td></tr>
+    </table>
+  </section>
+
+  <!-- 10 -->
+  <section id="access">
+    <h2><span class="n">10</span>Who can change what</h2>
+    <p class="lede">Everyone sees the same schedule: it is shared through the VATFLOW hub. The chip at the top right shows your level.</p>
+    <div class="grid3">
+      <div class="box ok"><h4>FULL CONTROLLING</h4><p>TMU or staff for the airport's ARTCC. Everything: metering, configuration, rates, MIT, blocks, reschedule all.</p></div>
+      <div class="box warn"><h4>PARTIAL CONTROL</h4><p>A contributor for that ARTCC. Flight tools only: manual STAs, reschedule a flight, blocked slots, sequence orders.</p></div>
+      <div class="box info"><h4>VIEW ONLY</h4><p>Anyone else, or signed out. You see everything and can use <b>PRACTICE</b> to try the tools.</p></div>
+    </div>
+  </section>
+
+  <!-- 11 -->
+  <section id="mistakes">
+    <h2><span class="n">11</span>Common mistakes</h2>
+    <table>
+      <tr><th style="width:36%">Mistake</th><th>Do this instead</th></tr>
+      <tr><td>Issuing yellow (not frozen) times</td><td>Wait until the tag turns blue. Yellow times still move.</td></tr>
+      <tr><td>Absorbing all the delay just before the fix</td><td>Start early with speed. Little and early beats a lot and late.</td></tr>
+      <tr><td>Wrong runway configuration</td><td>Check it first, every time the runways change.</td></tr>
+      <tr><td>Using RESCHEDULE ALL to "clean up"</td><td>It moves times controllers are already working to. Fix single flights instead.</td></tr>
+      <tr><td>Metering with no center controller online</td><td>Nobody can deliver the times. Use it for planning only.</td></tr>
+      <tr><td>Expecting metering to fix a huge push</td><td>Over about 10 minutes of delay, get MIT upstream or a GDP.</td></tr>
+      <tr><td>Changing the rate without telling anyone</td><td>Every STA shifts. Tell center and approach first.</td></tr>
+    </table>
+  </section>
+
+  <!-- 12 -->
+  <section id="words">
+    <h2><span class="n">12</span>Words you will see</h2>
+    <table>
+      <tr><th style="width:22%">Word</th><th>Plain meaning</th></tr>
+      <tr><td><b>TBFM</b></td><td>Time-Based Flow Management: scheduling arrivals by time at a meter fix.</td></tr>
+      <tr><td><b>TGUI</b></td><td>The timeline display.</td></tr>
+      <tr><td><b>PGUI</b></td><td>The map display (plan view).</td></tr>
+      <tr><td><b>Meter fix (MF)</b></td><td>The point on each arrival route where the time is measured, usually where center hands off to approach.</td></tr>
+      <tr><td><b>ETA / STA</b></td><td>Estimated time of arrival (no action) / scheduled time of arrival (the slot).</td></tr>
+      <tr><td><b>Delay</b></td><td>STA minus ETA: the minutes to lose before the fix.</td></tr>
+      <tr><td><b>Freeze horizon</b></td><td>The distance (usually 220 nm) inside which a flight's STA is locked.</td></tr>
+      <tr><td><b>Outer arc</b></td><td>A ring further out where an earlier time is also worked out.</td></tr>
+      <tr><td><b>Acceptance rate</b></td><td>How many airplanes per hour a fix or runway takes.</td></tr>
+      <tr><td><b>MIT</b></td><td>Miles-in-trail: the minimum spacing between airplanes at a fix.</td></tr>
+      <tr><td><b>Pop-up</b></td><td>A flight first seen inside the freeze horizon.</td></tr>
+      <tr><td><b>Blocked interval / slot</b></td><td>Time kept empty on purpose.</td></tr>
+    </table>
+  </section>
+
+  <p class="foot">VATFLOW TBFM Guide &middot; A simulation aid for VATSIM, not the FAA system and not for real-world flight.</p>
+</div>
+</body>
+</html>
