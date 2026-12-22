@@ -77,6 +77,7 @@
       <li><a href="#idea">The one big idea</a></li>
       <li><a href="#graph">Reading the Bar Graph</a></li>
       <li><a href="#colors">What the colors mean</a></li>
+      <li><a href="#late">Lots of dark green (late flights)</a></li>
       <li><a href="#timeline">Event timeline: what to do when</a></li>
       <li><a href="#decide">Do I need a program? (decision chart)</a></li>
       <li><a href="#gdp">When a GDP is the answer</a></li>
@@ -170,7 +171,7 @@
       <div><span class="sw" style="background:#000"></span><span><b>Black, Arrived.</b> Already landed. History only.</span></div>
       <div><span class="sw" style="background:#e74c3c"></span><span><b>Red, Flight Active.</b> In the air. Its arrival time is solid, but a GDP <b>can't</b> delay it any more.</span></div>
       <div><span class="sw" style="background:#2ecc40"></span><span><b>Light green, Dep (No CTD).</b> On the ground, not late, no delay given. A GDP <b>can</b> still delay it.</span></div>
-      <div><span class="sw" style="background:#127a2e"></span><span><b>Dark green, Dep (Past ETD).</b> On the ground and late. Its arrival time slides later each refresh until it takes off. Treat it as a soft number.</span></div>
+      <div><span class="sw" style="background:#127a2e"></span><span><b>Dark green, Dep (Past ETD).</b> On the ground and late. Its arrival time slides later each refresh until it takes off. Treat it as a soft number. Lots of it? See <a href="#late">section 4</a>.</span></div>
       <div><span class="sw" style="background:#8b5a2b"></span><span><b>Brown, Dep (CTD Issued).</b> Has a delay (EDCT) from <b>your</b> program.</span></div>
       <div><span class="sw" style="background:#f0b400"></span><span><b>Orange, CTD Other Element.</b> Has a delay from <b>someone else's</b> program. Yours can't move it.</span></div>
       <div><span class="sw" style="background:#ffff00"></span><span><b>Yellow, Ground Stopped.</b> Held on the ground by a Ground Stop.</span></div>
@@ -192,8 +193,59 @@
   </section>
 
   <!-- 4 -->
+  <section id="late">
+    <h2><span class="n">4</span>Lots of dark green (late flights)</h2>
+    <p class="lede">Dark green = still on the ground, no EDCT, and more than 5 minutes past its filed departure time. A few are normal. At an event you can see whole bars of it.</p>
+    <h3>Why it happens at events</h3>
+    <div class="grid2">
+      <div class="box warn"><h4>Pilots connect early and wait</h4><p>Many file the event start as their departure time, or connect an hour early to get a gate. They're late on paper before they even start.</p></div>
+      <div class="box warn"><h4>Busy delivery and ground</h4><p>A queue for clearance or taxi at the departure airports. Here the delay is real, and it's growing.</p></div>
+      <div class="box warn"><h4>Prefiles that never show up</h4><p>A filed flight plan with no pilot connected. Some will connect late, and some never will.</p></div>
+      <div class="box warn"><h4>Pilots away from the keyboard</h4><p>Connected and parked, but not going anywhere for a while.</p></div>
+    </div>
+    <h3>What it does to the graph: the bars slide</h3>
+    <figure>
+      <svg viewBox="0 0 860 260" role="img" aria-label="Dark green demand sliding later">
+        <rect width="860" height="260" fill="#0b0f14"/>
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f5a623"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="13" fill="#bbb" text-anchor="middle"><text x="150" y="246">1800</text><text x="290" y="246">1900</text><text x="430" y="246">2000</text><text x="570" y="246">2100</text><text x="710" y="246">2200</text></g>
+        <rect x="110" y="170" width="80" height="60" fill="#e74c3c"/><rect x="110" y="120" width="80" height="50" fill="#2ecc40"/>
+        <rect x="250" y="190" width="80" height="40" fill="#e74c3c"/><rect x="250" y="130" width="80" height="60" fill="#2ecc40"/><rect x="250" y="60" width="80" height="70" fill="#127a2e"/>
+        <rect x="390" y="150" width="80" height="80" fill="#2ecc40"/><rect x="390" y="95" width="80" height="55" fill="none" stroke="#127a2e" stroke-width="2.5" stroke-dasharray="6 4"/>
+        <rect x="530" y="180" width="80" height="50" fill="#2ecc40"/>
+        <line x1="40" y1="110" x2="830" y2="110" stroke="#fff" stroke-width="3"/>
+        <path d="M335 80 C 365 60, 385 70, 400 88" fill="none" stroke="#f5a623" stroke-width="3" marker-end="url(#ar3)"/>
+        <g font-family="Segoe UI, Arial" font-size="14" fill="#fff">
+          <text x="250" y="40">Late flights in this hour...</text>
+          <text x="480" y="80" fill="#f3c979">...move into the next hour each refresh</text>
+          <text x="480" y="100" fill="#f3c979">until the pilots take off</text>
+        </g>
+      </svg>
+      <figcaption>The FSM can't know when a late pilot will go, so it keeps pushing them forward: about 24 minutes from now if connected and parked, 8 if taxiing. The hour that looks over the line now may look fine later, and the next hour gets worse.</figcaption>
+    </figure>
+    <div class="careful">The danger is the <b>bow wave</b>: lots of late flights all take off together and land in the same hour, on top of the flights that were on time. That hour can go far over the line with almost no warning.</div>
+    <h3>What to do</h3>
+    <ol class="steps">
+      <li><b>Look before you act.</b> Double-click the bar to list the flights. A <b>T</b> in front of the ETD means taxiing: they're on the move. A <b>P</b> means still parked, or not connected yet. <b>Flight Info</b> shows <b>Prefiled</b> for a pilot who isn't connected, or <b>Logon / Online</b> with how long they've been sitting there.</li>
+      <li><b>Ask why.</b> Message the departure airports' delivery or ground controllers. Is there a clearance or taxi queue? If yes, the delay is real and the flights <i>will</i> come, just later. If no, they're probably pilots waiting or AFK.</li>
+      <li><b>Give it 2-3 refreshes.</b> Watch where the dark green goes. If it melts away (pilots take off, or disconnect and turn cyan), do nothing. If it keeps piling up in the next hours, plan for the bow wave.</li>
+      <li><b>Count the prefiles as soft.</b> A prefile still not connected 30 minutes after its filed time probably won't fly soon. Don't build a program around those flights. If you build a GDP while lots of them are still out there, <span class="k">GDP - GAAP</span> keeps open slots for them, so you don't have to guess.</li>
+      <li><b>If you need a GDP, change one setting.</b> The default <b>Exempt All Flights Departing Within 45 Minutes</b> exempts almost every dark green flight: the FSM expects a parked pilot to leave in about 24 minutes. In the Scope tab, set it to about <span class="k">20</span> minutes. Parked late pilots then get EDCTs and are spread out. Taxiing ones stay exempt, so nobody gets called back from the runway.</li>
+      <li><b>If they are all leaving at once,</b> and the hour they land in is already full, a short <a href="#gs">Ground Stop</a> (30 minutes, small scope) holds the wave while you model a GDP.</li>
+    </ol>
+    <table>
+      <tr><th style="width:32%">What you see</th><th style="width:30%">What it probably means</th><th>What to do</th></tr>
+      <tr><td>Some dark green, the rest of the bar solid</td><td>Normal event noise</td><td>Nothing. Keep watching.</td></tr>
+      <tr><td>Dark green melting away each refresh</td><td>Pilots are taking off or giving up</td><td>Nothing. The demand is sorting itself out.</td></tr>
+      <tr><td>Dark green piling into the next hours, over the line</td><td>A bow wave is building</td><td>GDP with the exemption at about 20 min. Tell approach which hour will be heavy.</td></tr>
+      <tr><td>Lots of dark green and ground says there's a big queue</td><td>Real departure delay at the origins</td><td>The flights will come, later. Plan the GDP around them. Don't count them as no-shows.</td></tr>
+      <tr><td>Lots of dark green, most not connected</td><td>Prefiles that may never fly</td><td>Treat as soft. Consider GAAP. Don't lower the rate for them.</td></tr>
+    </table>
+  </section>
+
+  <!-- 5 -->
   <section id="timeline">
-    <h2><span class="n">4</span>Event timeline: what to do when</h2>
+    <h2><span class="n">5</span>Event timeline: what to do when</h2>
     <p class="lede">Most of the work happens <b>before</b> the rush. A GDP needs time to work: flights have to still be on the ground.</p>
     <figure>
       <svg viewBox="0 0 860 210" role="img" aria-label="Event timeline">
@@ -224,9 +276,9 @@
     </table>
   </section>
 
-  <!-- 5 -->
+  <!-- 6 -->
   <section id="decide">
-    <h2><span class="n">5</span>Do I need a program? (decision chart)</h2>
+    <h2><span class="n">6</span>Do I need a program? (decision chart)</h2>
     <p class="lede">Start at the top and follow the arrows.</p>
     <figure>
       <svg viewBox="0 0 860 560" role="img" aria-label="Decision chart">
@@ -240,7 +292,7 @@
           <line x1="650" y1="51" x2="700" y2="51" stroke="#5b6673" stroke-width="2"/><line x1="700" y1="51" x2="700" y2="108" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
           <text x="676" y="44" fill="#c9302c" font-weight="700">YES</text>
           <rect x="610" y="112" width="220" height="74" rx="12" fill="#fdecea" stroke="#c9302c" stroke-width="2"/>
-          <text x="720" y="142" font-weight="700" fill="#c9302c">GROUND STOP</text><text x="720" y="164" fill="#1d2530" font-size="13.5">Short, 30-60 min. See section 7.</text>
+          <text x="720" y="142" font-weight="700" fill="#c9302c">GROUND STOP</text><text x="720" y="164" fill="#1d2530" font-size="13.5">Short, 30-60 min. See section 8.</text>
           <line x1="390" y1="82" x2="390" y2="128" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/><text x="410" y="110" fill="#1a8f4c" font-weight="700">NO</text>
           <!-- Q2 -->
           <rect x="190" y="132" width="400" height="62" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
@@ -271,16 +323,16 @@
           <line x1="380" y1="418" x2="380" y2="462" stroke="#5b6673" stroke-width="2"/><line x1="380" y1="462" x2="530" y2="462" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
           <text x="455" y="452" fill="#1a8f4c" font-weight="700">YES</text>
           <rect x="534" y="440" width="306" height="100" rx="12" fill="#efe8fb" stroke="#6f42c1" stroke-width="2"/>
-          <text x="687" y="470" font-weight="700" fill="#6f42c1">GROUND DELAY PROGRAM</text><text x="687" y="494" fill="#1d2530" font-size="13.5">GDP - DAS, rate = the real AAR.</text><text x="687" y="514" fill="#1d2530" font-size="13.5">See sections 6 and 8.</text>
+          <text x="687" y="470" font-weight="700" fill="#6f42c1">GROUND DELAY PROGRAM</text><text x="687" y="494" fill="#1d2530" font-size="13.5">GDP - DAS, rate = the real AAR.</text><text x="687" y="514" fill="#1d2530" font-size="13.5">See sections 7 and 9.</text>
         </g>
       </svg>
       <figcaption>These are rules of thumb for VATSIM events, not hard rules. When in doubt, talk to the approach controller: they know what they can handle.</figcaption>
     </figure>
   </section>
 
-  <!-- 6 -->
+  <!-- 7 -->
   <section id="gdp">
-    <h2><span class="n">6</span>When a GDP is the answer</h2>
+    <h2><span class="n">7</span>When a GDP is the answer</h2>
     <p class="lede">A <b>Ground Delay Program</b> gives each flight a take-off time (an <b>EDCT</b>) so that they arrive at a rate the airport can handle. The waiting happens at the gate, not in a holding stack.</p>
     <div class="grid2">
       <figure>
@@ -325,9 +377,9 @@
     </table>
   </section>
 
-  <!-- 7 -->
+  <!-- 8 -->
   <section id="gs">
-    <h2><span class="n">7</span>When a Ground Stop is the answer</h2>
+    <h2><span class="n">8</span>When a Ground Stop is the answer</h2>
     <p class="lede">A <b>Ground Stop</b> is the emergency brake: <b>no</b> departures to the airport from the chosen area take off until it ends. Airborne flights keep coming.</p>
     <figure>
       <svg viewBox="0 0 860 180" role="img" aria-label="GDP versus ground stop">
@@ -356,16 +408,16 @@
     <div class="careful">Keep Ground Stops <b>short</b> (30-60 minutes) and <b>small</b> (start with your own center, <span class="k">Internal</span>, or one tier). Long stops on VATSIM make pilots give up and disconnect. When it ends, either the problem is fixed or you replace it with a GDP.</div>
   </section>
 
-  <!-- 8 -->
+  <!-- 9 -->
   <section id="howgdp">
-    <h2><span class="n">8</span>How to build a GDP, step by step</h2>
+    <h2><span class="n">9</span>How to build a GDP, step by step</h2>
     <p class="lede">You need a signed-in VATFLOW account with TMU access for the airport's ARTCC to send it. Anyone can model one to see what it would do.</p>
     <ol class="steps">
       <li><b>Open GDT mode.</b> With the airport selected on the Control Panel, choose <span class="k">View &gt; GDT Mode</span>. The <b>GDT Setup</b>, <b>GDT Map</b> and <b>GDT Bar Graph</b> open.</li>
       <li><b>Pick the type.</b> In GDT Setup, set <b>Program Type</b> to <span class="k">GDP - DAS</span>.</li>
       <li><b>Set the times (Parameters tab).</b> <b>Start</b> = the first hour over the line. <b>End</b> = when demand drops back under it. Too long a program delays flights for nothing.</li>
       <li><b>Set the rate.</b> Program Rate = what the airport can really land per hour (the AAR, or the approach controller's number). Lower rate = more delay.</li>
-      <li><b>Set the scope (Scope tab).</b> Who gets delayed. <span class="k">1stTier</span> (your center and its neighbors) is a good start. Leave <b>Exempt All Flights Departing Within 45 Minutes</b> on, so pilots about to push aren't hit.</li>
+      <li><b>Set the scope (Scope tab).</b> Who gets delayed. <span class="k">1stTier</span> (your center and its neighbors) is a good start. Leave <b>Exempt All Flights Departing Within 45 Minutes</b> on, so pilots about to push aren't hit. With lots of dark green, lower it to about 20 (see <a href="#late">section 4</a>).</li>
       <li><b>Click Model.</b> Any change turns the border red until you model again. The hatched bars on the GDT Bar Graph show the result: they should sit at or just under the line.</li>
       <li><b>Check the delays.</b> Look at the average and maximum delay. On VATSIM, aim for an average under about 30 minutes. If it's much higher, check that the rate isn't too low, and tell the event team.</li>
       <li><b>Send.</b> <b>Run Proposed</b> warns everyone it's coming (good 30-60 minutes ahead). <b>Run Actual</b> makes it real. Both open the <b>Coversheet</b>: check the numbers, pick a cause (for example volume), tick the check box and click <b>Send</b>.</li>
@@ -388,9 +440,9 @@
     <div class="tip">Once sent, the EDCTs show up everywhere in VATFLOW: the Command Center, Airport TMU, the EDST and the pilot pages. Delivery and ground controllers give pilots their EDCT from there.</div>
   </section>
 
-  <!-- 9 -->
+  <!-- 10 -->
   <section id="howgs">
-    <h2><span class="n">9</span>How to issue a Ground Stop, step by step</h2>
+    <h2><span class="n">10</span>How to issue a Ground Stop, step by step</h2>
     <ol class="steps">
       <li><b>Open GDT mode</b> (<span class="k">View &gt; GDT Mode</span>) for the airport and set <b>Program Type</b> to <span class="k">Ground Stop</span>.</li>
       <li><b>Start</b> = now. <b>End</b> = 30-60 minutes from now. You can extend it later; it's harder to undo a long one.</li>
@@ -401,9 +453,9 @@
     </ol>
   </section>
 
-  <!-- 10 -->
+  <!-- 11 -->
   <section id="during">
-    <h2><span class="n">10</span>While a program is running</h2>
+    <h2><span class="n">11</span>While a program is running</h2>
     <div class="grid3">
       <div class="box info"><h4>Look every 15-30 min</h4><p>Is the graph still near the line? Pilots connect and disconnect all the time on VATSIM.</p></div>
       <div class="box info"><h4>Compress</h4><p>When pilots with EDCTs disconnect, their slots go empty. In GDT mode, Program Type <span class="k">Compress Flights</span> moves everyone else up so the airport isn't left idle.</p></div>
@@ -414,14 +466,15 @@
     </div>
   </section>
 
-  <!-- 11 -->
+  <!-- 12 -->
   <section id="mistakes">
-    <h2><span class="n">11</span>Common mistakes</h2>
+    <h2><span class="n">12</span>Common mistakes</h2>
     <table>
       <tr><th style="width:36%">Mistake</th><th>Do this instead</th></tr>
       <tr><td>Trusting the graph without checking the AAR</td><td>Check the white line first. It must match the runways in use and the controllers on duty.</td></tr>
       <tr><td>Waiting too long to start a GDP</td><td>Decide 60-90 minutes before the peak. Once flights are airborne, a GDP can't help them.</td></tr>
       <tr><td>Reacting to the dotted outlines and dark green alone</td><td>Those numbers are soft. Give them 15-30 minutes, then look again.</td></tr>
+      <tr><td>Building a GDP with the 45-minute exemption while lots of flights are late</td><td>Those late flights all stay exempt and land as a wave. Lower the exemption to about 20 minutes.</td></tr>
       <tr><td>Setting the rate too low "just to be safe"</td><td>Every slot you take away is real delay for a real pilot. Use the honest rate, and revise if needed.</td></tr>
       <tr><td>A huge, long Ground Stop</td><td>Short and small, then a GDP if the problem lasts.</td></tr>
       <tr><td>Forgetting to purge at the end</td><td>Purge as soon as demand is back under the line.</td></tr>
@@ -429,9 +482,9 @@
     </table>
   </section>
 
-  <!-- 12 -->
+  <!-- 13 -->
   <section id="words">
-    <h2><span class="n">12</span>Words you will see</h2>
+    <h2><span class="n">13</span>Words you will see</h2>
     <table>
       <tr><th style="width:22%">Word</th><th>Plain meaning</th></tr>
       <tr><td><b>AAR</b></td><td>Airport Arrival Rate: how many airplanes can land per hour.</td></tr>
