@@ -282,6 +282,9 @@ include, ctl, causal, stats, cumStart, op}` and, for an actual GDP, `edcts`/`dla
 RSLOT: […], COMP: […]}` (read by `fsm-data.js` `record`). Purge = `cc-end` + a `free` advisory. ECR = hub `cc-edct
 {id, cs, t, dla}` (t = 0 releases the flight). The old in-page FSM window is kept as "FSM quick view".
 
+`fsm-guide.html` (Help > Event Guide, tab `vatflow-fsm-guide`) is the plain-language event guide. It names real menus and buttons
+(View > GDT Mode, Program Type, Model, Run Proposed / Run Actual, Coversheet, ECR, the colour key): rename them there too.
+
 The models in `shared/fsm-core.js` follow the FSM v8.4 algorithms (Appendix C): RBS++ queue order (exempt by ETA, then flights
 holding a slot by that slot, then the rest by `wheelArrival` = IGTA - taxi), Delay Ceiling (`delayLimit` past BETA, every GDP type),
 Remove Small CTD Change (`MIN_CTD_CHANGE_MIN`), compression open slots with an owner carrier and floor, sequential airborne holding.
