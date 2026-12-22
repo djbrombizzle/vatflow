@@ -146,7 +146,8 @@
             <text x="224" y="280" fill="#f4e04d">SWA8 <tspan fill="#fff">6</tspan></text>
             <text x="224" y="230" fill="#f4e04d">UAL9 <tspan fill="#fff">0</tspan></text>
           </g>
-          <g stroke-width="1" opacity=".7"><line x1="216" y1="362" x2="222" y2="330" stroke="#4aa8ff"/><line x1="216" y1="344" x2="222" y2="280" stroke="#f4e04d"/></g>
+          <g stroke="#5d646e"><line x1="204" y1="358" x2="198" y2="358"/><line x1="204" y1="340" x2="198" y2="340"/><line x1="204" y1="226" x2="198" y2="226"/></g>
+          <g opacity=".7"><line x1="216" y1="376" x2="222" y2="376" stroke="#4aa8ff"/><line x1="216" y1="326" x2="222" y2="326" stroke="#4aa8ff"/><line x1="216" y1="276" x2="222" y2="276" stroke="#f4e04d"/><line x1="216" y1="226" x2="222" y2="226" stroke="#f4e04d"/></g>
           <g font-family="Segoe UI, Arial" font-size="13" font-weight="700">
             <circle cx="395" cy="28" r="12" fill="#fff"/><text x="395" y="33" text-anchor="middle">A</text>
             <circle cx="60" cy="300" r="12" fill="#c8ced6"/><text x="60" y="305" text-anchor="middle">B</text>
@@ -155,12 +156,12 @@
             <circle cx="250" cy="96" r="12" fill="#9aa3ad"/><text x="250" y="101" text-anchor="middle">E</text>
           </g>
         </svg>
-        <figcaption>One meter fix timeline. Lines join each STA tag to where it really belongs when tags are pushed apart.</figcaption>
+        <figcaption>One meter fix timeline. A short line joins each tag to its exact time. When tags are crowded they are pushed apart, and the line slants to show where each one belongs.</figcaption>
       </figure>
       <div>
         <div class="box" style="margin-bottom:10px"><h4>A &middot; The header</h4><p>The fix or runway name, its <b>rate</b> (airplanes per hour it accepts), the spacing (<b>MIT</b> at a meter fix, <b>WAKE SEP</b> on a runway) and whether it is <b>METERED</b>. Click it for that timeline's menu.</p></div>
         <div class="box" style="margin-bottom:10px"><h4>B &middot; Left side: ETAs</h4><p>Where each airplane would be with no action. Callsign and type.</p></div>
-        <div class="box" style="margin-bottom:10px"><h4>C &middot; Right side: STAs</h4><p>The time TBFM assigned. The white number is the <b>delay in minutes</b>. SWA8 above: ETA 1823, STA 1829, so 6 minutes to absorb.</p></div>
+        <div class="box" style="margin-bottom:10px"><h4>C &middot; Right side: STAs</h4><p>The time TBFM assigned. The white number is the <b>delay in minutes</b>. SWA8 in the picture: ETA 1816, STA 1822, so 6 minutes to absorb.</p></div>
         <div class="box" style="margin-bottom:10px"><h4>D &middot; Green dashed line = now</h4><p>Tags move down toward it as time passes.</p></div>
         <div class="box"><h4>E &middot; Time ticks</h4><p>Every 10 minutes labelled (Zulu). Change how far ahead you see with <span class="k">WIN</span> (30-120 minutes).</p></div>
       </div>
@@ -218,7 +219,7 @@
           <g fill="none" stroke="#39d353" stroke-width="2"><circle cx="170" cy="162" r="5"/><circle cx="255" cy="165" r="5"/><circle cx="255" cy="240" r="5"/><circle cx="165" cy="238" r="5"/></g>
           <circle cx="210" cy="200" r="5" fill="#fff"/>
           <g font-family="Consolas, monospace" font-size="11">
-            <circle cx="70" cy="80" r="4" fill="#f4e04d"/><text x="78" y="72" fill="#f4e04d">SWA8</text><text x="78" y="85" fill="#f4e04d">350 460</text><text x="78" y="98" fill="#f4e04d">CHPPR 1829 6</text>
+            <circle cx="70" cy="80" r="4" fill="#f4e04d"/><text x="78" y="72" fill="#f4e04d">SWA8</text><text x="78" y="85" fill="#f4e04d">350 460</text><text x="78" y="98" fill="#f4e04d">CHPPR 1822 6</text>
             <circle cx="120" cy="140" r="4" fill="#4aa8ff"/><text x="128" y="134" fill="#4aa8ff">AAL45</text><text x="128" y="147" fill="#4aa8ff">240 410</text>
             <circle cx="330" cy="300" r="4" fill="#4aa8ff"/><text x="338" y="294" fill="#4aa8ff">DAL7</text>
           </g>
