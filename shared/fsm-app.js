@@ -333,6 +333,8 @@ function cpMenus() {
       ...UI.windows().map((w) => ({ label: w.title || w.id, chk: w.el.classList.contains("active"), act: () => w.restore() })),
     ] },
     { label: "Help", items: () => [
+      { label: "Event Guide (new tab)", act: () => window.open("fsm-guide.html", "vatflow-fsm-guide") },
+      "-",
       { label: "FSM", act: helpWindow },
       { label: "ADL Data Elements", act: adlElementsWindow },
       { label: "Show Configuration", act: configWindow },
@@ -865,6 +867,7 @@ function loadAdaptation() {
 function helpWindow(topic) {
   UI.dialog({ title: "FSM Help", w: 720, html: `<div style="max-height:62vh;overflow:auto;font:12px Tahoma,Arial;line-height:1.45">
     <h3 style="margin:2px 0 6px">Flight Schedule Monitor (VATFLOW)</h3>
+    <p style="background:#ffffe0;border:1px solid #c8c070;padding:4px 6px">New to the FSM or running an event? Open <a href="fsm-guide.html" target="vatflow-fsm-guide"><b>Help &gt; Event Guide</b></a>: what to watch, and when to use a GDP or a Ground Stop, in plain language.</p>
     <p>The FSM shows the arrival demand at an airport (a <b>data set</b>) against its arrival rate, and builds traffic management programs with the <b>Ground Delay Tools (GDT)</b>: ground delay programs (GDP: DAS, GAAP, UDP), ground stops, compression and purges. It follows the TFMS FSM User's Guide (Release 13.0). The data is the VATSIM network: an "ADL" is each refresh of the VATSIM data feed (every 30 seconds).</p>
     <h4>Getting started</h4>
     <ol><li><b>Open Data Set</b>: pick an airport (Monitored Live), choose what to open with (Time Line and Bar Graph by default), OK. Its shortcut button appears on the Control Panel; orange = selected.</li>

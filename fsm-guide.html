@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FSM Event Guide - VATFLOW</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2530; --muted: #5b6673; --line: #dde2e8;
+    --blue: #1f6feb; --green: #1a8f4c; --amber: #c27c00; --red: #c9302c; --purple: #6f42c1;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--ui); }
+  .page { max-width: 960px; margin: 0 auto; padding: 32px 22px 80px; }
+  header.hero { background: linear-gradient(135deg, #0d3b78, #1f6feb); color: #fff; border-radius: 16px; padding: 34px 32px; margin-bottom: 24px; }
+  header.hero .eyebrow { font-size: 13px; letter-spacing: .16em; text-transform: uppercase; opacity: .85; margin: 0 0 8px; }
+  header.hero h1 { margin: 0 0 10px; font-size: clamp(30px, 5vw, 44px); line-height: 1.15; }
+  header.hero p { margin: 0; max-width: 42rem; font-size: 18px; opacity: .95; }
+  nav.toc { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 22px; margin-bottom: 28px; }
+  nav.toc b { display: block; margin-bottom: 6px; }
+  nav.toc ol { margin: 0; padding-left: 22px; columns: 2; column-gap: 34px; }
+  nav.toc a { color: var(--blue); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; margin-bottom: 22px; }
+  section h2 { margin: 0 0 6px; font-size: 26px; display: flex; align-items: center; gap: 12px; }
+  section h2 .n { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 18px; display: grid; place-items: center; }
+  section .lede { color: var(--muted); margin: 0 0 16px; }
+  h3 { margin: 22px 0 8px; font-size: 19px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .box { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fbfcfd; }
+  .box h4 { margin: 0 0 6px; font-size: 17px; }
+  .box p { margin: 0; font-size: 15.5px; }
+  .ok { border-left: 6px solid var(--green); }
+  .warn { border-left: 6px solid var(--amber); }
+  .bad { border-left: 6px solid var(--red); }
+  .info { border-left: 6px solid var(--blue); }
+  .tip { background: #eef5ff; border: 1px solid #c8dcfb; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .tip::before { content: "TIP  "; font-weight: 700; color: var(--blue); letter-spacing: .06em; }
+  .careful { background: #fff6e6; border: 1px solid #f1d39a; border-radius: 12px; padding: 12px 16px; margin: 14px 0; }
+  .careful::before { content: "CAREFUL  "; font-weight: 700; color: var(--amber); letter-spacing: .06em; }
+  figure { margin: 12px 0 4px; }
+  figure svg { width: 100%; height: auto; display: block; border-radius: 10px; }
+  figcaption { font-size: 14.5px; color: var(--muted); margin-top: 6px; text-align: center; }
+  .key { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 22px; margin: 10px 0; }
+  .key div { display: flex; gap: 10px; align-items: flex-start; font-size: 15.5px; }
+  .sw { flex: none; width: 22px; height: 22px; border-radius: 4px; border: 1px solid #0003; margin-top: 2px; }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 10px 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 4px 0 12px 48px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; background: #e7effc; color: var(--blue); font-weight: 700; display: grid; place-items: center; }
+  .k { font-family: ui-monospace, Menlo, Consolas, monospace; background: #eef1f4; border: 1px solid #d5dbe1; border-radius: 5px; padding: 0 6px; font-size: .92em; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; margin: 8px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f4f7; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 700; color: #fff; }
+  .p-ok { background: var(--green); } .p-warn { background: var(--amber); } .p-bad { background: var(--red); } .p-info { background: var(--blue); }
+  .foot { text-align: center; color: var(--muted); font-size: 14px; margin-top: 30px; }
+  .back { display: inline-block; margin-bottom: 14px; color: var(--blue); text-decoration: none; font-size: 15px; }
+  @media (max-width: 760px) { .grid2, .grid3, .key { grid-template-columns: 1fr; } nav.toc ol { columns: 1; } section { padding: 20px 18px; } }
+  @media print { body { background: #fff; } section, nav.toc { break-inside: avoid; } header.hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .back { display: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back" href="fsm.html">&larr; Back to the FSM</a>
+  <header class="hero">
+    <p class="eyebrow">VATFLOW &middot; Flight Schedule Monitor</p>
+    <h1>Running an Event with the FSM</h1>
+    <p>A plain-language guide: what to look at, what the colors mean, and when to use a Ground Delay Program or a Ground Stop. No experience needed.</p>
+  </header>
+
+  <nav class="toc">
+    <b>In this guide</b>
+    <ol>
+      <li><a href="#idea">The one big idea</a></li>
+      <li><a href="#graph">Reading the Bar Graph</a></li>
+      <li><a href="#colors">What the colors mean</a></li>
+      <li><a href="#timeline">Event timeline: what to do when</a></li>
+      <li><a href="#decide">Do I need a program? (decision chart)</a></li>
+      <li><a href="#gdp">When a GDP is the answer</a></li>
+      <li><a href="#gs">When a Ground Stop is the answer</a></li>
+      <li><a href="#howgdp">How to build a GDP, step by step</a></li>
+      <li><a href="#howgs">How to issue a Ground Stop, step by step</a></li>
+      <li><a href="#during">While a program is running</a></li>
+      <li><a href="#mistakes">Common mistakes</a></li>
+      <li><a href="#words">Words you will see</a></li>
+    </ol>
+  </nav>
+
+  <!-- 1 -->
+  <section id="idea">
+    <h2><span class="n">1</span>The one big idea</h2>
+    <p class="lede">Everything in the FSM comes down to one comparison.</p>
+    <div class="grid2">
+      <div class="box info"><h4>Demand</h4><p>How many airplanes want to <b>land</b> at the airport in each hour. These are the colored bars.</p></div>
+      <div class="box info"><h4>Capacity (the AAR)</h4><p>How many airplanes the airport <b>can</b> land in an hour. This is the white line across the graph.</p></div>
+    </div>
+    <figure>
+      <svg viewBox="0 0 860 200" role="img" aria-label="Demand versus capacity">
+        <rect width="860" height="200" fill="#0b0f14"/>
+        <g font-family="Segoe UI, Arial" font-size="15" text-anchor="middle">
+          <text x="135" y="26" fill="#fff" font-weight="700">Under the line</text>
+          <text x="430" y="26" fill="#fff" font-weight="700">A little over</text>
+          <text x="725" y="26" fill="#fff" font-weight="700">Way over, for hours</text>
+          <rect x="60" y="100" width="150" height="70" fill="#2ecc40"/>
+          <rect x="355" y="72" width="150" height="98" fill="#e8a838"/>
+          <rect x="650" y="40" width="150" height="130" fill="#e74c3c"/>
+          <text x="135" y="191" fill="#7ee2a0">Fine: everyone lands on time</text>
+          <text x="430" y="191" fill="#f3c979">Short holds, speed control</text>
+          <text x="725" y="191" fill="#f39a92">Act early: a program</text>
+        </g>
+        <line x1="20" y1="88" x2="840" y2="88" stroke="#fff" stroke-width="3"/>
+        <text x="24" y="81" font-family="Segoe UI, Arial" font-size="13" fill="#fff">AAR (capacity)</text>
+      </svg>
+      <figcaption>When the bars go above the white line, more airplanes are coming than the airport can land. The extra ones have to wait somewhere.</figcaption>
+    </figure>
+    <div class="tip">The FSM's job is to help you decide <b>where</b> that wait happens. Waiting on the ground (a delay before take-off) is cheap and calm. Waiting in the air (holding) burns fuel and loads up the approach controller.</div>
+  </section>
+
+  <!-- 2 -->
+  <section id="graph">
+    <h2><span class="n">2</span>Reading the Bar Graph</h2>
+    <p class="lede">Open it from <span class="k">File &gt; Open Data Set</span>: pick the airport, then OK. The Bar Graph opens with the Time Line.</p>
+    <figure>
+      <svg viewBox="0 0 860 330" role="img" aria-label="Labelled bar graph">
+        <rect width="860" height="330" fill="#0b0f14"/>
+        <g stroke="#333"><line x1="70" y1="40" x2="70" y2="260"/><line x1="70" y1="260" x2="830" y2="260"/></g>
+        <g font-family="Segoe UI, Arial" font-size="13" fill="#bbb" text-anchor="middle">
+          <text x="125" y="282">1700</text><text x="245" y="282">1800</text><text x="365" y="282">1900</text><text x="485" y="282">2000</text><text x="605" y="282">2100</text><text x="725" y="282">2200</text>
+          <text x="40" y="264">0</text><text x="40" y="164">25</text><text x="40" y="64">50</text>
+        </g>
+        <!-- bars: black arrived, red active, green, dark green -->
+        <rect x="85" y="140" width="80" height="120" fill="#555"/><rect x="85" y="140" width="80" height="120" fill="#000" stroke="#777"/>
+        <rect x="205" y="150" width="80" height="110" fill="#e74c3c"/><rect x="205" y="120" width="80" height="30" fill="#2ecc40"/>
+        <rect x="325" y="190" width="80" height="70" fill="#e74c3c"/><rect x="325" y="90" width="80" height="100" fill="#2ecc40"/><rect x="325" y="78" width="80" height="12" fill="#127a2e"/>
+        <rect x="325" y="56" width="80" height="22" fill="none" stroke="#8ab4ff" stroke-dasharray="5 4" stroke-width="2"/>
+        <rect x="445" y="220" width="80" height="40" fill="#e74c3c"/><rect x="445" y="80" width="80" height="140" fill="#2ecc40"/>
+        <rect x="445" y="58" width="80" height="22" fill="none" stroke="#8ab4ff" stroke-dasharray="5 4" stroke-width="2"/>
+        <rect x="565" y="160" width="80" height="100" fill="#2ecc40"/><rect x="565" y="120" width="80" height="40" fill="none" stroke="#8ab4ff" stroke-dasharray="5 4" stroke-width="2"/>
+        <rect x="685" y="230" width="80" height="30" fill="#2ecc40"/><rect x="685" y="190" width="80" height="40" fill="none" stroke="#8ab4ff" stroke-dasharray="3 5" stroke-width="2"/>
+        <line x1="70" y1="120" x2="830" y2="120" stroke="#fff" stroke-width="3"/>
+        <line x1="190" y1="40" x2="190" y2="260" stroke="#f5a623" stroke-width="3"/>
+        <!-- callouts -->
+        <g font-family="Segoe UI, Arial" font-size="14" fill="#fff">
+          <circle cx="190" cy="30" r="13" fill="#f5a623"/><text x="190" y="35" text-anchor="middle" fill="#000" font-weight="700">A</text>
+          <circle cx="815" cy="104" r="13" fill="#fff"/><text x="815" y="109" text-anchor="middle" fill="#000" font-weight="700">B</text>
+          <circle cx="365" cy="300" r="13" fill="#2ecc40"/><text x="365" y="305" text-anchor="middle" fill="#000" font-weight="700">C</text>
+          <circle cx="485" cy="40" r="13" fill="#8ab4ff"/><text x="485" y="45" text-anchor="middle" fill="#000" font-weight="700">D</text>
+          <circle cx="125" cy="300" r="13" fill="#999"/><text x="125" y="305" text-anchor="middle" fill="#000" font-weight="700">E</text>
+        </g>
+      </svg>
+    </figure>
+    <div class="grid2">
+      <div class="box"><h4>A &middot; Orange line = now</h4><p>Everything to the right is the future. Bars to the left are the past.</p></div>
+      <div class="box"><h4>B &middot; White line = AAR</h4><p>The arrival rate: how many the airport can land per hour. Check that it matches the runways in use before you trust anything else.</p></div>
+      <div class="box"><h4>C &middot; One bar = one hour of arrivals</h4><p>The toolbar's <span class="k">15</span> <span class="k">30</span> <span class="k">60</span> buttons change the bar size. Use 60 to plan and 15 to see bunching.</p></div>
+      <div class="box"><h4>D &middot; Dotted outline = pilots not online yet</h4><p>The FSM's estimate of pilots who will connect later, based on past events. Far ahead it is a minimum (&ldquo;at least this many&rdquo;).</p></div>
+      <div class="box"><h4>E &middot; Each bar is sorted by arrival time</h4><p>A flight sits in the hour it is expected to <b>land</b>, not when it takes off.</p></div>
+      <div class="box"><h4>Want the names?</h4><p><b>Double-click</b> any bar to list its flights. Use the scroll bar under the graph to look further ahead.</p></div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section id="colors">
+    <h2><span class="n">3</span>What the colors mean</h2>
+    <p class="lede">The colors tell you how <b>sure</b> the FSM is about each flight, and whether a program can still move it.</p>
+    <div class="key">
+      <div><span class="sw" style="background:#000"></span><span><b>Black, Arrived.</b> Already landed. History only.</span></div>
+      <div><span class="sw" style="background:#e74c3c"></span><span><b>Red, Flight Active.</b> In the air. Its arrival time is solid, but a GDP <b>can't</b> delay it any more.</span></div>
+      <div><span class="sw" style="background:#2ecc40"></span><span><b>Light green, Dep (No CTD).</b> On the ground, not late, no delay given. A GDP <b>can</b> still delay it.</span></div>
+      <div><span class="sw" style="background:#127a2e"></span><span><b>Dark green, Dep (Past ETD).</b> On the ground and late. Its arrival time slides later each refresh until it takes off. Treat it as a soft number.</span></div>
+      <div><span class="sw" style="background:#8b5a2b"></span><span><b>Brown, Dep (CTD Issued).</b> Has a delay (EDCT) from <b>your</b> program.</span></div>
+      <div><span class="sw" style="background:#f0b400"></span><span><b>Orange, CTD Other Element.</b> Has a delay from <b>someone else's</b> program. Yours can't move it.</span></div>
+      <div><span class="sw" style="background:#ffff00"></span><span><b>Yellow, Ground Stopped.</b> Held on the ground by a Ground Stop.</span></div>
+      <div><span class="sw" style="background:#00e5ff"></span><span><b>Cyan, Cancelled.</b> Disconnected or diverted. Usually hidden.</span></div>
+    </div>
+    <figure>
+      <svg viewBox="0 0 860 120" role="img" aria-label="How sure is each color">
+        <defs><linearGradient id="sure" x1="0" x2="1"><stop offset="0" stop-color="#127a2e"/><stop offset=".45" stop-color="#2ecc40"/><stop offset="1" stop-color="#e74c3c"/></linearGradient></defs>
+        <rect width="860" height="120" fill="#fff"/>
+        <rect x="40" y="40" width="780" height="26" rx="13" fill="url(#sure)"/>
+        <g font-family="Segoe UI, Arial" font-size="15" fill="#1d2530">
+          <text x="40" y="28">Least sure</text><text x="820" y="28" text-anchor="end">Most sure</text>
+          <text x="40" y="92">Dark green + dotted outlines</text><text x="430" y="92" text-anchor="middle">Light green / brown</text><text x="820" y="92" text-anchor="end">Red (airborne)</text>
+        </g>
+      </svg>
+      <figcaption>Build your decisions on the red and light green. Expect the dark green and dotted parts to shrink or move.</figcaption>
+    </figure>
+    <div class="tip">A GDP only works on airplanes <b>still on the ground</b>. If an hour is over the line mostly with <b>red</b>, a GDP is too late for that hour: that's holding, speed control or miles-in-trail, which the center and approach controllers handle.</div>
+  </section>
+
+  <!-- 4 -->
+  <section id="timeline">
+    <h2><span class="n">4</span>Event timeline: what to do when</h2>
+    <p class="lede">Most of the work happens <b>before</b> the rush. A GDP needs time to work: flights have to still be on the ground.</p>
+    <figure>
+      <svg viewBox="0 0 860 210" role="img" aria-label="Event timeline">
+        <rect width="860" height="210" fill="#fff"/>
+        <line x1="40" y1="90" x2="830" y2="90" stroke="#9aa5b1" stroke-width="4"/>
+        <g font-family="Segoe UI, Arial" text-anchor="middle">
+          <circle cx="90" cy="90" r="16" fill="#1f6feb"/><text x="90" y="55" font-size="15" font-weight="700" fill="#1d2530">3 hours before</text>
+          <text x="90" y="125" font-size="13.5" fill="#5b6673">Open the airport</text><text x="90" y="143" font-size="13.5" fill="#5b6673">Check the AAR</text>
+          <circle cx="270" cy="90" r="16" fill="#1f6feb"/><text x="270" y="55" font-size="15" font-weight="700" fill="#1d2530">2 hours before</text>
+          <text x="270" y="125" font-size="13.5" fill="#5b6673">Watch demand build</text><text x="270" y="143" font-size="13.5" fill="#5b6673">Talk to the event team</text>
+          <circle cx="450" cy="90" r="16" fill="#c27c00"/><text x="450" y="55" font-size="15" font-weight="700" fill="#1d2530">60-90 min before</text>
+          <text x="450" y="125" font-size="13.5" fill="#5b6673">Decide: GDP or not</text><text x="450" y="143" font-size="13.5" fill="#5b6673">Model it, send it</text>
+          <circle cx="630" cy="90" r="16" fill="#c9302c"/><text x="630" y="55" font-size="15" font-weight="700" fill="#1d2530">The rush</text>
+          <text x="630" y="125" font-size="13.5" fill="#5b6673">Compress no-shows</text><text x="630" y="143" font-size="13.5" fill="#5b6673">Ground Stop if needed</text>
+          <circle cx="790" cy="90" r="16" fill="#1a8f4c"/><text x="790" y="55" font-size="15" font-weight="700" fill="#1d2530">Winding down</text>
+          <text x="790" y="125" font-size="13.5" fill="#5b6673">Purge when demand</text><text x="790" y="143" font-size="13.5" fill="#5b6673">drops under the line</text>
+        </g>
+        <text x="430" y="190" text-anchor="middle" font-family="Segoe UI, Arial" font-size="14" fill="#1d2530">Most flights to an event are 1-3 hours long, so the decision has to be made before they take off.</text>
+      </svg>
+    </figure>
+    <table>
+      <tr><th style="width:24%">When</th><th>What to do</th></tr>
+      <tr><td><b>3 hours before</b></td><td>Open the airport (<span class="k">File &gt; Open Data Set</span>). Make sure the white line (AAR) is right for the runways that will be in use. A wrong AAR makes every decision wrong.</td></tr>
+      <tr><td><b>2 hours before</b></td><td>Look at the hours of the event. Note how far over the line they are, and how much of it is solid (red, light green) versus soft (dark green, dotted). Agree with the event staff and the approach controller what rate they can really handle.</td></tr>
+      <tr><td><b>60-90 minutes before</b></td><td>Use the <a href="#decide">decision chart</a>. If a GDP is needed, build and send it now. Sent later, most of the delay has to be absorbed in the air.</td></tr>
+      <tr><td><b>During the rush</b></td><td>Check the graph every 15-30 minutes. Compress when pilots disconnect. Use a Ground Stop only for a sudden problem.</td></tr>
+      <tr><td><b>Winding down</b></td><td>When the remaining hours are back under the line, purge the program so nobody waits for nothing.</td></tr>
+    </table>
+  </section>
+
+  <!-- 5 -->
+  <section id="decide">
+    <h2><span class="n">5</span>Do I need a program? (decision chart)</h2>
+    <p class="lede">Start at the top and follow the arrows.</p>
+    <figure>
+      <svg viewBox="0 0 860 560" role="img" aria-label="Decision chart">
+        <rect width="860" height="560" fill="#fff"/>
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6673"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="15" text-anchor="middle">
+          <!-- Q1 -->
+          <rect x="170" y="20" width="480" height="62" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
+          <text x="410" y="46" font-weight="700" fill="#0d3b78">Did something suddenly go wrong?</text>
+          <text x="410" y="68" fill="#1d2530" font-size="13.5">Runway closed, storm, approach controller lost, holding full</text>
+          <line x1="650" y1="51" x2="700" y2="51" stroke="#5b6673" stroke-width="2"/><line x1="700" y1="51" x2="700" y2="108" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
+          <text x="676" y="44" fill="#c9302c" font-weight="700">YES</text>
+          <rect x="610" y="112" width="220" height="74" rx="12" fill="#fdecea" stroke="#c9302c" stroke-width="2"/>
+          <text x="720" y="142" font-weight="700" fill="#c9302c">GROUND STOP</text><text x="720" y="164" fill="#1d2530" font-size="13.5">Short, 30-60 min. See section 7.</text>
+          <line x1="390" y1="82" x2="390" y2="128" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/><text x="410" y="110" fill="#1a8f4c" font-weight="700">NO</text>
+          <!-- Q2 -->
+          <rect x="190" y="132" width="400" height="62" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
+          <text x="390" y="158" font-weight="700" fill="#0d3b78">Are the bars over the white line?</text>
+          <text x="390" y="180" fill="#1d2530" font-size="13.5">Look at the event hours</text>
+          <line x1="190" y1="163" x2="110" y2="163" stroke="#5b6673" stroke-width="2"/><line x1="110" y1="163" x2="110" y2="232" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
+          <text x="150" y="155" fill="#1a8f4c" font-weight="700">NO</text>
+          <rect x="20" y="236" width="180" height="62" rx="12" fill="#e8f6ee" stroke="#1a8f4c" stroke-width="2"/>
+          <text x="110" y="262" font-weight="700" fill="#1a8f4c">NO PROGRAM</text><text x="110" y="284" fill="#1d2530" font-size="13.5">Keep watching</text>
+          <line x1="390" y1="194" x2="390" y2="240" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/><text x="412" y="222" fill="#c9302c" font-weight="700">YES</text>
+          <!-- Q3 -->
+          <rect x="230" y="244" width="400" height="62" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
+          <text x="430" y="270" font-weight="700" fill="#0d3b78">By a lot, for a long time?</text>
+          <text x="430" y="292" fill="#1d2530" font-size="13.5">About 15% or more over, for 2 hours or more</text>
+          <line x1="630" y1="275" x2="700" y2="275" stroke="#5b6673" stroke-width="2"/><line x1="700" y1="275" x2="700" y2="340" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
+          <text x="666" y="268" fill="#1a8f4c" font-weight="700">NO</text>
+          <rect x="590" y="344" width="250" height="78" rx="12" fill="#fff6e6" stroke="#c27c00" stroke-width="2"/>
+          <text x="715" y="372" font-weight="700" fill="#c27c00">NO PROGRAM YET</text><text x="715" y="394" fill="#1d2530" font-size="13.5">Approach handles a little extra</text><text x="715" y="412" fill="#1d2530" font-size="13.5">with speed and short holds</text>
+          <line x1="430" y1="306" x2="430" y2="352" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/><text x="452" y="334" fill="#c9302c" font-weight="700">YES</text>
+          <!-- Q4 -->
+          <rect x="190" y="356" width="380" height="62" rx="12" fill="#e7effc" stroke="#1f6feb" stroke-width="2"/>
+          <text x="380" y="382" font-weight="700" fill="#0d3b78">Are most of those flights still on the ground?</text>
+          <text x="380" y="404" fill="#1d2530" font-size="13.5">Mostly green, not red</text>
+          <line x1="190" y1="387" x2="110" y2="387" stroke="#5b6673" stroke-width="2"/><line x1="110" y1="387" x2="110" y2="458" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
+          <text x="150" y="379" fill="#c9302c" font-weight="700">NO</text>
+          <rect x="20" y="462" width="260" height="80" rx="12" fill="#fdecea" stroke="#c9302c" stroke-width="2"/>
+          <text x="150" y="490" font-weight="700" fill="#c9302c">TOO LATE FOR A GDP</text><text x="150" y="512" fill="#1d2530" font-size="13.5">Holding / MIT now; a short</text><text x="150" y="530" fill="#1d2530" font-size="13.5">Ground Stop protects later hours</text>
+          <line x1="380" y1="418" x2="380" y2="462" stroke="#5b6673" stroke-width="2"/><line x1="380" y1="462" x2="530" y2="462" stroke="#5b6673" stroke-width="2" marker-end="url(#ar)"/>
+          <text x="455" y="452" fill="#1a8f4c" font-weight="700">YES</text>
+          <rect x="534" y="440" width="306" height="100" rx="12" fill="#efe8fb" stroke="#6f42c1" stroke-width="2"/>
+          <text x="687" y="470" font-weight="700" fill="#6f42c1">GROUND DELAY PROGRAM</text><text x="687" y="494" fill="#1d2530" font-size="13.5">GDP - DAS, rate = the real AAR.</text><text x="687" y="514" fill="#1d2530" font-size="13.5">See sections 6 and 8.</text>
+        </g>
+      </svg>
+      <figcaption>These are rules of thumb for VATSIM events, not hard rules. When in doubt, talk to the approach controller: they know what they can handle.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 6 -->
+  <section id="gdp">
+    <h2><span class="n">6</span>When a GDP is the answer</h2>
+    <p class="lede">A <b>Ground Delay Program</b> gives each flight a take-off time (an <b>EDCT</b>) so that they arrive at a rate the airport can handle. The waiting happens at the gate, not in a holding stack.</p>
+    <div class="grid2">
+      <figure>
+        <svg viewBox="0 0 420 220" role="img" aria-label="Without a GDP">
+          <rect width="420" height="220" fill="#0b0f14"/>
+          <rect x="40" y="130" width="60" height="70" fill="#2ecc40"/><rect x="120" y="30" width="60" height="170" fill="#2ecc40"/><rect x="200" y="20" width="60" height="180" fill="#2ecc40"/><rect x="280" y="140" width="60" height="60" fill="#2ecc40"/><rect x="360" y="180" width="40" height="20" fill="#2ecc40"/>
+          <line x1="20" y1="90" x2="410" y2="90" stroke="#fff" stroke-width="3"/>
+          <text x="210" y="214" text-anchor="middle" font-family="Segoe UI, Arial" font-size="13" fill="#f39a92">Without: two hours way over, then empty</text>
+        </svg>
+        <figcaption>Before: a big spike over the line.</figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 420 220" role="img" aria-label="With a GDP">
+          <rect width="420" height="220" fill="#0b0f14"/>
+          <rect x="40" y="130" width="60" height="70" fill="#2ecc40"/>
+          <rect x="120" y="95" width="60" height="105" fill="#8b5a2b"/><rect x="200" y="95" width="60" height="105" fill="#8b5a2b"/><rect x="280" y="95" width="60" height="105" fill="#8b5a2b"/><rect x="360" y="110" width="40" height="90" fill="#8b5a2b"/>
+          <g fill="none" stroke="#8ab4ff" stroke-dasharray="4 4" stroke-width="1.5"><rect x="120" y="30" width="60" height="170"/><rect x="200" y="20" width="60" height="180"/></g>
+          <line x1="20" y1="90" x2="410" y2="90" stroke="#fff" stroke-width="3"/>
+          <text x="210" y="214" text-anchor="middle" font-family="Segoe UI, Arial" font-size="13" fill="#7ee2a0">With: the same flights spread out under the line</text>
+        </svg>
+        <figcaption>After: brown = flights with an EDCT, moved into later hours.</figcaption>
+      </figure>
+    </div>
+    <h3>Signs you need a GDP</h3>
+    <div class="grid2">
+      <div class="box bad"><h4>Long and big</h4><p>Two or more hours in a row are about 15% or more over the white line. (AAR 40: more than about 46 an hour.)</p></div>
+      <div class="box bad"><h4>The flights are still on the ground</h4><p>The over-the-line part is mostly <b>light green</b>. These are the flights a GDP can still help.</p></div>
+      <div class="box bad"><h4>Holding would be long</h4><p>Without a program, the last flights of the peak would wait more than 15-20 minutes in the air.</p></div>
+      <div class="box bad"><h4>The approach controller asks for it</h4><p>They know how many they can really handle tonight. Use their number as the rate.</p></div>
+    </div>
+    <h3>Signs you <i>don't</i></h3>
+    <div class="grid2">
+      <div class="box ok"><h4>Only one short spike</h4><p>One hour a little over the line, with the next under. Approach soaks that up with speed control and a short hold.</p></div>
+      <div class="box ok"><h4>It's mostly soft numbers</h4><p>The over part is mostly dark green or dotted outlines. Wait 15-30 minutes and look again before acting.</p></div>
+    </div>
+    <h3>Which kind of GDP?</h3>
+    <table>
+      <tr><th style="width:22%">Program type</th><th>Use it when</th></tr>
+      <tr><td><span class="pill p-ok">GDP - DAS</span></td><td><b>Use this one for almost every event.</b> Everyone gets a fair share of the delay, and a little room is left for pilots who connect late.</td></tr>
+      <tr><td><span class="pill p-info">GDP - GAAP</span></td><td>Lots of pilots haven't connected yet (big dotted outlines). It keeps open slots for them so they don't get huge delays when they show up.</td></tr>
+      <tr><td><span class="pill p-info">GDP - UDP</span></td><td>For experienced users: reserves set slots for pop-up flights and uses a target delay. Rarely needed on VATSIM.</td></tr>
+    </table>
+  </section>
+
+  <!-- 7 -->
+  <section id="gs">
+    <h2><span class="n">7</span>When a Ground Stop is the answer</h2>
+    <p class="lede">A <b>Ground Stop</b> is the emergency brake: <b>no</b> departures to the airport from the chosen area take off until it ends. Airborne flights keep coming.</p>
+    <figure>
+      <svg viewBox="0 0 860 180" role="img" aria-label="GDP versus ground stop">
+        <rect width="860" height="180" fill="#fff"/>
+        <g font-family="Segoe UI, Arial" font-size="15">
+          <rect x="30" y="20" width="380" height="140" rx="14" fill="#efe8fb" stroke="#6f42c1" stroke-width="2"/>
+          <text x="220" y="52" text-anchor="middle" font-weight="700" fill="#6f42c1">GDP = a metering valve</text>
+          <text x="220" y="80" text-anchor="middle" fill="#1d2530">Planned ahead, for hours.</text>
+          <text x="220" y="104" text-anchor="middle" fill="#1d2530">Everyone still goes, at their own time.</text>
+          <text x="220" y="128" text-anchor="middle" fill="#1d2530">Use for: too much demand.</text>
+          <rect x="450" y="20" width="380" height="140" rx="14" fill="#fdecea" stroke="#c9302c" stroke-width="2"/>
+          <text x="640" y="52" text-anchor="middle" font-weight="700" fill="#c9302c">Ground Stop = a closed tap</text>
+          <text x="640" y="80" text-anchor="middle" fill="#1d2530">Right now, for a short time.</text>
+          <text x="640" y="104" text-anchor="middle" fill="#1d2530">Nobody in scope takes off.</text>
+          <text x="640" y="128" text-anchor="middle" fill="#1d2530">Use for: something went wrong.</text>
+        </g>
+      </svg>
+    </figure>
+    <h3>Use a Ground Stop when</h3>
+    <div class="grid2">
+      <div class="box bad"><h4>The airport suddenly can't land airplanes</h4><p>Runway closed or changed, weather at the field, a crash in the sim, a runway incursion mess.</p></div>
+      <div class="box bad"><h4>The approach controller is overwhelmed</h4><p>Holding stacks are full, or holding is past 20-30 minutes and growing.</p></div>
+      <div class="box bad"><h4>A key controller is gone</h4><p>Approach or center disconnected with nobody to take over.</p></div>
+      <div class="box bad"><h4>You need time to build a GDP</h4><p>Demand is far over and flights are taking off fast. A short stop buys 30 minutes to model a proper GDP.</p></div>
+    </div>
+    <div class="careful">Keep Ground Stops <b>short</b> (30-60 minutes) and <b>small</b> (start with your own center, <span class="k">Internal</span>, or one tier). Long stops on VATSIM make pilots give up and disconnect. When it ends, either the problem is fixed or you replace it with a GDP.</div>
+  </section>
+
+  <!-- 8 -->
+  <section id="howgdp">
+    <h2><span class="n">8</span>How to build a GDP, step by step</h2>
+    <p class="lede">You need a signed-in VATFLOW account with TMU access for the airport's ARTCC to send it. Anyone can model one to see what it would do.</p>
+    <ol class="steps">
+      <li><b>Open GDT mode.</b> With the airport selected on the Control Panel, choose <span class="k">View &gt; GDT Mode</span>. The <b>GDT Setup</b>, <b>GDT Map</b> and <b>GDT Bar Graph</b> open.</li>
+      <li><b>Pick the type.</b> In GDT Setup, set <b>Program Type</b> to <span class="k">GDP - DAS</span>.</li>
+      <li><b>Set the times (Parameters tab).</b> <b>Start</b> = the first hour over the line. <b>End</b> = when demand drops back under it. Too long a program delays flights for nothing.</li>
+      <li><b>Set the rate.</b> Program Rate = what the airport can really land per hour (the AAR, or the approach controller's number). Lower rate = more delay.</li>
+      <li><b>Set the scope (Scope tab).</b> Who gets delayed. <span class="k">1stTier</span> (your center and its neighbors) is a good start. Leave <b>Exempt All Flights Departing Within 45 Minutes</b> on, so pilots about to push aren't hit.</li>
+      <li><b>Click Model.</b> Any change turns the border red until you model again. The hatched bars on the GDT Bar Graph show the result: they should sit at or just under the line.</li>
+      <li><b>Check the delays.</b> Look at the average and maximum delay. On VATSIM, aim for an average under about 30 minutes. If it's much higher, check that the rate isn't too low, and tell the event team.</li>
+      <li><b>Send.</b> <b>Run Proposed</b> warns everyone it's coming (good 30-60 minutes ahead). <b>Run Actual</b> makes it real. Both open the <b>Coversheet</b>: check the numbers, pick a cause (for example volume), tick the check box and click <b>Send</b>.</li>
+    </ol>
+    <figure>
+      <svg viewBox="0 0 860 120" role="img" aria-label="GDP buttons in order">
+        <rect width="860" height="120" fill="#fff"/>
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6673"/></marker></defs>
+        <g font-family="Segoe UI, Arial" font-size="15" text-anchor="middle">
+          <rect x="20" y="35" width="140" height="48" rx="8" fill="#e7effc" stroke="#1f6feb"/><text x="90" y="65">GDT Mode</text>
+          <rect x="190" y="35" width="140" height="48" rx="8" fill="#e7effc" stroke="#1f6feb"/><text x="260" y="65">Set it up</text>
+          <rect x="360" y="35" width="140" height="48" rx="8" fill="#e7effc" stroke="#1f6feb"/><text x="430" y="65">Model</text>
+          <rect x="530" y="35" width="140" height="48" rx="8" fill="#fff6e6" stroke="#c27c00"/><text x="600" y="65">Run Actual</text>
+          <rect x="700" y="35" width="140" height="48" rx="8" fill="#e8f6ee" stroke="#1a8f4c"/><text x="770" y="65">Coversheet: Send</text>
+          <g stroke="#5b6673" stroke-width="2"><line x1="160" y1="59" x2="186" y2="59" marker-end="url(#ar2)"/><line x1="330" y1="59" x2="356" y2="59" marker-end="url(#ar2)"/><line x1="500" y1="59" x2="526" y2="59" marker-end="url(#ar2)"/><line x1="670" y1="59" x2="696" y2="59" marker-end="url(#ar2)"/></g>
+          <text x="430" y="108" font-size="13.5" fill="#5b6673">Model as often as you like: nothing is sent until you click Send.</text>
+        </g>
+      </svg>
+    </figure>
+    <div class="tip">Once sent, the EDCTs show up everywhere in VATFLOW: the Command Center, Airport TMU, the EDST and the pilot pages. Delivery and ground controllers give pilots their EDCT from there.</div>
+  </section>
+
+  <!-- 9 -->
+  <section id="howgs">
+    <h2><span class="n">9</span>How to issue a Ground Stop, step by step</h2>
+    <ol class="steps">
+      <li><b>Open GDT mode</b> (<span class="k">View &gt; GDT Mode</span>) for the airport and set <b>Program Type</b> to <span class="k">Ground Stop</span>.</li>
+      <li><b>Start</b> = now. <b>End</b> = 30-60 minutes from now. You can extend it later; it's harder to undo a long one.</li>
+      <li><b>Scope:</b> start small, with <span class="k">Internal</span> (your own center) or <span class="k">1stTier</span>. Keep <b>Exempt Active Flights Only</b>: airplanes already flying keep coming.</li>
+      <li><b>Model</b>, then <b>Run Actual</b>, check the Coversheet, give the reason, and <b>Send</b>.</li>
+      <li><b>Tell people.</b> Let the event staff and towers know it's on and when you'll look at it again.</li>
+      <li><b>Before it ends,</b> decide: is the problem fixed (let it expire, or <span class="k">Purge</span> early), or do you need a GDP to follow it?</li>
+    </ol>
+  </section>
+
+  <!-- 10 -->
+  <section id="during">
+    <h2><span class="n">10</span>While a program is running</h2>
+    <div class="grid3">
+      <div class="box info"><h4>Look every 15-30 min</h4><p>Is the graph still near the line? Pilots connect and disconnect all the time on VATSIM.</p></div>
+      <div class="box info"><h4>Compress</h4><p>When pilots with EDCTs disconnect, their slots go empty. In GDT mode, Program Type <span class="k">Compress Flights</span> moves everyone else up so the airport isn't left idle.</p></div>
+      <div class="box info"><h4>Revise</h4><p>If the airport can take more (or fewer) than planned, model the GDP again with the new rate and send it. That's a revision.</p></div>
+      <div class="box warn"><h4>One pilot needs a new time</h4><p>Right-click the flight on the Time Line or Flight List and choose <b>ECR</b> to change just their EDCT.</p></div>
+      <div class="box warn"><h4>Watch the red bars</h4><p>Airborne arrivals over the line mean holding soon. Warn approach early.</p></div>
+      <div class="box ok"><h4>End it</h4><p>When demand is back under the line for the rest of the event, <span class="k">Purge</span>. Never leave a program running after the rush.</p></div>
+    </div>
+  </section>
+
+  <!-- 11 -->
+  <section id="mistakes">
+    <h2><span class="n">11</span>Common mistakes</h2>
+    <table>
+      <tr><th style="width:36%">Mistake</th><th>Do this instead</th></tr>
+      <tr><td>Trusting the graph without checking the AAR</td><td>Check the white line first. It must match the runways in use and the controllers on duty.</td></tr>
+      <tr><td>Waiting too long to start a GDP</td><td>Decide 60-90 minutes before the peak. Once flights are airborne, a GDP can't help them.</td></tr>
+      <tr><td>Reacting to the dotted outlines and dark green alone</td><td>Those numbers are soft. Give them 15-30 minutes, then look again.</td></tr>
+      <tr><td>Setting the rate too low "just to be safe"</td><td>Every slot you take away is real delay for a real pilot. Use the honest rate, and revise if needed.</td></tr>
+      <tr><td>A huge, long Ground Stop</td><td>Short and small, then a GDP if the problem lasts.</td></tr>
+      <tr><td>Forgetting to purge at the end</td><td>Purge as soon as demand is back under the line.</td></tr>
+      <tr><td>Not telling anyone</td><td>Tell the event staff, towers and approach what you sent and why. The program shows on VATFLOW, but a heads-up in voice or Discord helps.</td></tr>
+    </table>
+  </section>
+
+  <!-- 12 -->
+  <section id="words">
+    <h2><span class="n">12</span>Words you will see</h2>
+    <table>
+      <tr><th style="width:22%">Word</th><th>Plain meaning</th></tr>
+      <tr><td><b>AAR</b></td><td>Airport Arrival Rate: how many airplanes can land per hour.</td></tr>
+      <tr><td><b>Demand</b></td><td>How many airplanes want to land in an hour.</td></tr>
+      <tr><td><b>GDP</b></td><td>Ground Delay Program: take-off times that spread arrivals out over several hours.</td></tr>
+      <tr><td><b>GS</b></td><td>Ground Stop: nobody in the scope takes off for a short time.</td></tr>
+      <tr><td><b>EDCT / CTD</b></td><td>The take-off time a program gives a flight. (Same thing.)</td></tr>
+      <tr><td><b>ETA / ETD</b></td><td>Estimated time of arrival / departure.</td></tr>
+      <tr><td><b>Scope</b></td><td>Which departure airports a program applies to: by center tier (Internal, 1stTier, 2ndTier, ALL) or by distance.</td></tr>
+      <tr><td><b>Exempt</b></td><td>A flight a program leaves alone, such as one already airborne or about to depart.</td></tr>
+      <tr><td><b>Compress</b></td><td>Move flights up into empty slots left by no-shows.</td></tr>
+      <tr><td><b>Purge</b></td><td>End a program and release all its EDCTs.</td></tr>
+      <tr><td><b>Pop-up</b></td><td>A flight that appears after the program was built (connected late).</td></tr>
+      <tr><td><b>MIT</b></td><td>Miles-in-trail: spacing between airplanes in the air, handled by center controllers.</td></tr>
+    </table>
+  </section>
+
+  <p class="foot">VATFLOW FSM Event Guide &middot; For VATSIM use only, not for real-world flight. More detail on each window: FSM &gt; Help &gt; FSM.</p>
+</div>
+</body>
+</html>
