@@ -40,6 +40,7 @@
   <span id="clock" class="chip"></span>
   <button id="btnTgui">TGUI ↗</button>
   <button id="btnAwd">AWD ↗</button>
+  <button id="btnGuide" title="Plain-language guide to the TGUI and PGUI (new tab)">GUIDE ?</button>
 </div>
 <div id="map"></div>
 <div id="layers"><b>LAYERS</b>
@@ -75,6 +76,7 @@ const on = (k) => document.querySelector(`#layers input[data-l="${k}"]`).checked
 
 $("btnTgui").onclick = () => window.open("tbfm-tgui.html?apt=" + APT, "vatflow-tgui-" + APT);
 $("btnAwd").onclick = () => window.open("awd.html?apt=" + APT, "vatflow-awd");
+$("btnGuide").onclick = () => window.open("tbfm-guide.html#pgui", "vatflow-tbfm-guide");
 
 const map = L.map("map", { zoomControl: true, minZoom: 4, maxZoom: 12, attributionControl: true });
 if (window.addVatflowBasemap) window.addVatflowBasemap(map);

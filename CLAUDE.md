@@ -310,6 +310,8 @@ Opened from the Command Center's TBFM menu (`openTbfm` in `shared/command-center
   by `node scripts/build-tbfm-adaptations.mjs` from the nav data (re-run it after a nav data refresh; test-tbfm checks the files are
   up to date). A meter fix's `gates` names, per STAR, the fix where that STAR's ETA is taken when it joins the meter fix without
   passing it; `gateFixFor` takes `{name, ll}` and falls back to the route point nearest the meter fix (15 nm).
+- `tbfm-guide.html` (GUIDE ? on the TGUI and PGUI, tab `vatflow-tbfm-guide`) is the plain-language guide. It names the real buttons, menu
+  items, colours, marks and access levels: change it with them.
 - Not built yet (brief phases 6–9): EDST meter list, departure scheduling, MRMS route weather flags, extended metering,
   the terminal access level.
 
