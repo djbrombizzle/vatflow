@@ -289,6 +289,8 @@ The models in `shared/fsm-core.js` follow the FSM v8.4 algorithms (Appendix C): 
 holding a slot by that slot, then the rest by `wheelArrival` = IGTA - taxi), Delay Ceiling (`delayLimit` past BETA, every GDP type),
 Remove Small CTD Change (`MIN_CTD_CHANGE_MIN`), compression open slots with an owner carrier and floor, sequential airborne holding.
 Exemption by departure time uses the flight's CTD when it has one. The Schedule-Arrival exemption (`schedArr`) stays off by default.
+No exemption by departure time by default (`exemptActiveOnly: true`, `exemptWithinMin: 0`, and `?? 0` in fsm-core): on VATSIM most ground
+flights are expected to leave within 45 minutes, so the old default exempted nearly all of them. The user sets one in Scope if wanted.
 
 ## TBFM pages (tbfm-tgui.html, tbfm-pgui.html, awd.html)
 

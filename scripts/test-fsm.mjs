@@ -306,6 +306,15 @@ t("RBS++: Delay Ceiling and Remove Small CTD Change", () => {
   assert.equal(rev(3).edct, x.etd); // 3 minutes: the new one
 });
 
+t("No exemption by departure time unless the user sets one", () => {
+  const now = S0 - HOUR;
+  const f = { cs: "AAL1", dep: "KCLE", depCenter: "ZOB", etd: now + 10 * MIN, active: false };
+  const p = { scope: { by: "Tier", centers: ["ZOB"] } };
+  assert.equal(F.exemptReason(f, p, now), "");
+  assert.equal(F.exemptReason(f, { scope: { ...p.scope, exemptWithinMin: 30 } }, now), "DEP WITHIN 30");
+  assert.equal(F.exemptReason({ ...f, active: true }, p, now), "ACTIVE");
+});
+
 t("Blanket: Now Plus protects close EDCTs; release never before the ETA; small changes kept", () => {
   const b = { start: S0, end: S0 + HOUR, rates: [4] };
   const now = S0 - 3 * HOUR;
