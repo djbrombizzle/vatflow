@@ -1,0 +1,5 @@
+/* CLOSURES (Closures/Closures.js): two keys above the zoom pad, bottom right */
+vatflow-closures { position: relative; }
+.cl-keys { position: absolute; right: 150px; bottom: 44px; display: flex; z-index: 880; }
+.cl-key { font: bold 17px monospace; color: #ffffff; background: #1b2a3a; border: 2px solid #35506b; padding: 8px 12px;
+  margin-left: 6px; }

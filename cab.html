@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Web Cab — VATFLOW</title>
+<script>
+  // the cab's code reads the airport from ?apt= (common/site.js): put the last one there before it runs
+  (function () {
+    var p = new URLSearchParams(location.search), apt = (p.get("apt") || localStorage.getItem("webcab_apt") || "KATL").toUpperCase();
+    if (!/^[A-Z0-9]{3,4}$/.test(apt)) apt = "KATL";
+    p.set("apt", apt);
+    history.replaceState(null, "", "?" + p);
+    localStorage.setItem("webcab_apt", apt);
+  })();
+</script>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="webcab/Screen/Screen.css">
+<link rel="stylesheet" href="webcab/Setup/Setup.css">
+<link rel="stylesheet" href="webcab/StripSetup/StripSetup.css">
+<link rel="stylesheet" href="webcab/Dbrite/Dbrite.css">
+<link rel="stylesheet" href="webcab/Asdex/Asdex.css">
+<link rel="stylesheet" href="webcab/Idst/Idst.css">
+<link rel="stylesheet" href="webcab/Vatsmart/Vatsmart.css">
+<link rel="stylesheet" href="webcab/AptDash/AptDash.css">
+<link rel="stylesheet" href="webcab/Ramp/Ramp.css">
+<link rel="stylesheet" href="webcab/RampMap/RampMap.css">
+<link rel="stylesheet" href="webcab/Rvr/Rvr.css">
+<link rel="stylesheet" href="webcab/Ois/Ois.css">
+<link rel="stylesheet" href="webcab/DepSeq/DepSeq.css">
+<link rel="stylesheet" href="webcab/Ids/Ids.css">
+<link rel="stylesheet" href="webcab/Closures/Closures.css">
+<link rel="stylesheet" href="webcab/TwrInfo/TwrInfo.css">
+<link rel="stylesheet" href="webcab/Clock/Clock.css">
+<link rel="stylesheet" href="webcab/Vscs/Vscs.css">
+<link rel="stylesheet" href="webcab/StripBay/StripBay.css">
+<style>
+  :root { --vatflow-nav-h: 28px; --bar-h: 36px; --amber: #e8a838; --text: #d4dde6; --muted: #8a97a3; --line: #2a3644; --panel: #0b1017;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05070a; color: var(--text); font-family: var(--mono); overflow: hidden; }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 700; }
+  body.pop #vatflowAppNav, body.pop .bar { display: none; }
+
+  .bar { position: fixed; left: 0; right: 0; top: var(--vatflow-nav-h); height: var(--bar-h); display: flex; gap: 6px; align-items: center;
+    padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 20; white-space: nowrap; overflow-x: auto; }
+  .bar b { color: var(--amber); letter-spacing: 0.14em; margin-right: 4px; }
+  .bar button, .bar input, .bar .chip { font: 12px var(--mono); color: var(--text); background: #111923; border: 1px solid var(--line); border-radius: 5px; padding: 4px 9px; }
+  .bar button { cursor: pointer; }
+  .bar button:hover { border-color: var(--amber); }
+  .bar button.on { border-color: var(--amber); color: var(--amber); }
+  .bar input { width: 64px; text-transform: uppercase; }
+  .bar .grp { display: inline-flex; gap: 0; }
+  .bar .grp button { border-radius: 0; margin-left: -1px; }
+  .bar .grp button:first-child { border-radius: 5px 0 0 5px; }
+  .bar .grp button:last-child { border-radius: 0 5px 5px 0; }
+  .bar .lbl { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .bar .spacer { flex: 1; }
+  .bar .chip { color: var(--muted); border-color: transparent; background: none; }
+
+  #main { position: fixed; left: 0; right: 0; top: calc(var(--vatflow-nav-h) + var(--bar-h)); bottom: 0; display: flex; flex-direction: column; }
+  body.pop #main { top: 0; }
+  #row { flex: 1; display: flex; min-height: 0; }
+  #info { width: 340px; flex: none; display: none; flex-direction: column; gap: 6px; padding: 6px 0 6px 6px; overflow-y: auto; }
+  body.info #info { display: flex; }
+  #grid { flex: 1; display: grid; gap: 6px; padding: 6px; min-width: 0; min-height: 0; }
+  #strips { flex: none; height: 34vh; display: none; gap: 6px; padding: 0 6px 6px; }
+  body.strips #strips { display: flex; }
+
+  /* every cab screen is drawn at its sim size and scaled to its box (fit) */
+  .fit { position: relative; overflow: hidden; background: #000; border: 1px solid #1a222c; border-radius: 3px; min-width: 0; min-height: 0; }
+  .fit > .scr { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .tile .tools { position: absolute; right: 4px; top: 4px; z-index: 5; display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+  .tile:hover .tools { opacity: 1; }
+  .tile .tools button { font: 11px var(--mono); color: var(--text); background: rgba(11, 16, 23, 0.9); border: 1px solid var(--line); border-radius: 4px;
+    padding: 2px 7px; cursor: pointer; }
+  .tile .tools button:hover { border-color: var(--amber); color: var(--amber); }
+  .bay { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .bay .sign { flex: none; height: 15%; }
+  .bay .tray { flex: 1; }
+  .bay canvas { display: block; }
+
+  .help { position: fixed; right: 8px; top: calc(var(--vatflow-nav-h) + var(--bar-h) + 8px); z-index: 30; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 10px 14px; font-size: 12px; line-height: 1.65; color: var(--muted); display: none; max-width: 420px; }
+  .help b { color: var(--text); }
+  .help.show { display: block; }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+
+<form class="bar" id="bar">
+  <b>WEB CAB</b>
+  <input id="apt" maxlength="4" spellcheck="false" autocomplete="off" aria-label="Airport ICAO">
+  <button type="submit">OPEN</button>
+  <span class="lbl">SCREENS</span>
+  <span class="grp" id="counts"></span>
+  <button type="button" id="infoBtn" title="TWR INFO, clock and VSCS">INFO</button>
+  <button type="button" id="stripsBtn" title="The three flight strip bays">STRIPS</button>
+  <button type="button" id="resetBtn" title="Put every screen back to its first app">RESET</button>
+  <span class="spacer"></span>
+  <span class="chip" id="aptName"></span>
+  <a href="cab-view.html" id="viewLink"><button type="button" title="The 3D view out of the window">3D VIEW</button></a>
+  <button type="button" id="helpBtn">?</button>
+</form>
+
+<div class="help" id="help">
+  <b>Web Cab</b>: the VATFLOW Tower Cab's console screens in the browser, no MSFS needed. Same code as the cab, live VATSIM data.<br>
+  <b>MENU</b> (bottom right of a screen) picks its app: tower and ground radar, DEP SEQ, DEP TIMER, IDS, IDST, VATSMART, demand,
+  aircraft list, ramp, RVR, OIS, closures, strip bays. Each screen keeps its choice.<br>
+  <b>POP OUT</b> (top right, on hover) opens that screen in its own window, for a second monitor.<br>
+  <b>STRIPS</b>: the three strip bays. Drag strips between bays. STRIP SYNC (TOWER SETUP app) shares them with other cabs, MSFS ones too.<br>
+  <b>IDST</b> needs your VATSIM CID in the TOWER SETUP app to issue releases.<br>
+  Radar video maps come from vNAS, through the VATFLOW hub. Advisory only: nothing is sent to pilots or CRC.
+</div>
+
+<div id="main">
+  <div id="row">
+    <div id="info"></div>
+    <div id="grid"></div>
+  </div>
+  <div id="strips"></div>
+</div>
+
+<script>window.__nativeFetch = window.fetch;</script>
+<script src="webcab/common/compat.js"></script>
+<script>
+  // compat.js replaces fetch with XMLHttpRequest for the sim's old browser; a real browser keeps its own
+  if (window.__nativeFetch) window.fetch = window.__nativeFetch;
+</script>
+<script src="webcab/common/store.js"></script>
+<script src="webcab/common/airport.js"></script>
+<script src="webcab/common/airports/KDCA.js"></script>
+<script src="webcab/common/airports/KATL.js"></script>
+<script src="webcab/common/towers.js"></script>
+<script src="webcab/common/faa-towers.js"></script>
+<script src="webcab/common/vatsim-feed.js"></script>
+<script src="webcab/common/traffic.js"></script>
+<script src="webcab/common/draw.js"></script>
+<script src="webcab/common/viewctl.js"></script>
+<script src="webcab/common/dimmer.js"></script>
+<script src="webcab/common/osm-airport.js"></script>
+<script src="webcab/common/site.js"></script>
+<script src="webcab/common/placement.js"></script>
+<script src="webcab/common/vnas.js"></script>
+<script src="webcab/common/mappicker.js"></script>
+<script src="webcab/common/strips.js"></script>
+<script src="webcab/common/strip-sync.js"></script>
+<script src="webcab/common/vatflow-hub.js"></script>
+<script src="webcab/common/vatflow-metering.js"></script>
+<script src="webcab/common/vatflow-smart.js"></script>
+<script src="webcab/common/apt-flow.js"></script>
+<script src="webcab/common/vatflow-ramp.js"></script>
+<script src="webcab/common/ramp-kdca.js"></script>
+<script src="webcab/common/ramp-airports.js"></script>
+<script src="webcab/common/ramp-data.js"></script>
+<script src="webcab/common/twr-ops.js"></script>
+<script src="webcab/common/vatflow-taxiseq.js"></script>
+<script src="webcab/common/vatflow-datis.js"></script>
+<script src="webcab/common/dep-seq.js"></script>
+<script src="webcab/common/closures.js"></script>
+<script src="webcab/Dbrite/Dbrite.js"></script>
+<script src="webcab/Asdex/Asdex.js"></script>
+<script src="webcab/Idst/Idst.js"></script>
+<script src="webcab/Vatsmart/Vatsmart.js"></script>
+<script src="webcab/AptDash/AptDash.js"></script>
+<script src="webcab/Ramp/Ramp.js"></script>
+<script src="webcab/RampMap/RampMap.js"></script>
+<script src="webcab/Rvr/Rvr.js"></script>
+<script src="webcab/Ois/Ois.js"></script>
+<script src="webcab/DepSeq/DepSeq.js"></script>
+<script src="webcab/Ids/Ids.js"></script>
+<script src="webcab/Closures/Closures.js"></script>
+<script src="webcab/Setup/Setup.js"></script>
+<script src="webcab/StripSetup/StripSetup.js"></script>
+<script src="webcab/Screen/Screen.js"></script>
+<script src="webcab/TwrInfo/TwrInfo.js"></script>
+<script src="webcab/Clock/Clock.js"></script>
+<script src="webcab/Vscs/Vscs.js"></script>
+<script src="webcab/StripBay/StripBay.js"></script>
+<script src="shared/web-cab-app.js"></script>
+<script type="module">
+  import { mountVatflowNav } from "./shared/vatflow-nav.js";
+  if (!document.body.classList.contains("pop")) mountVatflowNav(document.getElementById("vatflowAppNav"), "web-cab");
+</script>
+</body>
+</html>
