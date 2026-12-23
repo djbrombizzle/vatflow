@@ -267,6 +267,13 @@ Aircraft models: `data/models/aircraft-<class>.glb`, one per class of `CLASSES` 
 after changing a class). Never edit the GLBs by hand. The page swaps in its own materials by material name (body, tail = airline colour,
 engine, gear, window, rotor) and takes the lights from the `light_*` empties; a class whose file doesn't load keeps the simple shapes
 (`classGeometry`). Traffic waits for the models at most 8 s. test-cab-view checks each file's parts, lights, size and axes.
+Detailed models by type: `data/models/types/<TYPE>.glb` (Draco) + `index.json` (types, `alias` for codes drawn by another type's model),
+built by `blender --background --factory-startup --python scripts/blender/build-type-models.py` from `scripts/blender/aircraft-types.json`
+(overall sizes, gear, engine and door stations from the makers' airport planning documents; shapes partly estimated, per-type `sources`).
+Change a type in the JSON and rebuild; never edit the GLBs. Materials by part (body, tail, engine, metal, dark, window, seam, gear, prop).
+The page loads a type only when it is in the traffic (`typeModelCode`) and draws it while it is big enough on screen (`nearDetail`, so the
+binoculars bring it in); otherwise, or until it has loaded, the class model. The Draco decoder comes from jsDelivr at the import map's
+three.js version (`DRACO_PATH`): change both together. test-cab-view checks every type's file against the JSON (length, span, height).
 
 ## Approach page (approach.html)
 

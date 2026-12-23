@@ -1,0 +1,4057 @@
+{
+ "note": "Dimensions in metres; s = distance from the nose tip. Overall dimensions, gear, engine and door positions from the makers' airport planning documents where published; shapes read off their drawings or estimated (see sources). Built by scripts/blender/build-type-models.py.",
+ "alias": {
+  "B736": "B737",
+  "B37M": "B38M",
+  "B3XM": "B39M",
+  "A19N": "A319",
+  "A318": "A319",
+  "B762": "B763",
+  "B764": "B763",
+  "B773": "B772",
+  "B77L": "B772",
+  "B779": "B77W",
+  "A337": "A333",
+  "A338": "A339",
+  "B74S": "B744",
+  "B74R": "B744",
+  "E170": "E75L",
+  "E75S": "E75L",
+  "E195": "E190",
+  "E290": "E190",
+  "E295": "E190",
+  "BCS1": "BCS3",
+  "CRJ7": "CRJ9",
+  "CRJX": "CRJ9",
+  "MD82": "MD88",
+  "MD83": "MD88",
+  "MD90": "MD88",
+  "AT72": "AT76",
+  "AT75": "AT76",
+  "AT45": "AT76",
+  "AT46": "AT76",
+  "DH8C": "DH8D",
+  "A342": "A333",
+  "A343": "A333",
+  "A345": "A35K",
+  "A346": "A35K"
+ },
+ "types": {
+  "A320": {
+   "name": "Airbus A320",
+   "len": 37.57,
+   "span": 34.1,
+   "height": 11.76,
+   "fus": {
+    "w": 3.95,
+    "h": 4.14,
+    "nose": 7.24,
+    "tail": 10.14,
+    "tailTop": 5.07,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    11.1,
+    20.67,
+    0.29,
+    0.2
+   ],
+   "windscreen": {
+    "style": "airbus"
+   },
+   "wing": {
+    "le": 12.6,
+    "root": 6.07,
+    "tip": 1.5,
+    "sweep": 25.0,
+    "dihedral": 5.1,
+    "kink": 0.37,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "fence",
+    "h": 1.5
+   },
+   "vtail": {
+    "le": 30.96,
+    "h": 5.87,
+    "root": 4.72,
+    "tip": 1.7,
+    "sweep": 34.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 12.45,
+    "root": 3.3,
+    "tip": 1.24,
+    "sweep": 29.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 31.28,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 5.75,
+     "fwd": 3.4,
+     "d": 2.0,
+     "l": 4.4
+    }
+   ],
+   "gear": {
+    "nose": 5.07,
+    "wheelbase": 12.64,
+    "track": 7.59,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 5.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 31.9,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 15.3,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 16.1,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 6.6,
+    "last": 31.0,
+    "n": 32,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A320_family",
+    "https://aviation.hawaii.gov/wp-content/uploads/2025/06/Airbus-techdata-AC_A321_0322-2.pdf"
+   ]
+  },
+  "A319": {
+   "name": "Airbus A319",
+   "len": 33.84,
+   "span": 34.1,
+   "height": 11.76,
+   "fus": {
+    "w": 3.95,
+    "h": 4.14,
+    "nose": 7.24,
+    "tail": 9.14,
+    "tailTop": 4.57,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    9.5,
+    19.07,
+    0.29,
+    0.2
+   ],
+   "windscreen": {
+    "style": "airbus"
+   },
+   "wing": {
+    "le": 11.0,
+    "root": 6.07,
+    "tip": 1.5,
+    "sweep": 25.0,
+    "dihedral": 5.1,
+    "kink": 0.37,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "fence",
+    "h": 1.5
+   },
+   "vtail": {
+    "le": 27.23,
+    "h": 5.87,
+    "root": 4.72,
+    "tip": 1.7,
+    "sweep": 34.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 12.45,
+    "root": 3.3,
+    "tip": 1.24,
+    "sweep": 29.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 27.7,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 5.75,
+     "fwd": 3.4,
+     "d": 2.0,
+     "l": 4.4
+    }
+   ],
+   "gear": {
+    "nose": 5.07,
+    "wheelbase": 11.04,
+    "track": 7.59,
+    "mainWheels": 2,
+    "mainR": 0.45,
+    "noseR": 0.32,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 5.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 28.2,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 13.9,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 6.6,
+    "last": 27.3,
+    "n": 27,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A320_family"
+   ]
+  },
+  "A321": {
+   "name": "Airbus A321",
+   "len": 44.51,
+   "span": 34.1,
+   "height": 11.76,
+   "fus": {
+    "w": 3.95,
+    "h": 4.14,
+    "nose": 7.24,
+    "tail": 12.02,
+    "tailTop": 6.01,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    15.37,
+    24.94,
+    0.29,
+    0.2
+   ],
+   "windscreen": {
+    "style": "airbus"
+   },
+   "wing": {
+    "le": 16.87,
+    "root": 6.07,
+    "tip": 1.5,
+    "sweep": 25.0,
+    "dihedral": 5.1,
+    "kink": 0.37,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "fence",
+    "h": 1.5
+   },
+   "vtail": {
+    "le": 37.56,
+    "h": 5.87,
+    "root": 4.72,
+    "tip": 1.7,
+    "sweep": 34.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 12.45,
+    "root": 3.3,
+    "tip": 1.24,
+    "sweep": 29.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 37.94,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 5.75,
+     "fwd": 3.4,
+     "d": 2.0,
+     "l": 4.4
+    }
+   ],
+   "gear": {
+    "nose": 5.07,
+    "wheelbase": 16.9,
+    "track": 7.59,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 5.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 11.9,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 27.2,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 38.9,
+     "w": 0.86,
+     "h": 1.83
+    }
+   ],
+   "windows": {
+    "first": 6.6,
+    "last": 38.4,
+    "n": 41,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A320_family",
+    "https://aviation.hawaii.gov/wp-content/uploads/2025/06/Airbus-techdata-AC_A321_0322-2.pdf"
+   ]
+  },
+  "A20N": {
+   "name": "Airbus A320neo",
+   "len": 37.57,
+   "span": 35.8,
+   "height": 11.76,
+   "fus": {
+    "w": 3.95,
+    "h": 4.14,
+    "nose": 7.24,
+    "tail": 10.14,
+    "tailTop": 5.07,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    11.1,
+    20.67,
+    0.29,
+    0.2
+   ],
+   "windscreen": {
+    "style": "airbus"
+   },
+   "wing": {
+    "le": 12.6,
+    "root": 6.07,
+    "tip": 1.5,
+    "sweep": 25.0,
+    "dihedral": 5.1,
+    "kink": 0.37,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "sharklet",
+    "h": 2.43
+   },
+   "vtail": {
+    "le": 30.96,
+    "h": 5.87,
+    "root": 4.72,
+    "tip": 1.7,
+    "sweep": 34.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 12.45,
+    "root": 3.3,
+    "tip": 1.24,
+    "sweep": 29.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 31.28,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 5.75,
+     "fwd": 3.5,
+     "d": 2.4,
+     "l": 5.0,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 5.07,
+    "wheelbase": 12.64,
+    "track": 7.59,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 5.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 31.9,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 15.3,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 16.1,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 6.6,
+    "last": 31.0,
+    "n": 32,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A320neo_family",
+    "https://aviation.hawaii.gov/wp-content/uploads/2025/06/Airbus-techdata-AC_A321_0322-2.pdf"
+   ]
+  },
+  "A21N": {
+   "name": "Airbus A321neo",
+   "len": 44.51,
+   "span": 35.8,
+   "height": 11.76,
+   "fus": {
+    "w": 3.95,
+    "h": 4.14,
+    "nose": 7.24,
+    "tail": 12.02,
+    "tailTop": 6.01,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    15.37,
+    24.94,
+    0.29,
+    0.2
+   ],
+   "windscreen": {
+    "style": "airbus"
+   },
+   "wing": {
+    "le": 16.87,
+    "root": 6.07,
+    "tip": 1.5,
+    "sweep": 25.0,
+    "dihedral": 5.1,
+    "kink": 0.37,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "sharklet",
+    "h": 2.43
+   },
+   "vtail": {
+    "le": 37.56,
+    "h": 5.87,
+    "root": 4.72,
+    "tip": 1.7,
+    "sweep": 34.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 12.45,
+    "root": 3.3,
+    "tip": 1.24,
+    "sweep": 29.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 37.94,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 5.75,
+     "fwd": 3.5,
+     "d": 2.4,
+     "l": 5.0,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 5.07,
+    "wheelbase": 16.9,
+    "track": 7.59,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 5.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 11.9,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 27.2,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 38.9,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 19.6,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 20.4,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 6.6,
+    "last": 38.4,
+    "n": 41,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A320neo_family",
+    "https://aviation.hawaii.gov/wp-content/uploads/2025/06/Airbus-techdata-AC_A321_0322-2.pdf"
+   ]
+  },
+  "B737": {
+   "name": "Boeing 737-700",
+   "len": 33.63,
+   "span": 35.79,
+   "height": 12.57,
+   "fus": {
+    "w": 3.76,
+    "h": 4.01,
+    "nose": 7.02,
+    "tail": 9.08,
+    "tailTop": 4.54,
+    "tipZ": 0.36,
+    "noseTop": 1.25,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    10.58,
+    20.53,
+    0.28,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 12.08,
+    "root": 6.45,
+    "tip": 1.6,
+    "sweep": 25.02,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 2.49
+   },
+   "vtail": {
+    "le": 26.19,
+    "h": 7.2,
+    "root": 4.88,
+    "tip": 1.3,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 14.35,
+    "root": 4.3,
+    "tip": 1.6,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 26.05,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.83,
+     "fwd": 3.34,
+     "d": 1.85,
+     "l": 3.5,
+     "flatBottom": true,
+     "drop": 0.78
+    }
+   ],
+   "gear": {
+    "nose": 4.09,
+    "wheelbase": 12.6,
+    "track": 5.72,
+    "mainWheels": 2,
+    "mainR": 0.45,
+    "noseR": 0.32,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.4,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 27.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 14.0,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.6,
+    "last": 27.0,
+    "n": 26,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://archive.aoe.vt.edu/mason/Mason_f/B737.pdf",
+    "https://en.wikipedia.org/wiki/Boeing_737_Next_Generation"
+   ]
+  },
+  "B738": {
+   "name": "Boeing 737-800",
+   "len": 39.47,
+   "span": 35.79,
+   "height": 12.55,
+   "fus": {
+    "w": 3.76,
+    "h": 4.01,
+    "nose": 7.02,
+    "tail": 10.66,
+    "tailTop": 5.33,
+    "tipZ": 0.36,
+    "noseTop": 1.25,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    13.6,
+    23.55,
+    0.28,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 15.1,
+    "root": 6.45,
+    "tip": 1.6,
+    "sweep": 25.02,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 2.49
+   },
+   "vtail": {
+    "le": 32.03,
+    "h": 7.2,
+    "root": 4.88,
+    "tip": 1.3,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 14.35,
+    "root": 4.3,
+    "tip": 1.6,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 31.66,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.83,
+     "fwd": 3.34,
+     "d": 1.85,
+     "l": 3.5,
+     "flatBottom": true,
+     "drop": 0.78
+    }
+   ],
+   "gear": {
+    "nose": 4.09,
+    "wheelbase": 15.6,
+    "track": 5.72,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.4,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 32.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 16.6,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 17.4,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.6,
+    "last": 32.6,
+    "n": 32,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://archive.aoe.vt.edu/mason/Mason_f/B737.pdf",
+    "https://en.wikipedia.org/wiki/Boeing_737_Next_Generation"
+   ]
+  },
+  "B739": {
+   "name": "Boeing 737-900ER",
+   "len": 42.11,
+   "span": 35.79,
+   "height": 12.55,
+   "fus": {
+    "w": 3.76,
+    "h": 4.01,
+    "nose": 7.02,
+    "tail": 11.37,
+    "tailTop": 5.68,
+    "tipZ": 0.36,
+    "noseTop": 1.25,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    14.97,
+    24.92,
+    0.28,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 16.47,
+    "root": 6.45,
+    "tip": 1.6,
+    "sweep": 25.02,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 2.49
+   },
+   "vtail": {
+    "le": 34.67,
+    "h": 7.2,
+    "root": 4.88,
+    "tip": 1.3,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 14.35,
+    "root": 4.3,
+    "tip": 1.6,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 34.19,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.83,
+     "fwd": 3.34,
+     "d": 1.85,
+     "l": 3.5,
+     "flatBottom": true,
+     "drop": 0.78
+    }
+   ],
+   "gear": {
+    "nose": 4.09,
+    "wheelbase": 17.17,
+    "track": 5.72,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.4,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 35.2,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 18.0,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 18.8,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.6,
+    "last": 35.2,
+    "n": 35,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://archive.aoe.vt.edu/mason/Mason_f/B737.pdf",
+    "https://en.wikipedia.org/wiki/Boeing_737_Next_Generation"
+   ]
+  },
+  "B38M": {
+   "name": "Boeing 737 MAX 8",
+   "len": 39.52,
+   "span": 35.92,
+   "height": 12.29,
+   "fus": {
+    "w": 3.76,
+    "h": 4.01,
+    "nose": 7.02,
+    "tail": 10.67,
+    "tailTop": 5.34,
+    "tipZ": 0.36,
+    "noseTop": 1.25,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    13.6,
+    23.55,
+    0.28,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 15.1,
+    "root": 6.45,
+    "tip": 1.6,
+    "sweep": 25.02,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "scimitar",
+    "h": 2.9
+   },
+   "vtail": {
+    "le": 32.08,
+    "h": 7.2,
+    "root": 4.88,
+    "tip": 1.3,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 14.35,
+    "root": 4.3,
+    "tip": 1.6,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 31.7,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.83,
+     "fwd": 3.9,
+     "d": 2.05,
+     "l": 4.0,
+     "chevrons": true,
+     "blades": 18,
+     "drop": 0.86
+    }
+   ],
+   "gear": {
+    "nose": 4.09,
+    "wheelbase": 15.6,
+    "track": 5.72,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.4,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 32.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 16.6,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 17.4,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.6,
+    "last": 32.6,
+    "n": 32,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Boeing_737_MAX"
+   ]
+  },
+  "B39M": {
+   "name": "Boeing 737 MAX 9",
+   "len": 42.16,
+   "span": 35.92,
+   "height": 12.29,
+   "fus": {
+    "w": 3.76,
+    "h": 4.01,
+    "nose": 7.02,
+    "tail": 11.38,
+    "tailTop": 5.69,
+    "tipZ": 0.36,
+    "noseTop": 1.25,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    14.97,
+    24.92,
+    0.28,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 16.47,
+    "root": 6.45,
+    "tip": 1.6,
+    "sweep": 25.02,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "scimitar",
+    "h": 2.9
+   },
+   "vtail": {
+    "le": 34.72,
+    "h": 7.2,
+    "root": 4.88,
+    "tip": 1.3,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 14.35,
+    "root": 4.3,
+    "tip": 1.6,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 34.24,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.83,
+     "fwd": 3.9,
+     "d": 2.05,
+     "l": 4.0,
+     "chevrons": true,
+     "blades": 18,
+     "drop": 0.86
+    }
+   ],
+   "gear": {
+    "nose": 4.09,
+    "wheelbase": 17.17,
+    "track": 5.72,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.4,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 35.2,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 18.0,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 18.8,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.6,
+    "last": 35.2,
+    "n": 35,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Boeing_737_MAX"
+   ]
+  },
+  "B752": {
+   "name": "Boeing 757-200",
+   "len": 47.32,
+   "span": 41.1,
+   "height": 13.56,
+   "fus": {
+    "w": 3.76,
+    "h": 4.1,
+    "nose": 7.17,
+    "tail": 12.78,
+    "tailTop": 6.39,
+    "tipZ": 0.3,
+    "noseTop": 1.36,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    15.5,
+    27.2,
+    0.29,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 17.0,
+    "root": 8.2,
+    "tip": 1.75,
+    "sweep": 25.0,
+    "dihedral": 5.0,
+    "kink": 0.36,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 2.4
+   },
+   "vtail": {
+    "le": 39.14,
+    "h": 7.2,
+    "root": 5.76,
+    "tip": 2.0,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 15.21,
+    "root": 4.6,
+    "tip": 1.5,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 38.76,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 6.6,
+     "fwd": 3.4,
+     "d": 2.2,
+     "l": 5.3
+    }
+   ],
+   "gear": {
+    "nose": 3.6,
+    "wheelbase": 18.29,
+    "track": 7.32,
+    "mainWheels": 4,
+    "mainR": 0.64,
+    "noseR": 0.45,
+    "bogie": 1.66
+   },
+   "doors": [
+    {
+     "s": 4.1,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 11.8,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 42.0,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 19.6,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 20.4,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.8,
+    "last": 41.0,
+    "n": 40,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Boeing_757"
+   ]
+  },
+  "B753": {
+   "name": "Boeing 757-300",
+   "len": 54.43,
+   "span": 38.05,
+   "height": 13.56,
+   "fus": {
+    "w": 3.76,
+    "h": 4.1,
+    "nose": 7.17,
+    "tail": 13.61,
+    "tailTop": 6.8,
+    "tipZ": 0.3,
+    "noseTop": 1.36,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    18.9,
+    30.6,
+    0.29,
+    0.19
+   ],
+   "windscreen": {
+    "style": "boeing"
+   },
+   "wing": {
+    "le": 20.4,
+    "root": 8.2,
+    "tip": 1.75,
+    "sweep": 25.0,
+    "dihedral": 5.0,
+    "kink": 0.36,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 2.4
+   },
+   "vtail": {
+    "le": 45.95,
+    "h": 7.2,
+    "root": 5.76,
+    "tip": 2.0,
+    "sweep": 35.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 15.21,
+    "root": 4.6,
+    "tip": 1.5,
+    "sweep": 30.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 45.58,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 6.6,
+     "fwd": 3.4,
+     "d": 2.2,
+     "l": 5.3
+    }
+   ],
+   "gear": {
+    "nose": 3.6,
+    "wheelbase": 22.35,
+    "track": 7.32,
+    "mainWheels": 4,
+    "mainR": 0.64,
+    "noseR": 0.45,
+    "bogie": 1.66
+   },
+   "doors": [
+    {
+     "s": 4.1,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 11.8,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 30.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 49.1,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 23.0,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 23.8,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.8,
+    "last": 48.0,
+    "n": 48,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Boeing_757"
+   ]
+  },
+  "BCS3": {
+   "name": "Airbus A220-300",
+   "len": 38.71,
+   "span": 35.1,
+   "height": 11.5,
+   "fus": {
+    "w": 3.7,
+    "h": 3.55,
+    "nose": 6.21,
+    "tail": 10.45,
+    "tailTop": 5.23,
+    "tipZ": 0.36,
+    "noseTop": 1.24,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    13.1,
+    22.1,
+    0.25,
+    0.19
+   ],
+   "windscreen": {
+    "style": "regional"
+   },
+   "wing": {
+    "le": 14.6,
+    "root": 5.5,
+    "tip": 1.3,
+    "sweep": 25.0,
+    "dihedral": 5.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "sharklet",
+    "h": 1.5
+   },
+   "vtail": {
+    "le": 31.37,
+    "h": 6.0,
+    "root": 4.4,
+    "tip": 1.8,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 11.8,
+    "root": 3.3,
+    "tip": 1.1,
+    "sweep": 30.0,
+    "dihedral": 8.0,
+    "pos": "fus",
+    "le": 32.38,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 5.3,
+     "fwd": 2.9,
+     "d": 2.2,
+     "l": 4.3,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 4.4,
+    "wheelbase": 15.6,
+    "track": 6.7,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 4.3,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 33.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 16.02,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 17.02,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.9,
+    "last": 29.3,
+    "n": 34,
+    "w": 0.28,
+    "h": 0.41,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A220"
+   ]
+  },
+  "E75L": {
+   "name": "Embraer 175",
+   "len": 31.68,
+   "span": 28.65,
+   "height": 9.86,
+   "fus": {
+    "w": 3.01,
+    "h": 3.35,
+    "nose": 5.86,
+    "tail": 9.5,
+    "tailTop": 4.75,
+    "tipZ": 0.38,
+    "noseTop": 1.1,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    11.1,
+    19.6,
+    0.23,
+    0.15
+   ],
+   "windscreen": {
+    "style": "regional"
+   },
+   "wing": {
+    "le": 12.6,
+    "root": 5.0,
+    "tip": 1.1,
+    "sweep": 23.5,
+    "dihedral": 5.5,
+    "kink": 0.35,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 1.4
+   },
+   "vtail": {
+    "le": 25.45,
+    "h": 5.0,
+    "root": 3.68,
+    "tip": 1.6,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 10.0,
+    "root": 2.8,
+    "tip": 1.0,
+    "sweep": 30.0,
+    "dihedral": 8.0,
+    "pos": "fus",
+    "le": 26.35,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.4,
+     "fwd": 2.3,
+     "d": 1.62,
+     "l": 3.6
+    }
+   ],
+   "gear": {
+    "nose": 3.5,
+    "wheelbase": 13.4,
+    "track": 5.94,
+    "mainWheels": 2,
+    "mainR": 0.45,
+    "noseR": 0.32,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 26.4,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 14.35,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.57,
+    "last": 23.13,
+    "n": 22,
+    "w": 0.27,
+    "h": 0.38,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Embraer_E-Jet_family"
+   ]
+  },
+  "E190": {
+   "name": "Embraer 190",
+   "len": 36.24,
+   "span": 28.72,
+   "height": 10.57,
+   "fus": {
+    "w": 3.01,
+    "h": 3.35,
+    "nose": 5.86,
+    "tail": 10.87,
+    "tailTop": 5.44,
+    "tipZ": 0.38,
+    "noseTop": 1.1,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    13.1,
+    21.6,
+    0.23,
+    0.15
+   ],
+   "windscreen": {
+    "style": "regional"
+   },
+   "wing": {
+    "le": 14.6,
+    "root": 5.0,
+    "tip": 1.1,
+    "sweep": 23.5,
+    "dihedral": 5.5,
+    "kink": 0.35,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 1.3
+   },
+   "vtail": {
+    "le": 30.01,
+    "h": 5.0,
+    "root": 3.68,
+    "tip": 1.6,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 10.0,
+    "root": 2.8,
+    "tip": 1.0,
+    "sweep": 30.0,
+    "dihedral": 8.0,
+    "pos": "fus",
+    "le": 30.73,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.4,
+     "fwd": 2.3,
+     "d": 1.75,
+     "l": 3.6
+    }
+   ],
+   "gear": {
+    "nose": 3.5,
+    "wheelbase": 14.5,
+    "track": 5.94,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 30.9,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 16.35,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 5.57,
+    "last": 26.46,
+    "n": 26,
+    "w": 0.27,
+    "h": 0.38,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Embraer_E-Jet_family"
+   ]
+  },
+  "CRJ9": {
+   "name": "Bombardier CRJ900",
+   "len": 36.4,
+   "span": 24.85,
+   "height": 7.51,
+   "fus": {
+    "w": 2.69,
+    "h": 2.69,
+    "nose": 5.0,
+    "tail": 10.19,
+    "tailTop": 5.1,
+    "tipZ": 0.42,
+    "noseTop": 1.24,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    16.4,
+    24.8,
+    0.19,
+    0.13
+   ],
+   "windscreen": {
+    "style": "regional"
+   },
+   "wing": {
+    "le": 17.9,
+    "root": 4.9,
+    "tip": 1.1,
+    "sweep": 26.9,
+    "dihedral": 4.5,
+    "kink": 0.3,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "canted",
+    "h": 1.2
+   },
+   "vtail": {
+    "le": 29.59,
+    "h": 4.3,
+    "root": 4.5,
+    "tip": 2.5,
+    "sweep": 40.0,
+    "dorsal": 0.25
+   },
+   "htail": {
+    "span": 8.5,
+    "root": 2.5,
+    "tip": 1.1,
+    "sweep": 32.0,
+    "dihedral": 0.0,
+    "pos": "t",
+    "le": 31.32,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "rear",
+     "s": 26.93,
+     "d": 1.55,
+     "l": 3.3,
+     "gap": 0.48,
+     "z": 0.12
+    }
+   ],
+   "gear": {
+    "nose": 2.5,
+    "wheelbase": 17.3,
+    "track": 4.0,
+    "mainWheels": 2,
+    "mainR": 0.56,
+    "noseR": 0.39,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.0,
+     "w": 0.75,
+     "h": 1.65
+    },
+    {
+     "s": 19.11,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 20.11,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 4.75,
+    "last": 27.23,
+    "n": 26,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Bombardier_CRJ700_series"
+   ]
+  },
+  "MD88": {
+   "name": "McDonnell Douglas MD-88",
+   "len": 45.06,
+   "span": 32.87,
+   "height": 9.02,
+   "fus": {
+    "w": 3.34,
+    "h": 3.61,
+    "nose": 6.32,
+    "tail": 11.27,
+    "tailTop": 5.63,
+    "tipZ": 0.4,
+    "noseTop": 1.04,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    19.0,
+    29.5,
+    0.25,
+    0.17
+   ],
+   "windscreen": {
+    "style": "mdd"
+   },
+   "wing": {
+    "le": 20.5,
+    "root": 7.0,
+    "tip": 1.4,
+    "sweep": 24.5,
+    "dihedral": 3.0,
+    "kink": 0.0,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "none"
+   },
+   "vtail": {
+    "le": 35.73,
+    "h": 5.0,
+    "root": 6.0,
+    "tip": 3.5,
+    "sweep": 45.0,
+    "dorsal": 0.25
+   },
+   "htail": {
+    "span": 12.24,
+    "root": 3.5,
+    "tip": 1.4,
+    "sweep": 30.0,
+    "dihedral": 0.0,
+    "pos": "t",
+    "le": 38.18,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "rear",
+     "s": 32.06,
+     "d": 1.5,
+     "l": 6.5,
+     "gap": 0.48,
+     "z": 0.12,
+     "cowl": 0.92,
+     "blades": 0
+    }
+   ],
+   "gear": {
+    "nose": 2.9,
+    "wheelbase": 22.07,
+    "track": 5.08,
+    "mainWheels": 2,
+    "mainR": 0.64,
+    "noseR": 0.45,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.6,
+     "w": 0.86,
+     "h": 1.83
+    },
+    {
+     "s": 22.45,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    },
+    {
+     "s": 23.45,
+     "w": 0.51,
+     "h": 0.97,
+     "zf": 0.42,
+     "window": false
+    }
+   ],
+   "windows": {
+    "first": 6.0,
+    "last": 34.92,
+    "n": 34,
+    "w": 0.25,
+    "h": 0.33,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/McDonnell_Douglas_MD-80"
+   ]
+  },
+  "DH8D": {
+   "name": "De Havilland Dash 8-400",
+   "len": 32.81,
+   "span": 28.42,
+   "height": 8.34,
+   "fus": {
+    "w": 2.69,
+    "h": 2.69,
+    "nose": 4.71,
+    "tail": 9.84,
+    "tailTop": 4.92,
+    "tipZ": 0.4,
+    "noseTop": 1.2,
+    "noseBot": 0.85,
+    "noseW": 0.96,
+    "tailTopZ": 0.25,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "windscreen": {
+    "style": "turboprop"
+   },
+   "wing": {
+    "le": 13.5,
+    "root": 3.0,
+    "tip": 1.4,
+    "sweep": 2.0,
+    "dihedral": 2.5,
+    "kink": 0.0,
+    "pos": "high",
+    "t_root": 0.17,
+    "t_tip": 0.14
+   },
+   "winglet": {
+    "type": "none"
+   },
+   "vtail": {
+    "le": 26.55,
+    "h": 4.6,
+    "root": 4.5,
+    "tip": 2.6,
+    "sweep": 33.0,
+    "dorsal": 0.25
+   },
+   "htail": {
+    "span": 8.7,
+    "root": 2.2,
+    "tip": 1.3,
+    "sweep": 12.0,
+    "dihedral": 0.0,
+    "pos": "t",
+    "le": 28.31,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.2,
+     "fwd": 1.56,
+     "d": 1.3,
+     "l": 8.0,
+     "prop": 4.11,
+     "blades": 6
+    }
+   ],
+   "gear": {
+    "nose": 2.62,
+    "wheelbase": 13.94,
+    "track": 8.79,
+    "mainWheels": 2,
+    "mainR": 0.42,
+    "noseR": 0.29,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 3.2,
+     "w": 0.75,
+     "h": 1.65
+    },
+    {
+     "s": 27.5,
+     "w": 0.75,
+     "h": 1.65
+    }
+   ],
+   "windows": {
+    "first": 4.47,
+    "last": 23.95,
+    "n": 23,
+    "w": 0.32,
+    "h": 0.42,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/De_Havilland_Canada_Dash_8"
+   ]
+  },
+  "AT76": {
+   "name": "ATR 72-600",
+   "len": 27.17,
+   "span": 27.05,
+   "height": 7.65,
+   "fus": {
+    "w": 2.865,
+    "h": 2.6,
+    "nose": 4.55,
+    "tail": 8.15,
+    "tailTop": 4.08,
+    "tipZ": 0.38,
+    "noseTop": 1.1,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.28,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "windscreen": {
+    "style": "turboprop"
+   },
+   "wing": {
+    "le": 10.9,
+    "root": 2.57,
+    "tip": 1.4,
+    "sweep": 2.0,
+    "dihedral": 2.5,
+    "kink": 0.0,
+    "pos": "high",
+    "t_root": 0.17,
+    "t_tip": 0.14
+   },
+   "winglet": {
+    "type": "none"
+   },
+   "vtail": {
+    "le": 21.37,
+    "h": 4.0,
+    "root": 4.0,
+    "tip": 2.4,
+    "sweep": 35.0,
+    "dorsal": 0.25
+   },
+   "htail": {
+    "span": 7.31,
+    "root": 1.9,
+    "tip": 1.1,
+    "sweep": 8.0,
+    "dihedral": 0.0,
+    "pos": "t",
+    "le": 23.33,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 4.1,
+     "fwd": 1.32,
+     "d": 1.1,
+     "l": 4.5,
+     "prop": 3.93,
+     "blades": 6
+    }
+   ],
+   "gear": {
+    "nose": 2.17,
+    "wheelbase": 10.77,
+    "track": 4.1,
+    "mainWheels": 2,
+    "mainR": 0.42,
+    "noseR": 0.29,
+    "bogie": 0
+   },
+   "doors": [
+    {
+     "s": 23.0,
+     "w": 0.75,
+     "h": 1.65
+    }
+   ],
+   "windows": {
+    "first": 4.32,
+    "last": 19.83,
+    "n": 21,
+    "w": 0.26,
+    "h": 0.38,
+    "z": 0.58,
+    "floor": 0.3
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/ATR_72"
+   ]
+  },
+  "B763": {
+   "name": "Boeing 767-300ER",
+   "len": 54.94,
+   "span": 47.57,
+   "height": 15.85,
+   "fus": {
+    "w": 5.03,
+    "h": 5.41,
+    "nose": 9.47,
+    "tail": 13.73,
+    "tailTop": 6.87,
+    "tipZ": 0.34,
+    "noseTop": 1.24,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.36,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    17.4,
+    29.5,
+    0.38,
+    0.25
+   ],
+   "windscreen": {
+    "style": "boeing",
+    "scale": 1.35
+   },
+   "wing": {
+    "le": 18.9,
+    "root": 8.6,
+    "tip": 2.29,
+    "sweep": 31.5,
+    "dihedral": 6.0,
+    "kink": 0.36,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "blended",
+    "h": 3.4
+   },
+   "vtail": {
+    "le": 44.23,
+    "h": 8.5,
+    "root": 6.4,
+    "tip": 2.7,
+    "sweep": 39.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 18.62,
+    "root": 5.0,
+    "tip": 1.6,
+    "sweep": 34.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 45.49,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 7.92,
+     "fwd": 3.89,
+     "d": 2.7,
+     "l": 4.6
+    }
+   ],
+   "gear": {
+    "nose": 4.55,
+    "wheelbase": 22.76,
+    "track": 9.3,
+    "mainWheels": 4,
+    "mainR": 0.64,
+    "noseR": 0.45,
+    "bogie": 1.66
+   },
+   "doors": [
+    {
+     "s": 5.7,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 15.96,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 42.55,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 7.2,
+    "last": 41.55,
+    "n": 43,
+    "w": 0.25,
+    "h": 0.33,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/767_REV_K.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_767"
+   ]
+  },
+  "B772": {
+   "name": "Boeing 777-200ER",
+   "len": 63.73,
+   "span": 60.93,
+   "height": 18.6,
+   "fus": {
+    "w": 6.2,
+    "h": 6.2,
+    "nose": 10.85,
+    "tail": 15.93,
+    "tailTop": 7.97,
+    "tipZ": 0.35,
+    "noseTop": 1.2,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.34,
+    "tailBotZ": 0.16,
+    "tailW": 0.07,
+    "blade": true
+   },
+   "fairing": [
+    20.08,
+    35.58,
+    0.43,
+    0.31
+   ],
+   "windscreen": {
+    "style": "boeing",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 21.58,
+    "root": 12.0,
+    "tip": 2.12,
+    "sweep": 31.6,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "none"
+   },
+   "vtail": {
+    "le": 51.55,
+    "h": 9.6,
+    "root": 8.0,
+    "tip": 3.3,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 21.53,
+    "root": 6.0,
+    "tip": 2.0,
+    "sweep": 32.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 52.48,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.61,
+     "fwd": 6.04,
+     "d": 3.9,
+     "l": 7.0,
+     "blades": 22
+    }
+   ],
+   "gear": {
+    "nose": 5.89,
+    "wheelbase": 25.88,
+    "track": 10.97,
+    "mainWheels": 6,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 3.62
+   },
+   "doors": [
+    {
+     "s": 6.75,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 17.07,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 36.33,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 49.54,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 7.9,
+    "last": 48.54,
+    "n": 50,
+    "w": 0.25,
+    "h": 0.38,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/777-200-200ER-300_Rev_E.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_777"
+   ]
+  },
+  "B77W": {
+   "name": "Boeing 777-300ER",
+   "len": 73.86,
+   "span": 64.8,
+   "height": 18.5,
+   "fus": {
+    "w": 6.2,
+    "h": 6.2,
+    "nose": 10.85,
+    "tail": 18.46,
+    "tailTop": 9.23,
+    "tipZ": 0.35,
+    "noseTop": 1.2,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.34,
+    "tailBotZ": 0.16,
+    "tailW": 0.07,
+    "blade": true
+   },
+   "fairing": [
+    25.39,
+    40.89,
+    0.43,
+    0.31
+   ],
+   "windscreen": {
+    "style": "boeing",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 26.89,
+    "root": 12.0,
+    "tip": 0.61,
+    "sweep": 31.6,
+    "dihedral": 6.0,
+    "kink": 0.31,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "raked",
+    "rake": 3.9
+   },
+   "vtail": {
+    "le": 61.76,
+    "h": 9.5,
+    "root": 8.0,
+    "tip": 3.3,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 21.53,
+    "root": 6.0,
+    "tip": 2.0,
+    "sweep": 32.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 62.21,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.61,
+     "fwd": 5.77,
+     "d": 4.0,
+     "l": 7.3,
+     "blades": 22
+    }
+   ],
+   "gear": {
+    "nose": 5.89,
+    "wheelbase": 31.22,
+    "track": 10.97,
+    "mainWheels": 6,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 3.62
+   },
+   "doors": [
+    {
+     "s": 6.74,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 17.07,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 32.92,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 46.46,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 59.67,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 7.9,
+    "last": 58.67,
+    "n": 60,
+    "w": 0.25,
+    "h": 0.38,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/777-200LR-300ER-F_Rev_G.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_777"
+   ]
+  },
+  "B788": {
+   "name": "Boeing 787-8",
+   "len": 56.72,
+   "span": 60.12,
+   "height": 16.92,
+   "fus": {
+    "w": 5.77,
+    "h": 5.94,
+    "nose": 10.4,
+    "tail": 14.18,
+    "tailTop": 7.09,
+    "tipZ": 0.4,
+    "noseTop": 1.7,
+    "noseBot": 0.75,
+    "noseW": 0.96,
+    "tailTopZ": 0.32,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    17.36,
+    32.36,
+    0.42,
+    0.29
+   ],
+   "windscreen": {
+    "style": "b787",
+    "scale": 1.49
+   },
+   "wing": {
+    "le": 18.86,
+    "root": 11.5,
+    "tip": 2.67,
+    "sweep": 32.2,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "raked",
+    "rake": 3.5
+   },
+   "vtail": {
+    "le": 44.8,
+    "h": 9.2,
+    "root": 7.6,
+    "tip": 2.8,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 19.81,
+    "root": 5.5,
+    "tip": 1.8,
+    "sweep": 33.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 46.48,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.73,
+     "fwd": 5.97,
+     "d": 3.25,
+     "l": 4.9,
+     "chevrons": true,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 5.41,
+    "wheelbase": 22.78,
+    "track": 9.8,
+    "mainWheels": 4,
+    "mainR": 0.64,
+    "noseR": 0.45,
+    "bogie": 1.66
+   },
+   "doors": [
+    {
+     "s": 6.3,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 15.32,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 32.39,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 43.56,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 8.0,
+    "last": 42.56,
+    "n": 46,
+    "w": 0.27,
+    "h": 0.47,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/787_ACAP_Rev_Q.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_787_Dreamliner"
+   ]
+  },
+  "B789": {
+   "name": "Boeing 787-9",
+   "len": 62.81,
+   "span": 60.12,
+   "height": 17.02,
+   "fus": {
+    "w": 5.77,
+    "h": 5.94,
+    "nose": 10.4,
+    "tail": 15.7,
+    "tailTop": 7.85,
+    "tipZ": 0.4,
+    "noseTop": 1.7,
+    "noseBot": 0.75,
+    "noseW": 0.96,
+    "tailTopZ": 0.32,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    20.4,
+    35.4,
+    0.42,
+    0.29
+   ],
+   "windscreen": {
+    "style": "b787",
+    "scale": 1.49
+   },
+   "wing": {
+    "le": 21.9,
+    "root": 11.5,
+    "tip": 2.67,
+    "sweep": 32.2,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "raked",
+    "rake": 3.5
+   },
+   "vtail": {
+    "le": 50.89,
+    "h": 9.2,
+    "root": 7.6,
+    "tip": 2.8,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 19.81,
+    "root": 5.5,
+    "tip": 1.8,
+    "sweep": 33.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 52.32,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.91,
+     "fwd": 6.09,
+     "d": 3.25,
+     "l": 4.9,
+     "chevrons": true,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 5.41,
+    "wheelbase": 25.83,
+    "track": 9.8,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81
+   },
+   "doors": [
+    {
+     "s": 6.3,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 18.36,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 35.43,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 49.66,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 8.0,
+    "last": 48.66,
+    "n": 54,
+    "w": 0.27,
+    "h": 0.47,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/787_ACAP_Rev_Q.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_787_Dreamliner"
+   ]
+  },
+  "B78X": {
+   "name": "Boeing 787-10",
+   "len": 68.3,
+   "span": 60.12,
+   "height": 17.02,
+   "fus": {
+    "w": 5.77,
+    "h": 5.94,
+    "nose": 10.4,
+    "tail": 17.07,
+    "tailTop": 8.54,
+    "tipZ": 0.4,
+    "noseTop": 1.7,
+    "noseBot": 0.75,
+    "noseW": 0.96,
+    "tailTopZ": 0.32,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    23.45,
+    38.45,
+    0.42,
+    0.29
+   ],
+   "windscreen": {
+    "style": "b787",
+    "scale": 1.49
+   },
+   "wing": {
+    "le": 24.95,
+    "root": 11.5,
+    "tip": 2.7,
+    "sweep": 32.2,
+    "dihedral": 6.0,
+    "kink": 0.33,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "raked",
+    "rake": 3.5
+   },
+   "vtail": {
+    "le": 56.38,
+    "h": 9.2,
+    "root": 7.6,
+    "tip": 2.8,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 19.81,
+    "root": 5.5,
+    "tip": 1.8,
+    "sweep": 33.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 57.59,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.71,
+     "fwd": 5.95,
+     "d": 3.25,
+     "l": 4.9,
+     "chevrons": true,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 5.41,
+    "wheelbase": 28.88,
+    "track": 9.8,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81
+   },
+   "doors": [
+    {
+     "s": 6.3,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 21.41,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 38.48,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 55.14,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 8.0,
+    "last": 54.14,
+    "n": 61,
+    "w": 0.27,
+    "h": 0.47,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/787_ACAP_Rev_Q.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_787_Dreamliner"
+   ]
+  },
+  "A332": {
+   "name": "Airbus A330-200",
+   "len": 58.82,
+   "span": 60.3,
+   "height": 17.39,
+   "fus": {
+    "w": 5.64,
+    "h": 5.64,
+    "nose": 9.87,
+    "tail": 14.71,
+    "tailTop": 7.35,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    18.7,
+    32.8,
+    0.39,
+    0.28
+   ],
+   "windscreen": {
+    "style": "airbus",
+    "scale": 1.41
+   },
+   "wing": {
+    "le": 20.2,
+    "root": 10.6,
+    "tip": 1.5,
+    "sweep": 30.0,
+    "dihedral": 5.6,
+    "kink": 0.35,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "canted",
+    "h": 2.7,
+    "cant": 60
+   },
+   "vtail": {
+    "le": 47.7,
+    "h": 8.3,
+    "root": 6.51,
+    "tip": 3.1,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 19.4,
+    "root": 6.43,
+    "tip": 2.03,
+    "sweep": 30.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 47.14,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.5,
+     "fwd": 6.67,
+     "d": 2.9,
+     "l": 5.6
+    }
+   ],
+   "gear": {
+    "nose": 6.67,
+    "wheelbase": 22.18,
+    "track": 10.68,
+    "mainWheels": 4,
+    "mainR": 0.64,
+    "noseR": 0.45,
+    "bogie": 1.66
+   },
+   "doors": [
+    {
+     "s": 5.85,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 14.56,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 32.77,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 45.63,
+     "w": 1.07,
+     "h": 1.93
+    }
+   ],
+   "windows": {
+    "first": 7.5,
+    "last": 44.63,
+    "n": 45,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://skybrary.aero/sites/default/files/bookshelf/2374.pdf (Airbus A330 AC, Rev Apr 01/13)",
+    "https://en.wikipedia.org/wiki/Airbus_A330"
+   ]
+  },
+  "A333": {
+   "name": "Airbus A330-300",
+   "len": 63.67,
+   "span": 60.3,
+   "height": 16.79,
+   "fus": {
+    "w": 5.64,
+    "h": 5.64,
+    "nose": 9.87,
+    "tail": 15.92,
+    "tailTop": 7.96,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    21.9,
+    36.0,
+    0.39,
+    0.28
+   ],
+   "windscreen": {
+    "style": "airbus",
+    "scale": 1.41
+   },
+   "wing": {
+    "le": 23.4,
+    "root": 10.6,
+    "tip": 1.5,
+    "sweep": 30.0,
+    "dihedral": 5.6,
+    "kink": 0.35,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "canted",
+    "h": 2.7,
+    "cant": 60
+   },
+   "vtail": {
+    "le": 52.55,
+    "h": 8.3,
+    "root": 6.51,
+    "tip": 3.1,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 19.4,
+    "root": 6.43,
+    "tip": 2.03,
+    "sweep": 30.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 51.8,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.5,
+     "fwd": 6.67,
+     "d": 2.9,
+     "l": 5.6
+    }
+   ],
+   "gear": {
+    "nose": 6.67,
+    "wheelbase": 25.38,
+    "track": 10.68,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81
+   },
+   "doors": [
+    {
+     "s": 5.85,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 17.74,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 35.96,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 50.96,
+     "w": 1.07,
+     "h": 1.93
+    }
+   ],
+   "windows": {
+    "first": 7.5,
+    "last": 49.96,
+    "n": 51,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://skybrary.aero/sites/default/files/bookshelf/2374.pdf (Airbus A330 AC, Rev Apr 01/13)",
+    "https://en.wikipedia.org/wiki/Airbus_A330"
+   ]
+  },
+  "A339": {
+   "name": "Airbus A330-900neo",
+   "len": 63.66,
+   "span": 64.0,
+   "height": 16.79,
+   "fus": {
+    "w": 5.64,
+    "h": 5.64,
+    "nose": 9.87,
+    "tail": 15.91,
+    "tailTop": 7.96,
+    "tipZ": 0.38,
+    "noseTop": 1.0,
+    "noseBot": 0.75,
+    "noseW": 0.8,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    21.9,
+    36.0,
+    0.39,
+    0.28
+   ],
+   "windscreen": {
+    "style": "airbus",
+    "scale": 1.41
+   },
+   "wing": {
+    "le": 23.4,
+    "root": 10.6,
+    "tip": 1.5,
+    "sweep": 30.0,
+    "dihedral": 5.6,
+    "kink": 0.35,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "sharklet",
+    "h": 3.9
+   },
+   "vtail": {
+    "le": 52.54,
+    "h": 8.3,
+    "root": 6.51,
+    "tip": 3.1,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 19.4,
+    "root": 6.43,
+    "tip": 2.03,
+    "sweep": 30.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 51.79,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 9.5,
+     "fwd": 6.78,
+     "d": 3.35,
+     "l": 5.9
+    }
+   ],
+   "gear": {
+    "nose": 6.67,
+    "wheelbase": 25.38,
+    "track": 10.68,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81
+   },
+   "doors": [
+    {
+     "s": 5.85,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 17.74,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 35.96,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 50.96,
+     "w": 1.07,
+     "h": 1.93
+    }
+   ],
+   "windows": {
+    "first": 7.5,
+    "last": 49.96,
+    "n": 51,
+    "w": 0.23,
+    "h": 0.33,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://en.wikipedia.org/wiki/Airbus_A330neo",
+    "https://skybrary.aero/sites/default/files/bookshelf/2374.pdf (Airbus A330 AC, Rev Apr 01/13)"
+   ]
+  },
+  "A359": {
+   "name": "Airbus A350-900",
+   "len": 66.8,
+   "span": 64.75,
+   "height": 17.05,
+   "fus": {
+    "w": 5.96,
+    "h": 6.09,
+    "nose": 10.66,
+    "tail": 16.7,
+    "tailTop": 8.35,
+    "tipZ": 0.36,
+    "noseTop": 1.24,
+    "noseBot": 0.75,
+    "noseW": 0.91,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    20.47,
+    37.44,
+    0.43,
+    0.3
+   ],
+   "windscreen": {
+    "style": "a350",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 21.97,
+    "root": 13.47,
+    "tip": 1.5,
+    "sweep": 31.9,
+    "dihedral": 5.5,
+    "kink": 0.32,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "curved",
+    "h": 4.4
+   },
+   "vtail": {
+    "le": 55.14,
+    "h": 9.42,
+    "root": 7.27,
+    "tip": 3.04,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 18.79,
+    "root": 6.21,
+    "tip": 2.46,
+    "sweep": 31.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 55.12,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 10.5,
+     "fwd": 5.45,
+     "d": 3.5,
+     "l": 6.0,
+     "blades": 22
+    }
+   ],
+   "gear": {
+    "nose": 4.63,
+    "wheelbase": 28.66,
+    "track": 10.6,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81
+   },
+   "doors": [
+    {
+     "s": 6.82,
+     "w": 1.07,
+     "h": 1.9
+    },
+    {
+     "s": 18.86,
+     "w": 1.07,
+     "h": 1.9
+    },
+    {
+     "s": 37.93,
+     "w": 1.07,
+     "h": 1.9
+    },
+    {
+     "s": 52.55,
+     "w": 1.07,
+     "h": 1.9
+    }
+   ],
+   "windows": {
+    "first": 8.5,
+    "last": 51.55,
+    "n": 52,
+    "w": 0.32,
+    "h": 0.46,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://mediaassets.airbus.com/pm_38_787_787482-4sir0n2x4f.pdf (Airbus A350 AC, Rev 16 Feb 01/26)",
+    "https://en.wikipedia.org/wiki/Airbus_A350"
+   ]
+  },
+  "A35K": {
+   "name": "Airbus A350-1000",
+   "len": 73.79,
+   "span": 64.75,
+   "height": 17.08,
+   "fus": {
+    "w": 5.96,
+    "h": 6.09,
+    "nose": 10.66,
+    "tail": 18.45,
+    "tailTop": 9.22,
+    "tipZ": 0.36,
+    "noseTop": 1.24,
+    "noseBot": 0.75,
+    "noseW": 0.91,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.12,
+    "tailW": 0.07
+   },
+   "fairing": [
+    24.28,
+    41.25,
+    0.43,
+    0.3
+   ],
+   "windscreen": {
+    "style": "a350",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 25.78,
+    "root": 13.47,
+    "tip": 1.5,
+    "sweep": 31.9,
+    "dihedral": 5.5,
+    "kink": 0.32,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "curved",
+    "h": 4.4
+   },
+   "vtail": {
+    "le": 62.13,
+    "h": 9.42,
+    "root": 7.27,
+    "tip": 3.04,
+    "sweep": 38.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 18.79,
+    "root": 6.21,
+    "tip": 2.46,
+    "sweep": 31.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 61.83,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 10.5,
+     "fwd": 5.45,
+     "d": 3.5,
+     "l": 6.0,
+     "blades": 22
+    }
+   ],
+   "gear": {
+    "nose": 4.63,
+    "wheelbase": 32.48,
+    "track": 10.73,
+    "mainWheels": 6,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 3.62
+   },
+   "doors": [
+    {
+     "s": 6.82,
+     "w": 1.07,
+     "h": 1.9
+    },
+    {
+     "s": 23.3,
+     "w": 1.07,
+     "h": 1.9
+    },
+    {
+     "s": 42.38,
+     "w": 1.07,
+     "h": 1.9
+    },
+    {
+     "s": 59.53,
+     "w": 1.07,
+     "h": 1.9
+    }
+   ],
+   "windows": {
+    "first": 8.5,
+    "last": 58.53,
+    "n": 59,
+    "w": 0.32,
+    "h": 0.46,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://mediaassets.airbus.com/pm_38_787_787482-4sir0n2x4f.pdf (Airbus A350 AC, Rev 16 Feb 01/26)",
+    "https://en.wikipedia.org/wiki/Airbus_A350"
+   ]
+  },
+  "B744": {
+   "name": "Boeing 747-400",
+   "len": 70.67,
+   "span": 64.44,
+   "height": 19.41,
+   "fus": {
+    "w": 6.5,
+    "h": 6.9,
+    "nose": 12.08,
+    "tail": 17.67,
+    "tailTop": 8.83,
+    "tipZ": 0.3,
+    "noseTop": 1.0,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    16.5,
+    34.0,
+    0.48,
+    0.33
+   ],
+   "windscreen": {
+    "style": "boeing",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 18.0,
+    "root": 14.0,
+    "tip": 4.0,
+    "sweep": 37.5,
+    "dihedral": 7.0,
+    "kink": 0.3,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "canted",
+    "h": 1.8,
+    "cant": 60
+   },
+   "vtail": {
+    "le": 55.17,
+    "h": 10.0,
+    "root": 9.2,
+    "tip": 4.0,
+    "sweep": 45.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 22.17,
+    "root": 7.5,
+    "tip": 2.5,
+    "sweep": 37.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 56.97,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 11.68,
+     "fwd": 2.19,
+     "d": 2.84,
+     "l": 5.0
+    },
+    {
+     "kind": "wing",
+     "y": 21.0,
+     "fwd": 0.99,
+     "d": 2.84,
+     "l": 5.0
+    }
+   ],
+   "gear": {
+    "nose": 7.75,
+    "wheelbase": 25.6,
+    "track": 11.0,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81,
+    "body": [
+     {
+      "x": 1.92,
+      "s": 36.42,
+      "wheels": 4,
+      "bogie": 2.0
+     }
+    ]
+   },
+   "doors": [
+    {
+     "s": 9.5,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 18.8,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 30.61,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 40.74,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 55.14,
+     "w": 1.19,
+     "h": 1.93
+    }
+   ],
+   "windows": {
+    "first": 4.0,
+    "last": 54.14,
+    "n": 60,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "deck": {
+    "start": 2.5,
+    "end": 21.5,
+    "h": 2.3,
+    "w": 0.62,
+    "ramp": 6.0
+   },
+   "upperWindows": {
+    "first": 9.0,
+    "last": 19.0,
+    "n": 18,
+    "below": 0.9
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/747-400_Rev_F.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_747-400"
+   ]
+  },
+  "B748": {
+   "name": "Boeing 747-8 Intercontinental",
+   "len": 76.25,
+   "span": 68.4,
+   "height": 19.35,
+   "fus": {
+    "w": 6.5,
+    "h": 6.9,
+    "nose": 12.08,
+    "tail": 19.06,
+    "tailTop": 9.53,
+    "tipZ": 0.3,
+    "noseTop": 1.0,
+    "noseBot": 0.85,
+    "noseW": 0.88,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    20.1,
+    38.1,
+    0.48,
+    0.33
+   ],
+   "windscreen": {
+    "style": "boeing",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 21.6,
+    "root": 14.5,
+    "tip": 2.0,
+    "sweep": 37.5,
+    "dihedral": 7.0,
+    "kink": 0.3,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "raked",
+    "rake": 4.0
+   },
+   "vtail": {
+    "le": 60.75,
+    "h": 10.0,
+    "root": 9.2,
+    "tip": 4.0,
+    "sweep": 45.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 21.99,
+    "root": 7.5,
+    "tip": 2.5,
+    "sweep": 37.0,
+    "dihedral": 7.0,
+    "pos": "fus",
+    "le": 62.33,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 11.93,
+     "fwd": 1.89,
+     "d": 3.1,
+     "l": 4.9,
+     "chevrons": true,
+     "blades": 18
+    },
+    {
+     "kind": "wing",
+     "y": 21.18,
+     "fwd": 1.31,
+     "d": 3.1,
+     "l": 4.9,
+     "chevrons": true,
+     "blades": 18
+    }
+   ],
+   "gear": {
+    "nose": 7.74,
+    "wheelbase": 29.66,
+    "track": 10.99,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81,
+    "body": [
+     {
+      "x": 1.92,
+      "s": 40.47,
+      "wheels": 4,
+      "bogie": 2.0
+     }
+    ]
+   },
+   "doors": [
+    {
+     "s": 9.5,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 22.9,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 34.7,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 46.3,
+     "w": 1.19,
+     "h": 1.93
+    },
+    {
+     "s": 60.8,
+     "w": 1.19,
+     "h": 1.93
+    }
+   ],
+   "windows": {
+    "first": 4.0,
+    "last": 59.8,
+    "n": 66,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "deck": {
+    "start": 2.5,
+    "end": 25.5,
+    "h": 2.0,
+    "w": 0.62,
+    "ramp": 6.0
+   },
+   "upperWindows": {
+    "first": 9.0,
+    "last": 23.0,
+    "n": 26,
+    "below": 0.9
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/747-8_Rev_E.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/Boeing_747-8"
+   ]
+  },
+  "A388": {
+   "name": "Airbus A380-800",
+   "len": 72.73,
+   "span": 79.75,
+   "height": 24.09,
+   "fus": {
+    "w": 7.14,
+    "h": 8.41,
+    "nose": 14.72,
+    "tail": 16.0,
+    "tailTop": 8.0,
+    "tipZ": 0.3,
+    "noseTop": 0.9,
+    "noseBot": 0.62,
+    "noseW": 0.79,
+    "tailTopZ": 0.25,
+    "tailBotZ": 0.12,
+    "tailW": 0.07,
+    "maxW": 0.42
+   },
+   "fairing": [
+    16.17,
+    37.37,
+    0.59,
+    0.36
+   ],
+   "windscreen": {
+    "style": "airbus",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 17.67,
+    "root": 17.7,
+    "tip": 3.98,
+    "sweep": 33.5,
+    "dihedral": 5.6,
+    "kink": 0.3,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "fence",
+    "h": 1.8
+   },
+   "vtail": {
+    "le": 53.95,
+    "h": 14.59,
+    "root": 11.26,
+    "tip": 4.7,
+    "sweep": 40.0,
+    "dorsal": 0.55
+   },
+   "htail": {
+    "span": 30.37,
+    "root": 11.57,
+    "tip": 3.72,
+    "sweep": 33.0,
+    "dihedral": 6.0,
+    "pos": "fus",
+    "le": 53.04,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 14.8,
+     "fwd": 3.93,
+     "d": 3.5,
+     "l": 6.5
+    },
+    {
+     "kind": "wing",
+     "y": 25.7,
+     "fwd": 4.47,
+     "d": 3.5,
+     "l": 6.5
+    }
+   ],
+   "gear": {
+    "nose": 4.97,
+    "wheelbase": 33.58,
+    "track": 12.46,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81,
+    "body": [
+     {
+      "x": 2.63,
+      "s": 41.82,
+      "wheels": 6,
+      "bogie": 3.62
+     }
+    ]
+   },
+   "doors": [
+    {
+     "s": 6.32,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 16.5,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 32.68,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 44.74,
+     "w": 1.07,
+     "h": 1.88
+    },
+    {
+     "s": 53.63,
+     "w": 1.07,
+     "h": 1.88
+    }
+   ],
+   "windows": {
+    "first": 6.0,
+    "last": 52.63,
+    "n": 62,
+    "w": 0.25,
+    "h": 0.38,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "windows2": {
+    "z": 0.8
+   },
+   "sources": [
+    "https://skybrary.aero/sites/default/files/bookshelf/2375.pdf (Airbus A380 AC, Rev Nov 01/12)",
+    "https://en.wikipedia.org/wiki/Airbus_A380"
+   ]
+  },
+  "MD11": {
+   "name": "McDonnell Douglas MD-11",
+   "len": 61.6,
+   "span": 51.97,
+   "height": 17.6,
+   "fus": {
+    "w": 6.0,
+    "h": 6.0,
+    "nose": 10.5,
+    "tail": 15.4,
+    "tailTop": 7.7,
+    "tipZ": 0.36,
+    "noseTop": 1.1,
+    "noseBot": 0.85,
+    "noseW": 0.95,
+    "tailTopZ": 0.3,
+    "tailBotZ": 0.16,
+    "tailW": 0.07
+   },
+   "fairing": [
+    22.7,
+    36.9,
+    0.42,
+    0.3
+   ],
+   "windscreen": {
+    "style": "mdd",
+    "scale": 1.5
+   },
+   "wing": {
+    "le": 24.2,
+    "root": 10.7,
+    "tip": 2.0,
+    "sweep": 35.0,
+    "dihedral": 5.5,
+    "kink": 0.3,
+    "pos": "low"
+   },
+   "winglet": {
+    "type": "fence",
+    "h": 2.6
+   },
+   "vtail": {
+    "le": 51.1,
+    "h": 7.5,
+    "root": 6.4,
+    "tip": 3.3,
+    "sweep": 45.0,
+    "dorsal": 0,
+    "raise": 3.19
+   },
+   "htail": {
+    "span": 18.0,
+    "root": 6.0,
+    "tip": 2.0,
+    "sweep": 35.0,
+    "dihedral": 8.0,
+    "pos": "fus",
+    "le": 50.44,
+    "z": 0.08
+   },
+   "engines": [
+    {
+     "kind": "wing",
+     "y": 8.2,
+     "fwd": 5.23,
+     "d": 2.9,
+     "l": 5.3
+    },
+    {
+     "kind": "tail",
+     "pair": false,
+     "s": 47.0,
+     "d": 2.9,
+     "l": 7.419999999999999,
+     "blades": 22
+    }
+   ],
+   "gear": {
+    "nose": 8.5,
+    "wheelbase": 24.6,
+    "track": 10.7,
+    "mainWheels": 4,
+    "mainR": 0.7,
+    "noseR": 0.49,
+    "bogie": 1.81,
+    "body": [
+     {
+      "x": 0,
+      "s": 33.6,
+      "wheels": 2
+     }
+    ]
+   },
+   "doors": [
+    {
+     "s": 5.3,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 14.5,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 28.5,
+     "w": 1.07,
+     "h": 1.93
+    },
+    {
+     "s": 47.0,
+     "w": 1.07,
+     "h": 1.93
+    }
+   ],
+   "windows": {
+    "first": 6.5,
+    "last": 46.0,
+    "n": 62,
+    "w": 0.25,
+    "h": 0.36,
+    "z": 0.52,
+    "floor": 0.27
+   },
+   "sources": [
+    "https://www.boeing.com/content/dam/boeing/v2/airports/acaps/MD11.pdf",
+    "https://www.boeing.com/commercial/airports/plan-manuals",
+    "https://en.wikipedia.org/wiki/McDonnell_Douglas_MD-11"
+   ]
+  }
+ }
+}

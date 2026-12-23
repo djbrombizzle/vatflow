@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {
   localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye,
-  nearbyPilots, angDiff, KT, HORIZON_S
+  nearbyPilots, angDiff, KT, HORIZON_S, typeModelCode, nearDetail
 } from "../shared/cab-view-core.js";
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || "") + ` ${a} vs ${b} (±${tol})`);
@@ -165,6 +165,56 @@ assert.equal(tailColor("N123"), tailColor("N123"));
     } else assert.ok(Math.abs(span - k.span) / k.span < 0.08, "heli: rotor " + span.toFixed(1) + " vs " + k.span);
     assert.ok(Math.abs(lo[1]) < 0.05, cls + ": wheels on the ground (min y " + lo[1].toFixed(2) + ")");
     assert.ok(Math.abs(hi[2] + lo[2]) < k.len * 0.2 && lo[2] < -k.len * 0.3, cls + ": nose toward -z");
+  }
+}
+
+// typeModelCode / nearDetail
+{
+  const idx = { types: ["B738", "A320"], alias: { B736: "B738", A318: "A320", XXXX: "NONE" } };
+  assert.equal(typeModelCode("B738", idx), "B738");
+  assert.equal(typeModelCode("H/B738/L", idx), "B738");
+  assert.equal(typeModelCode("b736", idx), "B738");
+  assert.equal(typeModelCode("XXXX", idx), null, "alias to a type with no file");
+  assert.equal(typeModelCode("C172", idx), null);
+  assert.equal(typeModelCode("B738", null), null);
+  assert.equal(nearDetail(500, 60, 40), true, "40 m long at 500 m: big enough");
+  assert.equal(nearDetail(5000, 60, 40), false, "at 5 km: the class model");
+  assert.equal(nearDetail(5000, 6, 40), true, "binoculars bring it in");
+}
+
+// detailed models by type (data/models/types, scripts/blender/build-type-models.py from scripts/blender/aircraft-types.json):
+// every type in the spec has a file, Draco compressed, parts named by material, the five lights, and the spec's length,
+// span and height; the index lists them and its aliases point at types that exist
+{
+  const { readFileSync, existsSync } = await import("node:fs");
+  const specs = JSON.parse(readFileSync(new URL("../scripts/blender/aircraft-types.json", import.meta.url), "utf8"));
+  const index = JSON.parse(readFileSync(new URL("../data/models/types/index.json", import.meta.url), "utf8"));
+  assert.deepEqual(index.types, Object.keys(specs.types).sort(), "index.json lists the spec's types (run build-type-models.py)");
+  for (const [a, t] of Object.entries(index.alias)) assert.ok(index.types.includes(t), "alias " + a + " -> " + t + " has no model");
+  const ROLES = new Set(["body", "tail", "engine", "metal", "dark", "window", "seam", "gear", "prop"]);
+  for (const code of index.types) {
+    const T = specs.types[code];
+    const file = new URL("../data/models/types/" + code + ".glb", import.meta.url);
+    assert.ok(existsSync(file), code + " model missing (run scripts/blender/build-type-models.py)");
+    const buf = readFileSync(file);
+    assert.equal(buf.readUInt32LE(0), 0x46546c67, code + ": glTF binary");
+    const j = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString("utf8"));
+    assert.ok((j.extensionsUsed || []).includes("KHR_draco_mesh_compression"), code + ": Draco compressed");
+    for (const m of j.materials) assert.ok(ROLES.has(m.name), code + ": unknown material " + m.name);
+    for (const need of ["body", "tail", "window"]) assert.ok(j.materials.some((m) => m.name === need), code + ": no " + need);
+    const names = new Set(j.nodes.map((n) => n.name));
+    for (const l of ["light_left", "light_right", "light_tail", "light_beacon", "light_landing"]) assert.ok(names.has(l), code + ": no " + l);
+    let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const mesh of j.meshes) for (const prim of mesh.primitives) {
+      const a = j.accessors[prim.attributes.POSITION];
+      for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], a.min[i]); hi[i] = Math.max(hi[i], a.max[i]); }
+    }
+    const len = hi[2] - lo[2], span = hi[0] - lo[0], height = hi[1] - lo[1];
+    assert.ok(Math.abs(len - T.len) / T.len < 0.03, code + ": length " + len.toFixed(2) + " vs " + T.len);
+    assert.ok(Math.abs(span - T.span) / T.span < 0.04, code + ": span " + span.toFixed(2) + " vs " + T.span);
+    assert.ok(Math.abs(height - T.height) / T.height < 0.06, code + ": height " + height.toFixed(2) + " vs " + T.height);
+    assert.ok(Math.abs(lo[1]) < 0.05, code + ": wheels on the ground");
+    assert.ok(lo[2] < -T.len * 0.45 && hi[2] > T.len * 0.45, code + ": nose toward -z");
   }
 }
 

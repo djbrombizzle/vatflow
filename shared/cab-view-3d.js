@@ -20,15 +20,19 @@ import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye,
-  nearbyPilots, angDiff, FT
+  nearbyPilots, angDiff, FT, typeModelCode, nearDetail
 } from "./cab-view-core.js";
 
 const FEED_URL = "https://data.vatsim.net/v3/vatsim-data.json";
 const METAR_URL = "https://metar.vatsim.net/metar.php?id=";
 const FEED_MS = 15000, METAR_MS = 300000;
+// the Draco decoder for the type models: same three.js version as the import map in cab-view.html
+const DRACO_PATH = "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/";
 const D2R = Math.PI / 180;
 
 // layers drawn flat on the ground, in this order, before everything else (no depth: no z-fighting)
@@ -387,36 +391,42 @@ function makeLights(glow) {
 // ---------------------------------------------------------------------------- aircraft models
 
 const modelCache = new Map();
-const mats = { body: new THREE.MeshLambertMaterial({ color: COLORS.body }), engine: new THREE.MeshLambertMaterial({ color: COLORS.engine }),
-  rotor: new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
-  window: new THREE.MeshLambertMaterial({ color: 0x3a4652 }) };
+const std = (color, roughness, metalness, extra) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...(extra || {}) });
+const mats = {
+  body: std(COLORS.body, 0.42, 0.05), engine: std(0xc9ccd0, 0.38, 0.25), metal: std(0xb4b8bd, 0.28, 0.85),
+  dark: std(0x141518, 0.7, 0.1), window: std(0x10161d, 0.12, 0.4), seam: std(0x9aa0a6, 0.55, 0.1),
+  gear: std(0x7a7e83, 0.5, 0.5), prop: std(0x1a1b1d, 0.6, 0.1),
+  rotor: new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
+};
+const ROLES = ["body", "tail", "engine", "metal", "dark", "window", "seam", "gear", "prop", "rotor"];
 
 // The Blender-built models (data/models/aircraft-<class>.glb, scripts/blender/build-aircraft-models.py): one per class,
 // parts named by material (body, tail, engine, gear, window, rotor), lights as empties named light_*. A class whose file
 // didn't load keeps the simple shapes below.
 const MODEL_CLASSES = ["heavy", "quad", "narrow", "regional", "rearjet", "turboprop", "bizjet", "ga", "heli"];
 const glbModels = new Map();
-const PART = { body: "body", tail: "tail", engine: "engine", gear: "engine", window: "window", rotor: "rotor" };
 
-/** A loaded glTF -> {body, tail, engine, window, rotor, lights, height}, in the page's axes (nose -z, wheels on y = 0). */
+/** A loaded glTF -> {parts: {role: geometry}, lights, height, len}, in the page's axes (nose -z, wheels on y = 0).
+ *  Parts are named by material (ROLES); an unknown material is drawn as body. */
 export function modelFromGltf(root) {
   root.updateMatrixWorld(true);
   const parts = {};
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const role = PART[(o.material && o.material.name) || ""] || "body";
+    const name = (o.material && o.material.name) || "";
+    const role = ROLES.includes(name) ? name : "body";
     const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
     for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);
     (parts[role] = parts[role] || []).push(g);
   });
-  const out = { lights: {} };
-  for (const role of ["body", "tail", "engine", "window", "rotor"]) {
+  const out = { parts: {}, lights: {} };
+  for (const role of ROLES) {
     const list = parts[role];
-    if (!list || !list.length) { out[role] = null; continue; }
+    if (!list || !list.length) continue;
     const same = list.every((g) => !!g.index === !!list[0].index);
     const m = list.length === 1 ? list[0] : mergeGeometries(same ? list : list.map((g) => g.index ? g.toNonIndexed() : g));
     m.computeBoundingSphere();
-    out[role] = m;
+    out.parts[role] = m;
   }
   const v = new THREE.Vector3();
   for (const [name, key] of [["light_left", "left"], ["light_right", "right"], ["light_tail", "tail"], ["light_beacon", "beacon"], ["light_landing", "landing"]]) {
@@ -425,6 +435,7 @@ export function modelFromGltf(root) {
   }
   const box = new THREE.Box3().setFromObject(root);
   out.height = box.max.y;
+  out.len = box.max.z - box.min.z;
   return out;
 }
 
@@ -433,12 +444,38 @@ export function loadAircraftModels(base = "data/models/") {
   const loader = new GLTFLoader();
   return Promise.all(MODEL_CLASSES.map((cls) => loader.loadAsync(base + "aircraft-" + cls + ".glb").then((gltf) => {
     const m = modelFromGltf(gltf.scene);
-    if (m.body && ["left", "right", "tail", "beacon", "landing"].every((k) => m.lights[k])) glbModels.set(cls, m);
+    if (m.parts.body && ["left", "right", "tail", "beacon", "landing"].every((k) => m.lights[k])) glbModels.set(cls, m);
   }).catch((e) => console.warn("Cab View: no model for " + cls + " (" + (e && e.message || e) + "), simple shapes instead"))));
+}
+
+// The detailed models by type (data/models/types/<TYPE>.glb, scripts/blender/build-type-models.py), Draco compressed.
+// Loaded only for types in the traffic, once each; drawn when the aircraft is big enough on screen (nearDetail), so
+// the binoculars bring them in too. Far away the class model above is drawn.
+let typeIndex = null, typeBase = "data/models/types/", typeLoader = null;
+const typeModels = new Map();       // code -> Promise<model | null>
+export function loadTypeIndex(base = "data/models/") {
+  typeBase = base + "types/";
+  return fetch(typeBase + "index.json").then((r) => r.ok ? r.json() : null).then((j) => { typeIndex = j; return j; })
+    .catch(() => null);
+}
+function loadTypeModel(code) {
+  if (typeModels.has(code)) return typeModels.get(code);
+  if (!typeLoader) {
+    typeLoader = new GLTFLoader();
+    const draco = new DRACOLoader();
+    draco.setDecoderPath(DRACO_PATH);
+    typeLoader.setDRACOLoader(draco);
+  }
+  const p = typeLoader.loadAsync(typeBase + code + ".glb").then((gltf) => {
+    const m = modelFromGltf(gltf.scene);
+    return m.parts.body && ["left", "right", "tail", "beacon", "landing"].every((k) => m.lights[k]) ? m : null;
+  }).catch((e) => { console.warn("Cab View: no detailed model for " + code + " (" + (e && e.message || e) + ")"); return null; });
+  typeModels.set(code, p);
+  return p;
 }
 const tailMats = new Map();
 function tailMat(color) {
-  if (!tailMats.has(color)) tailMats.set(color, new THREE.MeshLambertMaterial({ color: new THREE.Color(color) }));
+  if (!tailMats.has(color)) tailMats.set(color, std(new THREE.Color(color), 0.4, 0.05));
   return tailMats.get(color);
 }
 
@@ -506,7 +543,7 @@ function classGeometry(k) {
     return m;
   };
   const out = {
-    body: merge(body), tail: merge(tail), engine: merge(engine), rotor: merge(rotor),
+    parts: { body: merge(body), tail: merge(tail), engine: merge(engine), rotor: merge(rotor) },
     lights: {
       left: [-S / 2, gear + (k.wing === "high" ? r * 0.85 : -r * 0.4), 0], right: [S / 2, gear + (k.wing === "high" ? r * 0.85 : -r * 0.4), 0],
       tail: [0, gear + r * 0.4, L * 0.5], beacon: [0, gear + r * 1.05, 0], landing: [0, gear - r * 0.6, -L * 0.35]
@@ -525,17 +562,23 @@ function lightSprite(glow, color, size) {
   return s;
 }
 
+function meshes(g, cs) {
+  const grp = new THREE.Group();
+  for (const role of ROLES) {
+    const geom = g.parts[role];
+    if (geom) grp.add(new THREE.Mesh(geom, role === "tail" ? tailMat(tailColor(cs)) : mats[role]));
+  }
+  return grp;
+}
+
 function makeAircraft(glow, cs, type) {
   const k = aircraftClass(type, cs);
   const g = classGeometry(k);
   const root = new THREE.Group(), model = new THREE.Group();
   model.rotation.order = "YXZ";
   root.add(model);
-  if (g.body) model.add(new THREE.Mesh(g.body, mats.body));
-  if (g.tail) model.add(new THREE.Mesh(g.tail, tailMat(tailColor(cs))));
-  if (g.engine) model.add(new THREE.Mesh(g.engine, mats.engine));
-  if (g.window) model.add(new THREE.Mesh(g.window, mats.window));
-  if (g.rotor) model.add(new THREE.Mesh(g.rotor, mats.rotor));
+  const far = meshes(g, cs);
+  model.add(far);
   const L = {};
   const add = (name, pos, color, size) => { const s = lightSprite(glow, color, size); s.position.set(...pos); model.add(s); L[name] = s; };
   add("left", g.lights.left, 0xff2a1a, 0.012);
@@ -546,7 +589,31 @@ function makeAircraft(glow, cs, type) {
   add("strobeR", g.lights.right, 0xffffff, 0.022);
   add("landing", g.lights.landing, 0xfff6e0, 0.022);
   model.traverse((o) => { o.userData.cs = cs; });
-  return { root, model, lights: L, cls: k, height: g.height };
+  const obj = { root, model, far, near: null, lights: L, cls: k, height: g.height, len: k.len, code: typeModelCode(type, typeIndex) };
+  if (obj.code) loadTypeModel(obj.code).then((m) => {
+    if (!m || obj.gone) return;
+    const near = meshes(m, cs);
+    near.traverse((o) => { o.userData.cs = cs; });
+    near.visible = false;
+    model.add(near);
+    obj.near = near;
+    obj.len = m.len;
+    obj.nearLights = m.lights;
+    obj.farLights = g.lights;
+  });
+  return obj;
+}
+
+/** Near: the detailed model and its light positions; far: the class model. */
+function setDetail(obj, near) {
+  if (!obj.near || obj.near.visible === near) return;
+  obj.near.visible = near;
+  obj.far.visible = !near;
+  const pos = near ? obj.nearLights : obj.farLights;
+  const L = obj.lights;
+  for (const [name, key] of [["left", "left"], ["right", "right"], ["tail", "tail"], ["beacon", "beacon"], ["strobeL", "left"], ["strobeR", "right"], ["landing", "landing"]]) {
+    if (L[name] && pos[key]) L[name].position.set(...pos[key]);
+  }
 }
 
 // ---------------------------------------------------------------------------- the cab
@@ -605,7 +672,8 @@ export async function start(opts) {
   const info = opts.onInfo || (() => {});
 
   // aircraft models load while the airport does; traffic waits for them (at most 8 s, then simple shapes)
-  const modelsReady = Promise.race([loadAircraftModels(opts.modelBase), new Promise((r) => setTimeout(r, 8000))]);
+  const modelsReady = Promise.race([Promise.all([loadAircraftModels(opts.modelBase), loadTypeIndex(opts.modelBase)]),
+    new Promise((r) => setTimeout(r, 8000))]);
   status("LOADING AIRPORT…");
   const { site, data } = await loadAirport();
   const elevFt = isFinite(data.elevFt) && data.elevFt ? data.elevFt : (VatflowSite.faaElevFt(data.arp || site.arp) || site.elevFt || 0);
@@ -643,6 +711,10 @@ export async function start(opts) {
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4b5b34, 1);
   scene.add(sun, sun.target, hemi);
+  // soft reflections on the aircraft (standard materials only; the ground and buildings don't use them)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
   scene.fog = new THREE.Fog(0xb8c4d0, 2000, 40000);
 
   const glow = glowTexture();
@@ -694,7 +766,7 @@ export async function start(opts) {
         seen.add(cs);
         let t = traffic.get(cs);
         if (!t || t.type !== type) {
-          if (t) { scene.remove(t.obj.root); }
+          if (t) { scene.remove(t.obj.root); t.obj.gone = true; }
           const obj = makeAircraft(glow, cs, type);
           const label = labelFor(cs);
           label.o.position.set(0, obj.height + 4, 0);
@@ -713,7 +785,7 @@ export async function start(opts) {
       }
       for (const [cs, t] of traffic) {
         if (seen.has(cs)) continue;
-        if (++t.miss >= 2) { scene.remove(t.obj.root); t.label.o.removeFromParent(); t.label.div.remove(); traffic.delete(cs); }
+        if (++t.miss >= 2) { scene.remove(t.obj.root); t.obj.gone = true; t.label.o.removeFromParent(); t.label.div.remove(); traffic.delete(cs); }
       }
       feedAt = now; feedOk = true; feedErr = "";
     } catch (e) {
@@ -820,6 +892,7 @@ export async function start(opts) {
     sun.target.position.copy(camera.position);
     sun.intensity = Math.max(0, Math.sin(Math.max(0, sp.elevation) * D2R)) * 2.6 * (1 - overcast);
     hemi.intensity = 0.12 + 1.9 * day;
+    scene.environmentIntensity = 0.08 + 0.6 * day;
     renderer.toneMappingExposure = 0.45 + 0.45 * day;
     const visM = Math.max(200, metar.visSm * 1609.34);
     const fogDay = new THREE.Color(0xb9c5d2).lerp(new THREE.Color(0x9aa1a8), overcast);
@@ -861,6 +934,7 @@ export async function start(opts) {
       const root = t.obj.root;
       root.position.set(t.disp.e, p.onGround ? 0 : p.agl, -t.disp.n);
       t.obj.model.rotation.set(p.pitch * D2R, -t.disp.hdg * D2R, -p.bank * D2R);
+      if (t.obj.near) setDetail(t.obj, nearDetail(camera.position.distanceTo(root.position), view.fov, t.obj.len, 45, container.clientHeight || 900));
       p.onGround ? counts.ground++ : counts.air++;
       // lights: nav always, beacon when moving or engines on (we can't tell: moving), strobes on the runway / airborne
       const moving = t.track.fix.gs >= 2, fast = t.track.fix.gs >= 40 || !p.onGround;

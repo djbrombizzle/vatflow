@@ -223,6 +223,25 @@ export function aircraftClass(type, callsign) {
   return { cls, ...CLASSES[cls] };
 }
 
+/**
+ * The detailed model for an ICAO type (data/models/types, scripts/blender/build-type-models.py), or null.
+ * index = data/models/types/index.json: {types: [codes with a file], alias: {code: code with a file}}.
+ */
+export function typeModelCode(type, index) {
+  if (!index) return null;
+  const t = String(type || "").toUpperCase().replace(/^[HJ]\//, "").replace(/\/.*$/, "").trim();
+  if (!t) return null;
+  if ((index.types || []).includes(t)) return t;
+  const a = (index.alias || {})[t];
+  return a && (index.types || []).includes(a) ? a : null;
+}
+
+/** Whether to draw the detailed model: its size on screen, from distance (m) and field of view (deg), over a threshold. */
+export function nearDetail(distM, fovDeg, lenM, minPx = 60, viewPx = 900) {
+  const px = (lenM / Math.max(1, distM)) / (2 * Math.tan((fovDeg * Math.PI / 180) / 2)) * viewPx;
+  return px >= minPx;
+}
+
 // tail colours of airlines often seen on VATSIM in the US (fallback: a colour from the callsign)
 const TAILS = {
   DAL: "#0b2a5b", AAL: "#9aa4ad", UAL: "#1a3c7a", SWA: "#304cb2", JBU: "#0033a0", ASA: "#01426a",
