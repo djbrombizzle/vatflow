@@ -235,11 +235,54 @@ class Fuselage:
         self.fair = T.get("fairing")                  # belly fairing [start s, end s, depth m, widen m]
         self.deck = T.get("deck")                     # upper deck / hump {start, end, h, w}
         self.z0 = 0.0
+        self.Lb = f.get("len", self.L)                # body length (the tail surfaces can reach further: the overall length)
+        # outline traced from the maker's drawing: nose [s/H, top, bottom, width] and tail [d/H from the end, ...],
+        # top / bottom as fractions of H from the bottom, width as a fraction of W (scripts/blender/aircraft-types.json "profiles")
+        self.prof = T.get("_profile")
+        if self.prof:
+            self.pn, self.pt = self.prof["nose"], self.prof["tail"]
+            self.Ln = self.pn[-1][0] * self.H
+            self.Lt = self.pt[-1][0] * self.H
+            self.deckW = f.get("deckW", 0.62)
+            self.blade = False
+
+    @staticmethod
+    def _interp(tab, u):
+        if u <= tab[0][0]:
+            return tab[0]
+        for a, b in zip(tab, tab[1:]):
+            if u <= b[0]:
+                t = (u - a[0]) / max(1e-9, b[0] - a[0])
+                return [lerp(a[i], b[i], t) for i in range(4)]
+        return tab[-1]
 
     def frame(self, s):
         """-> (half width, top z, bottom z, z of widest point) at s."""
         H, W, L = self.H, self.W, self.L
         zb, zt = -H / 2, H / 2
+        if self.prof:
+            top, bot, w = zt, zb, W
+            if s <= self.Ln:
+                r = self._interp(self.pn, s / H)
+                top, bot, w = zb + r[1] * H, zb + r[2] * H, W * r[3]
+                u0 = 0.06 * H                         # round the very tip off (the trace starts a little behind it)
+                if s < u0:
+                    k = math.sqrt(max(0.0, s / u0))
+                    r0 = self._interp(self.pn, u0 / H)
+                    mid_ = zb + (r0[1] + r0[2]) / 2 * H
+                    top, bot = mid_ + (zb + r0[1] * H - mid_) * k, mid_ - (mid_ - zb - r0[2] * H) * k
+                    w = W * r0[3] * k
+            d = self.Lb - s
+            if d <= self.Lt:
+                r = self._interp(self.pt, max(0.0, d) / H)
+                top, bot, w = min(top, zb + r[1] * H), max(bot, zb + r[2] * H), min(w, W * r[3])
+            zm = bot + (min(top, zt) - bot) * self.zw
+            if self.fair:
+                a, b_, depth, widen = self.fair
+                k = bump(s, a, b_, (b_ - a) * 0.35)
+                bot -= depth * k
+                w += widen * k
+            return w, top + self.z0, bot + self.z0, zm + self.z0
         if s <= self.Ln:
             u = max(0.0, s / self.Ln)
             g = lambda p: (1 - (1 - u) ** 2) ** p
@@ -277,6 +320,11 @@ class Fuselage:
         hz = (top - zm) if c >= 0 else (zm - bot)
         x = math.copysign(abs(sn) ** e, sn) * w
         z = zm + math.copysign(abs(c) ** e, c) * hz
+        if self.prof and c > 0 and top > self.H / 2 + 0.1:
+            # an upper deck (747): narrower than the main deck below it
+            zt = self.H / 2 + self.z0
+            k = smooth((top - zt) / (0.25 * self.H))
+            x *= 1 - k * (1 - self.deckW) * smooth((z - (zt - 0.3 * self.H)) / (0.35 * self.H))
         if self.deck and c > 0:
             d = self.deck
             k = bump(s, d["start"], d["end"], d.get("ramp", 4.0))
@@ -306,6 +354,19 @@ class Fuselage:
 
     def build(self, b, stations=70, n=56):
         L = self.L
+        if self.prof:
+            Lb = self.Lb
+            ss = [self.Ln * (1 - math.cos(math.pi / 2 * i / 30)) for i in range(1, 31)]
+            ss += [lerp(self.Ln, Lb - self.Lt, i / 14) for i in range(1, 14)]
+            ss += [Lb - self.Lt * (1 - i / 26) for i in range(0, 27)]
+            if self.fair:
+                ss += [lerp(self.fair[0] - 2, self.fair[1] + 2, i / 12) for i in range(13)]
+            ss = sorted(set(round(v, 3) for v in ss if 0.01 < v <= Lb))
+            rings = [[self.point(v, 2 * math.pi * i / n) for i in range(n)] for v in ss]
+            r0 = self._interp(self.pn, 0.06)
+            tip = Vector((0, L / 2, -self.H / 2 + (r0[1] + r0[2]) / 2 * self.H + self.z0))
+            b.loft(rings, "body", pole0=tip, cap1=True)
+            return
         # stations: denser at the nose and tail
         ss = [self.Ln * (1 - math.cos(math.pi / 2 * i / 18)) for i in range(1, 19)]
         mid0, mid1 = self.Ln, L - self.Lt
@@ -366,7 +427,7 @@ def cabin_windows(b, F, T):
                 s = first + (last - first) * i / max(1, n - 1)
                 if any(a < s < c for a, c in skip):
                     continue
-                skin_patch(b, F, rounded_rect(s, zf, ww, wh, ww * 0.45, 2), side, "window", 0.012)
+                skin_patch(b, F, rounded_rect(s, zf, ww, wh, ww * 0.34, 3), side, "window", 0.012)
     w2 = T.get("windows2")                      # a second full-length row (A380 upper deck)
     if w2:
         z2 = F.frame(F.L / 2)[2] + w2["z"] * F.H
@@ -406,70 +467,63 @@ def doors(b, F, T):
             skin_frame(b, F, o, i, side, "seam", 0.01)
 
 
+# Cockpit windows, measured off the 737-800 airport planning drawing: corners (metres aft, metres up) from the anchor, where
+# the nose's top line is ANCHOR_DROP below the crown (on the 737 the kink where the radome meets the windscreen). Cockpits are
+# about the same size on every airliner, so the same pattern fits each nose; variants for the Airbus, 787 and A350 layouts.
+ANCHOR_DROP = 1.55
+PANES = {
+    "boeing": [[(0.0, 0.0), (0.83, 0.73), (0.94, 0.49), (0.79, -0.17)],            # front pane: centre bottom, centre top, outer top, outer bottom
+               [(0.85, -0.15), (0.83, 0.34), (1.32, 0.34), (1.54, 0.16)],          # side window (the sliding one)
+               [(1.60, 0.19), (1.41, 0.37), (1.99, 0.37), (1.99, 0.30)]],          # aft side window
+    "airbus": [[(0.0, 0.0), (0.80, 0.74), (0.97, 0.50), (0.84, 0.02)],
+               [(0.92, 0.02), (0.90, 0.46), (1.42, 0.46), (1.48, 0.02)],
+               [(1.56, 0.02), (1.54, 0.42), (2.02, 0.40), (1.98, 0.06)]],
+    "b787":   [[(0.0, 0.0), (0.95, 0.78), (1.25, 0.47), (1.05, 0.05)],
+               [(1.14, 0.05), (1.33, 0.47), (2.05, 0.40), (1.95, 0.10)]],
+    "a350":   [[(0.0, -0.05), (0.80, 0.74), (0.99, 0.48), (0.86, -0.05)],
+               [(0.94, -0.05), (0.92, 0.46), (1.44, 0.44), (1.50, -0.02)],
+               [(1.58, -0.02), (1.56, 0.40), (2.00, 0.36), (1.97, 0.04)]],
+}
+PANES["mdd"] = PANES["boeing"]
+PANES["regional"] = PANES["airbus"]
+PANES["turboprop"] = PANES["boeing"]
+
+
 def windscreen(b, F, T):
-    """Cockpit windows: separate panes on the nose, each bounded by two angles round the nose and two heights; the gaps
-    between them are the posts (body colour). Heights are fractions of the fuselage height from the bottom."""
     c = T.get("windscreen", {})
-    style = c.get("style", "boeing")
-    STY = {   # per side, from the centre: (angle from, angle to, bottom edge height, pane length along the nose in m)
-        "boeing": [(0.035, 0.5, 0.63, 1.0), (0.56, 0.93, 0.63, 0.9), (0.99, 1.24, 0.64, 0.72)],
-        "airbus": [(0.035, 0.52, 0.61, 1.0), (0.58, 0.95, 0.61, 0.95), (1.01, 1.28, 0.61, 0.8)],
-        "b787": [(0.035, 0.66, 0.6, 1.25), (0.72, 1.2, 0.6, 1.05)],
-        "a350": [(0.035, 0.52, 0.6, 1.05), (0.58, 0.97, 0.6, 1.0), (1.03, 1.3, 0.6, 0.85)],
-        "mdd": [(0.035, 0.5, 0.63, 0.95), (0.56, 0.92, 0.63, 0.85), (0.98, 1.22, 0.63, 0.7)],
-        "regional": [(0.035, 0.55, 0.6, 0.85), (0.61, 1.0, 0.6, 0.75), (1.06, 1.3, 0.6, 0.6)],
-        "turboprop": [(0.035, 0.55, 0.58, 0.8), (0.61, 1.02, 0.58, 0.72), (1.08, 1.34, 0.58, 0.6)],
-        "ga": [],
-    }
-    panes = c.get("panes") or STY.get(style, STY["boeing"])
-    H = F.H
-    zbot = F.frame(F.L / 2)[2]
-    smax = c.get("smax", F.Ln * 1.08)
+    panes = PANES.get(c.get("style", "boeing"), PANES["boeing"])
+    k = c.get("scale", 1.0)
+    # the anchor: first point where the top line comes within ANCHOR_DROP of the crown
+    crown = max(F.frame(v * F.Ln / 60)[1] for v in range(61))
+    drop = c.get("drop", ANCHOR_DROP) * (1 + (k - 1) * 0.5)
+    sa = 0.0
+    while sa < F.Ln and F.frame(sa)[1] < crown - drop:
+        sa += 0.01
+    za = F.frame(sa)[1]
+    sa += c.get("shift", 0.0)
+    amin = 0.03
 
-    def s_at(a, z):
-        """Distance from the nose where the surface at angle a reaches height z (clamped to smax)."""
-        if F.point(smax, a).z < z:
-            return None
-        lo, hi = 0.05, smax
-        for _ in range(28):
-            mid = (lo + hi) / 2
-            if F.point(mid, a).z < z:
-                lo = mid
-            else:
-                hi = mid
-        return (lo + hi) / 2
+    def place(sv, zv, side, push):
+        a = max(amin, abs(F.angle_at(sv, zv, 1)))
+        return F.point(sv, side * a, push)
 
-    shift = c.get("shift", 0.0)               # moves every pane back (+) or forward (-) along the nose
-    scale = c.get("scale", 1.0)               # pane lengths scale (big widebody cockpits)
-    for a0, a1, fb, plen in panes:
-        if a1 <= a0:
-            continue
-        for sg in (-1, 1):
+    for quad in panes:
+        q = [(sa + ds * k, za + dz * k) for ds, dz in quad]
+        for side in (-1, 1):
             grid = []
-            ok = True
             for j in range(5):
-                row = []
-                for i in range(5):
-                    a = lerp(a0, a1, i / 4)
-                    sb = s_at(a, zbot + fb * H)
-                    if sb is None:
-                        ok = False
-                        break
-                    sv = sb + plen * scale * (j / 4) + shift
-                    row.append(F.point(sv, sg * a, 0.014))
-                if not ok:
-                    break
-                grid.append(row if sg > 0 else list(reversed(row)))
-            if not ok:
-                continue
+                v = j / 4
+                l0 = (lerp(q[0][0], q[1][0], v), lerp(q[0][1], q[1][1], v))       # edge 0-1 (front edge)
+                l1 = (lerp(q[3][0], q[2][0], v), lerp(q[3][1], q[2][1], v))       # edge 3-2 (aft edge)
+                row = [place(lerp(l0[0], l1[0], i / 4), lerp(l0[1], l1[1], i / 4), side, 0.014) for i in range(5)]
+                grid.append(row if side > 0 else list(reversed(row)))
             vs = [[b.v(p) for p in r] for r in grid]
             for j in range(4):
                 for i in range(4):
                     b.face([vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]], "window", False)
-            # a thin frame round the pane
             outer = [g for g in grid[0]] + [r[-1] for r in grid[1:]] + list(reversed(grid[-1][:-1])) + [r[0] for r in reversed(grid[1:-1])]
             ctr = sum(outer, Vector()) / len(outer)
-            ring_o = [p + (p - ctr).normalized() * 0.035 for p in outer]
+            ring_o = [p + (p - ctr).normalized() * 0.04 for p in outer]
             b.strip(ring_o, outer, "seam")
 
 
@@ -681,8 +735,8 @@ def turbofan(b, c, e, axis=Vector((0, 1, 0))):
     back = -fwd
     flat = e.get("flatBottom", False)
     squash = (lambda a: (1.0, 0.82 if math.sin(a) < 0 else 1.0)) if flat else None
-    prof = [(0.0, R * 0.9), (Ln * 0.015, R * 0.97), (Ln * 0.06, R * 1.0), (Ln * 0.3, R * 1.0), (Ln * 0.62, R * 0.92),
-            (Ln * e.get("cowl", 0.78), R * 0.8)]
+    b.lathe(c, back, [(0.0, R * 0.9), (Ln * 0.015, R * 0.97), (Ln * 0.045, R * 0.995)], "metal", n=32, cap0=False, cap1=False, squash=squash)
+    prof = [(Ln * 0.045, R * 0.995), (Ln * 0.08, R * 1.0), (Ln * 0.3, R * 1.0), (Ln * 0.62, R * 0.92), (Ln * e.get("cowl", 0.78), R * 0.8)]
     b.lathe(c, back, prof, "engine", n=32, cap0=False, cap1=False, squash=squash)
     # inlet lip inside, then the fan face and spinner
     b.lathe(c, back, [(0.0, R * 0.9), (Ln * 0.05, R * 0.84), (Ln * 0.1, R * 0.82)], "metal", n=32, cap0=False, cap1=False, squash=squash)
@@ -703,7 +757,7 @@ def turbofan(b, c, e, axis=Vector((0, 1, 0))):
         p = fan + fwd * 0.005
         quad = [p + rd * r0 + td * 0.09 + fwd * 0.04, p + rd * r1 + td * 0.16 + fwd * 0.05, p + rd * r1 - td * 0.16 - fwd * 0.05,
                 p + rd * r0 - td * 0.09 - fwd * 0.04]
-        b.ngon(quad, "metal")
+        b.ngon(quad, "gear")
     # core: nozzle and plug behind the cowl
     cend = c + back * (Ln * e.get("cowl", 0.78))
     core_r = R * 0.55
@@ -871,14 +925,19 @@ def antennas(b, F, T):
 
 
 def apu(b, F):
-    w, top, bot, zm = F.frame(F.L)
-    b.lathe(Vector((0, F.L / 2 - F.L + 0.02, zm)), Vector((0, -1, 0)), [(0, 0.12), (0.05, 0.12), (0.05, 0.0)], "dark", n=12, cap0=False, cap1=False)
+    end = F.Lb if F.prof else F.L
+    w, top, bot, zm = F.frame(end - 0.01)
+    r = max(0.12, min(w * 0.7, (top - bot) * 0.3))
+    b.lathe(Vector((0, F.L / 2 - end - 0.005, (top + bot) / 2)), Vector((0, -1, 0)), [(0, r), (0.04, r * 0.85), (0.04, 0.0)], "dark", n=14,
+            cap0=False, cap1=False)
 
 
 # ---------------------------------------------------------------------------- one type
 
 def build_type(code, T):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if T["fus"].get("profile"):
+        T["_profile"] = PROFILES[T["fus"]["profile"]]
     F = Fuselage(T)
     wing = Wing(T, F)
     b = Builder()
@@ -909,7 +968,7 @@ def build_type(code, T):
     ob.data.update()
     lights = {
         "light_right": wing.tip_point, "light_left": Vector((-wing.tip_point.x, wing.tip_point.y, wing.tip_point.z)),
-        "light_tail": Vector((0, F.L / 2 - F.L, F.frame(F.L)[3])),
+        "light_tail": Vector((0, F.L / 2 - (F.Lb if F.prof else F.L), sum(F.frame((F.Lb if F.prof else F.L) - 0.01)[1:3]) / 2)),
         "light_beacon": Vector((0, F.L / 2 - F.L * 0.42, F.frame(F.L * 0.42)[1] + 0.15)),
         "light_landing": Vector((0, F.L / 2 - s_nose + 0.4, F.frame(s_nose)[2] - 0.6)),
     }
@@ -934,6 +993,7 @@ def export(code, T):
 
 if __name__ == "__main__":
     specs = json.load(open(os.path.join(HERE, "aircraft-types.json"), encoding="utf-8"))
+    PROFILES = specs.get("profiles", {})
     types = {k: v for k, v in specs["types"].items() if not ONLY or k in ONLY}
     for code, T in types.items():
         base = T.get("base")
