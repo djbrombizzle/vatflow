@@ -274,6 +274,10 @@ Change a type in the JSON and rebuild; never edit the GLBs. Materials by part (b
 The page loads a type only when it is in the traffic (`typeModelCode`) and draws it while it is big enough on screen (`nearDetail`, so the
 binoculars bring it in); otherwise, or until it has loaded, the class model. The Draco decoder comes from jsDelivr at the import map's
 three.js version (`DRACO_PATH`): change both together. test-cab-view checks every type's file against the JSON (length, span, height).
+Airline logos: `data/logos/<ICAO>.png` + `index.json` (`airlines: {DAL: {file, w, h, tail, source}}`), projected on both sides of the fin
+(the `tail` part) with DecalGeometry (`finLogos`, placement `finLogoPlace`). A callsign with no airline code, or an airline that isn't in
+the index (made up, or no logo found), gets the plain `DEFAULT_TAIL` blue and no logo. Logos come from Wikimedia (Commons or English
+Wikipedia); keep each file's `source` in the index. Build the index with `node scripts/build-logo-index.mjs` after adding a file.
 
 ## Approach page (approach.html)
 

@@ -1,7 +1,7 @@
 // Tests for shared/cab-view-core.js (the Cab View's pure logic). Run: node scripts/test-cab-view.mjs
 import assert from "node:assert/strict";
 import {
-  localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye,
+  localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye, airlineCode, tailLogo, finLogoPlace, DEFAULT_TAIL,
   nearbyPilots, angDiff, KT, HORIZON_S, typeModelCode, nearDetail
 } from "../shared/cab-view-core.js";
 
@@ -102,7 +102,34 @@ assert.equal(aircraftClass("ZZZZ", "AAL12").cls, "narrow", "unknown airline type
 assert.equal(aircraftClass("", "N12345").cls, "ga");
 assert.equal(aircraftClass("A20N/L", "NKS1").cls, "narrow", "equipment suffix dropped");
 assert.equal(tailColor("DAL123"), "#0b2a5b");
-assert.equal(tailColor("N123"), tailColor("N123"));
+assert.equal(tailColor("N123"), DEFAULT_TAIL, "no airline: the default blue tail");
+assert.equal(tailColor("ZZZ123"), DEFAULT_TAIL, "made-up airline: the default blue tail");
+
+// airline logos
+{
+  assert.equal(airlineCode("dal123"), "DAL");
+  assert.equal(airlineCode("N123AB"), null);
+  assert.equal(airlineCode("DALTEST"), null);
+  const idx = { airlines: { DAL: { file: "DAL.png", w: 200, h: 100, tail: "#102030" }, BAD: { file: "BAD.png" } } };
+  assert.deepEqual(tailLogo("DAL5", idx), { code: "DAL", url: "data/logos/DAL.png", aspect: 2, tail: "#102030" });
+  assert.equal(tailColor("DAL5", idx), "#102030");
+  assert.equal(tailLogo("ZZZ1", idx), null, "unknown airline: no logo");
+  assert.equal(tailLogo("BAD1", idx), null, "no size: no logo");
+  assert.equal(tailLogo("N12", idx), null);
+  assert.equal(tailLogo("DAL5", null), null, "index not loaded");
+  // a swept fin: root chord 5 m at y 4..., tip chord 1.5 m at y 11.6
+  const pos = [];
+  for (let k = 0; k <= 10; k++) {
+    const f = k / 10, y = 4 + 7.6 * f, le = 30 + 7.6 * f * Math.tan(35 * Math.PI / 180), ch = 5 - 3.5 * f;
+    pos.push(0.2, y, le, 0.2, y, le + ch);
+  }
+  const at = finLogoPlace(pos, 1);
+  assert.ok(at && at.y > 7 && at.y < 9, "logo in the middle of the fin " + JSON.stringify(at));
+  assert.ok(at.w > 1.5 && at.w <= 3.8 && Math.abs(at.w - at.h) < 1e-9, "square logo fits the chord");
+  const wide = finLogoPlace(pos, 4);
+  assert.ok(wide.w / wide.h > 3.99 && wide.w < 3.9, "a wide logo is limited by the chord");
+  assert.equal(finLogoPlace([0, 0, 0, 0, 0.1, 1], 1), null, "too small");
+}
 
 // tower eye
 {
@@ -218,4 +245,21 @@ assert.equal(tailColor("N123"), tailColor("N123"));
   }
 }
 
+
+// airline logo index: up to date with sources.json and the PNG files, every logo file present
+{
+  const { buildIndex } = await import("./build-logo-index.mjs");
+  const fs = await import("node:fs");
+  const onDisk = JSON.parse(fs.readFileSync(new URL("../data/logos/index.json", import.meta.url), "utf8"));
+  assert.deepEqual(onDisk, buildIndex(), "data/logos/index.json is out of date: run node scripts/build-logo-index.mjs");
+  for (const [code, a] of Object.entries(onDisk.airlines)) {
+    assert.match(code, /^[A-Z]{3}$/);
+    assert.match(a.tail, /^#[0-9a-f]{6}$/i, code + " tail colour");
+    if (a.file) {
+      assert.ok(a.w > 16 && a.h > 16 && a.w <= 256 && a.h <= 256, code + " logo size " + a.w + "x" + a.h);
+      assert.match(a.source || "", /^https:\/\/(commons\.wikimedia\.org|en\.wikipedia\.org)\/wiki\/File:/, code + " logo source");
+    }
+  }
+  console.log("logos: " + Object.values(onDisk.airlines).filter((a) => a.file).length + " airlines with a tail logo");
+}
 console.log("test-cab-view: all passed");

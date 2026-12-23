@@ -23,8 +23,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 import {
-  localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye,
+  localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, tailLogo, finLogoPlace, towerEye,
   nearbyPilots, angDiff, FT, typeModelCode, nearDetail
 } from "./cab-view-core.js";
 
@@ -473,6 +474,76 @@ function loadTypeModel(code) {
   typeModels.set(code, p);
   return p;
 }
+// ---------------------------------------------------------------------------- airline logos on the fin
+let logoIndex = null, logoBase = "data/logos/";
+export function loadLogoIndex(base = "data/") {
+  logoBase = base + "logos/";
+  return fetch(logoBase + "index.json").then((r) => r.ok ? r.json() : null).then((j) => { logoIndex = j; return j; })
+    .catch(() => null);
+}
+const logoMats = new Map();
+function logoMat(url) {
+  if (!logoMats.has(url)) {
+    const tex = new THREE.TextureLoader().load(url);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.4, metalness: 0.05,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    logoMats.set(url, m);
+  }
+  return logoMats.get(url);
+}
+// the two sides of a fin (triangles facing +x / -x), kept per tail geometry
+const finSides = new WeakMap();
+function finSide(geom) {
+  if (finSides.has(geom)) return finSides.get(geom);
+  const g = geom.index ? geom.toNonIndexed() : geom;
+  const p = g.getAttribute("position").array;
+  const side = { L: [], R: [] };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < p.length; i += 9) {
+    a.fromArray(p, i); b.fromArray(p, i + 3); c.fromArray(p, i + 6);
+    n.subVectors(c, b).cross(a.clone().sub(b)).normalize();
+    if (n.x > 0.35) side.R.push(...p.subarray(i, i + 9));
+    else if (n.x < -0.35) side.L.push(...p.subarray(i, i + 9));
+  }
+  const mk = (arr) => {
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+    bg.computeVertexNormals();
+    const m = new THREE.Mesh(bg);
+    m.updateMatrixWorld();
+    return m;
+  };
+  const out = { L: mk(side.L), R: mk(side.R), pos: p };
+  finSides.set(geom, out);
+  return out;
+}
+const logoGeoms = new Map();
+/** Decals of the airline's logo on both sides of the fin: meshes to add next to the tail, or []. */
+function finLogos(geom, logo) {
+  const key = geom.uuid + "|" + logo.aspect.toFixed(3);
+  if (!logoGeoms.has(key)) {
+    let geoms = null;
+    try {
+      const f = finSide(geom);
+      const at = finLogoPlace(f.pos, logo.aspect);
+      if (at) {
+        geoms = [];
+        for (const [mesh, sgn] of [[f.R, 1], [f.L, -1]]) {
+          if (!mesh.geometry.getAttribute("position").count) continue;
+          const size = new THREE.Vector3(at.w, at.h, 6);
+          geoms.push(new DecalGeometry(mesh, new THREE.Vector3(0, at.y, at.z), new THREE.Euler(0, sgn * Math.PI / 2, 0), size));
+        }
+      }
+    } catch (e) { console.warn("Cab View: no logo decal (" + (e && e.message || e) + ")"); }
+    logoGeoms.set(key, geoms);
+  }
+  const geoms = logoGeoms.get(key);
+  if (!geoms) return [];
+  return geoms.map((g) => { const m = new THREE.Mesh(g, logoMat(logo.url)); m.renderOrder = 2; return m; });
+}
+
 const tailMats = new Map();
 function tailMat(color) {
   if (!tailMats.has(color)) tailMats.set(color, std(new THREE.Color(color), 0.4, 0.05));
@@ -566,8 +637,10 @@ function meshes(g, cs) {
   const grp = new THREE.Group();
   for (const role of ROLES) {
     const geom = g.parts[role];
-    if (geom) grp.add(new THREE.Mesh(geom, role === "tail" ? tailMat(tailColor(cs)) : mats[role]));
+    if (geom) grp.add(new THREE.Mesh(geom, role === "tail" ? tailMat(tailColor(cs, logoIndex)) : mats[role]));
   }
+  const logo = g.parts.tail && tailLogo(cs, logoIndex, logoBase);
+  if (logo) for (const m of finLogos(g.parts.tail, logo)) grp.add(m);
   return grp;
 }
 
@@ -672,7 +745,7 @@ export async function start(opts) {
   const info = opts.onInfo || (() => {});
 
   // aircraft models load while the airport does; traffic waits for them (at most 8 s, then simple shapes)
-  const modelsReady = Promise.race([Promise.all([loadAircraftModels(opts.modelBase), loadTypeIndex(opts.modelBase)]),
+  const modelsReady = Promise.race([Promise.all([loadAircraftModels(opts.modelBase), loadTypeIndex(opts.modelBase), loadLogoIndex(opts.dataBase)]),
     new Promise((r) => setTimeout(r, 8000))]);
   status("LOADING AIRPORT…");
   const { site, data } = await loadAirport();

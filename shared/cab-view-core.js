@@ -242,19 +242,72 @@ export function nearDetail(distM, fovDeg, lenM, minPx = 60, viewPx = 900) {
   return px >= minPx;
 }
 
-// tail colours of airlines often seen on VATSIM in the US (fallback: a colour from the callsign)
+// tail colours of airlines often seen on VATSIM in the US; data/logos/index.json adds its own per airline
 const TAILS = {
   DAL: "#0b2a5b", AAL: "#9aa4ad", UAL: "#1a3c7a", SWA: "#304cb2", JBU: "#0033a0", ASA: "#01426a",
   SKW: "#2c3e50", RPA: "#1f3a63", ENY: "#5c6670", NKS: "#ffd200", FFT: "#2f7d32", AAY: "#f58025",
   FDX: "#4d148c", UPS: "#5f3a1d", BAW: "#0a2240", DLH: "#05164d", AFR: "#002157", KLM: "#00a1de",
   ACA: "#d22630", WJA: "#00aaa5", EDV: "#c8102e", JIA: "#1c3f94", GJS: "#1a3c7a", MXY: "#003c71"
 };
-export function tailColor(callsign) {
-  const p = String(callsign || "").toUpperCase().slice(0, 3);
-  if (TAILS[p]) return TAILS[p];
-  let h = 0;
-  for (const ch of String(callsign || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return "hsl(" + (h % 360) + ", 45%, 38%)";
+/** The tail of an aircraft we can't tie to an airline (private, made up, or not in the lists). */
+export const DEFAULT_TAIL = "#2f5f9e";
+
+/** The airline's ICAO code from a callsign ("DAL123" -> "DAL"), or null (registrations, made-up names). */
+export function airlineCode(callsign) {
+  const m = /^([A-Z]{3})\d/.exec(String(callsign || "").toUpperCase().trim());
+  return m ? m[1] : null;
+}
+
+export function tailColor(callsign, logos) {
+  const p = airlineCode(callsign);
+  if (!p) return DEFAULT_TAIL;
+  const l = logos && logos.airlines && logos.airlines[p];
+  return (l && l.tail) || TAILS[p] || DEFAULT_TAIL;
+}
+
+/**
+ * The tail logo for a callsign from data/logos/index.json ({airlines: {DAL: {file, w, h, tail, ...}}}), or null:
+ * no airline code, or an airline with no logo there (a made-up one keeps the plain default tail).
+ * -> {code, url, aspect, tail}
+ */
+export function tailLogo(callsign, logos, base = "data/logos/") {
+  const p = airlineCode(callsign);
+  const l = p && logos && logos.airlines && logos.airlines[p];
+  if (!l || !l.file || !(l.w > 0) || !(l.h > 0)) return null;
+  return { code: p, url: base + l.file, aspect: l.w / l.h, tail: l.tail || TAILS[p] || DEFAULT_TAIL };
+}
+
+/**
+ * Where a logo goes on a fin: from the fin's vertices (model space: y up, nose toward -z), the logo's
+ * width / height and an optional per-airline size. -> {y, z, w, h} (centre and size, metres) or null.
+ */
+export function finLogoPlace(pos, aspect, size = 1) {
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 1; i < pos.length; i += 3) { if (pos[i] < y0) y0 = pos[i]; if (pos[i] > y1) y1 = pos[i]; }
+  const H = y1 - y0;
+  if (!(H > 0.3)) return null;
+  const chordAt = (y) => {
+    const band = H * 0.04;
+    let z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      if (Math.abs(pos[i + 1] - y) > band) continue;
+      if (pos[i + 2] < z0) z0 = pos[i + 2];
+      if (pos[i + 2] > z1) z1 = pos[i + 2];
+    }
+    return z1 > z0 ? [z0, z1] : null;
+  };
+  // the fin's base is where it leaves the fuselage: skip the lowest part (fillet, dorsal)
+  const yc = y0 + H * 0.56;
+  const mid = chordAt(yc);
+  if (!mid) return null;
+  let h = H * 0.5 * size, w = h * aspect;
+  const maxW = (mid[1] - mid[0]) * 0.78 * size;
+  if (w > maxW) { w = maxW; h = w / aspect; }
+  // keep the top inside the (swept, narrower) chord higher up
+  const top = chordAt(yc + h / 2);
+  if (top && w > (top[1] - top[0]) * 1.05) { w = (top[1] - top[0]) * 1.05; h = w / aspect; }
+  const zc = top ? ((mid[0] + mid[1]) / 2 + (top[0] + top[1]) / 2) / 2 : (mid[0] + mid[1]) / 2;
+  return { y: yc, z: zc, w, h };
 }
 
 /**
