@@ -129,4 +129,43 @@ assert.equal(tailColor("N123"), tailColor("N123"));
   assert.deepEqual(nearbyPilots(null, { lat: 0, lon: 0 }, 0), []);
 }
 
+
+// aircraft models (data/models, built by scripts/blender/build-aircraft-models.py): parts named by material, the five
+// light empties, and the size of their class in CLASSES (glTF axes: x = span, y = up, z = length, nose toward -z)
+{
+  const { readFileSync, existsSync } = await import("node:fs");
+  const glbJson = (file) => {
+    const buf = readFileSync(file);
+    assert.equal(buf.readUInt32LE(0), 0x46546c67, "glTF binary magic");
+    const len = buf.readUInt32LE(12);
+    return JSON.parse(buf.subarray(20, 20 + len).toString("utf8"));
+  };
+  const sample = { heavy: "B77W", quad: "B744", narrow: "A320", regional: "E175", rearjet: "CRJ9", turboprop: "AT76", bizjet: "C56X", ga: "C172", heli: "EC35" };
+  const ROLES = new Set(["body", "tail", "engine", "gear", "window", "rotor"]);
+  for (const [cls, type] of Object.entries(sample)) {
+    const k = aircraftClass(type, "N1");
+    assert.equal(k.cls, cls);
+    const file = new URL("../data/models/aircraft-" + cls + ".glb", import.meta.url);
+    assert.ok(existsSync(file), cls + " model missing (run scripts/blender/build-aircraft-models.py)");
+    const j = glbJson(file);
+    for (const m of j.materials) assert.ok(ROLES.has(m.name), cls + ": unknown material " + m.name);
+    assert.ok(j.materials.some((m) => m.name === "body"), cls + ": no body");
+    assert.ok(j.materials.some((m) => m.name === "tail"), cls + ": no tail (the airline colour)");
+    const names = new Set(j.nodes.map((n) => n.name));
+    for (const l of ["light_left", "light_right", "light_tail", "light_beacon", "light_landing"]) assert.ok(names.has(l), cls + ": no " + l);
+    let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const mesh of j.meshes) for (const prim of mesh.primitives) {
+      const a = j.accessors[prim.attributes.POSITION];
+      for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], a.min[i]); hi[i] = Math.max(hi[i], a.max[i]); }
+    }
+    const len = hi[2] - lo[2], span = hi[0] - lo[0];
+    if (cls !== "heli") {
+      assert.ok(Math.abs(len - k.len) / k.len < 0.08, cls + ": length " + len.toFixed(1) + " vs " + k.len);
+      assert.ok(Math.abs(span - k.span) / k.span < 0.08, cls + ": span " + span.toFixed(1) + " vs " + k.span);
+    } else assert.ok(Math.abs(span - k.span) / k.span < 0.08, "heli: rotor " + span.toFixed(1) + " vs " + k.span);
+    assert.ok(Math.abs(lo[1]) < 0.05, cls + ": wheels on the ground (min y " + lo[1].toFixed(2) + ")");
+    assert.ok(Math.abs(hi[2] + lo[2]) < k.len * 0.2 && lo[2] < -k.len * 0.3, cls + ": nose toward -z");
+  }
+}
+
 console.log("test-cab-view: all passed");

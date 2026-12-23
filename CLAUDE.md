@@ -262,6 +262,11 @@ them again (cab/README.md). The 3D view is `shared/cab-view-3d.js` (three.js fro
 `shared/cab-view-core.js` (pure; tests `node scripts/test-cab-view.mjs`). Ground layers are drawn flat with no depth, in `ORDER`,
 and every ground triangle is turned to face up in `groundMesh`: a new ground layer goes through `groundMat` / `groundMesh`.
 The picked aircraft is the cab's `VATFLOW_SELECT` localStorage key (twr-ops.js), shared with ids.html. Display only: it sends nothing.
+Aircraft models: `data/models/aircraft-<class>.glb`, one per class of `CLASSES` in cab-view-core.js, built by
+`blender --background --factory-startup --python scripts/blender/build-aircraft-models.py` (Blender 4.2+; it reads CLASSES, so re-run it
+after changing a class). Never edit the GLBs by hand. The page swaps in its own materials by material name (body, tail = airline colour,
+engine, gear, window, rotor) and takes the lights from the `light_*` empties; a class whose file doesn't load keeps the simple shapes
+(`classGeometry`). Traffic waits for the models at most 8 s. test-cab-view checks each file's parts, lights, size and axes.
 
 ## Approach page (approach.html)
 

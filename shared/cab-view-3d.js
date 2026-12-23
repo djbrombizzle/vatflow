@@ -19,6 +19,8 @@
 import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   localXY, createTrack, createSnapper, parseMetar, sunPosition, aircraftClass, tailColor, towerEye,
   nearbyPilots, angDiff, FT
@@ -386,7 +388,54 @@ function makeLights(glow) {
 
 const modelCache = new Map();
 const mats = { body: new THREE.MeshLambertMaterial({ color: COLORS.body }), engine: new THREE.MeshLambertMaterial({ color: COLORS.engine }),
-  rotor: new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.35, depthWrite: false }) };
+  rotor: new THREE.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
+  window: new THREE.MeshLambertMaterial({ color: 0x3a4652 }) };
+
+// The Blender-built models (data/models/aircraft-<class>.glb, scripts/blender/build-aircraft-models.py): one per class,
+// parts named by material (body, tail, engine, gear, window, rotor), lights as empties named light_*. A class whose file
+// didn't load keeps the simple shapes below.
+const MODEL_CLASSES = ["heavy", "quad", "narrow", "regional", "rearjet", "turboprop", "bizjet", "ga", "heli"];
+const glbModels = new Map();
+const PART = { body: "body", tail: "tail", engine: "engine", gear: "engine", window: "window", rotor: "rotor" };
+
+/** A loaded glTF -> {body, tail, engine, window, rotor, lights, height}, in the page's axes (nose -z, wheels on y = 0). */
+export function modelFromGltf(root) {
+  root.updateMatrixWorld(true);
+  const parts = {};
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const role = PART[(o.material && o.material.name) || ""] || "body";
+    const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);
+    (parts[role] = parts[role] || []).push(g);
+  });
+  const out = { lights: {} };
+  for (const role of ["body", "tail", "engine", "window", "rotor"]) {
+    const list = parts[role];
+    if (!list || !list.length) { out[role] = null; continue; }
+    const same = list.every((g) => !!g.index === !!list[0].index);
+    const m = list.length === 1 ? list[0] : mergeGeometries(same ? list : list.map((g) => g.index ? g.toNonIndexed() : g));
+    m.computeBoundingSphere();
+    out[role] = m;
+  }
+  const v = new THREE.Vector3();
+  for (const [name, key] of [["light_left", "left"], ["light_right", "right"], ["light_tail", "tail"], ["light_beacon", "beacon"], ["light_landing", "landing"]]) {
+    const e = root.getObjectByName(name);
+    if (e) { e.getWorldPosition(v); out.lights[key] = [v.x, v.y, v.z]; }
+  }
+  const box = new THREE.Box3().setFromObject(root);
+  out.height = box.max.y;
+  return out;
+}
+
+/** Loads the class models; resolves when all have loaded or failed (each failure leaves that class on simple shapes). */
+export function loadAircraftModels(base = "data/models/") {
+  const loader = new GLTFLoader();
+  return Promise.all(MODEL_CLASSES.map((cls) => loader.loadAsync(base + "aircraft-" + cls + ".glb").then((gltf) => {
+    const m = modelFromGltf(gltf.scene);
+    if (m.body && ["left", "right", "tail", "beacon", "landing"].every((k) => m.lights[k])) glbModels.set(cls, m);
+  }).catch((e) => console.warn("Cab View: no model for " + cls + " (" + (e && e.message || e) + "), simple shapes instead"))));
+}
 const tailMats = new Map();
 function tailMat(color) {
   if (!tailMats.has(color)) tailMats.set(color, new THREE.MeshLambertMaterial({ color: new THREE.Color(color) }));
@@ -395,6 +444,7 @@ function tailMat(color) {
 
 /** Geometry for one class: nose toward -z, wheels on y = 0. -> {body, tail, engine, rotor, lights: {...}} */
 function classGeometry(k) {
+  if (glbModels.has(k.cls)) return glbModels.get(k.cls);
   if (modelCache.has(k.cls)) return modelCache.get(k.cls);
   const L = k.len, r = k.fusD / 2, S = k.span;
   const gear = k.cls === "ga" || k.cls === "heli" ? r * 1.1 : r * 1.25;
@@ -484,6 +534,7 @@ function makeAircraft(glow, cs, type) {
   if (g.body) model.add(new THREE.Mesh(g.body, mats.body));
   if (g.tail) model.add(new THREE.Mesh(g.tail, tailMat(tailColor(cs))));
   if (g.engine) model.add(new THREE.Mesh(g.engine, mats.engine));
+  if (g.window) model.add(new THREE.Mesh(g.window, mats.window));
   if (g.rotor) model.add(new THREE.Mesh(g.rotor, mats.rotor));
   const L = {};
   const add = (name, pos, color, size) => { const s = lightSprite(glow, color, size); s.position.set(...pos); model.add(s); L[name] = s; };
@@ -553,6 +604,8 @@ export async function start(opts) {
   const status = opts.onStatus || (() => {});
   const info = opts.onInfo || (() => {});
 
+  // aircraft models load while the airport does; traffic waits for them (at most 8 s, then simple shapes)
+  const modelsReady = Promise.race([loadAircraftModels(opts.modelBase), new Promise((r) => setTimeout(r, 8000))]);
   status("LOADING AIRPORT…");
   const { site, data } = await loadAirport();
   const elevFt = isFinite(data.elevFt) && data.elevFt ? data.elevFt : (VatflowSite.faaElevFt(data.arp || site.arp) || site.elevFt || 0);
@@ -627,6 +680,7 @@ export async function start(opts) {
     return { o, div };
   }
   async function pollFeed() {
+    await modelsReady;
     try {
       const r = await fetch(FEED_URL, { cache: "no-store" });
       if (!r.ok) throw new Error("HTTP " + r.status);
