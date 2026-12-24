@@ -12,11 +12,12 @@
  * than runway separation (~45 s) off the same runway. The order is the least total wait with
  * nobody jumped more than two places.
  *
- * Which runway: the aircraft's SID rule in the airport's VATFLOW IDST runway / SID config
+ * Which runway: the aircraft's SID rule set by the controller in the cab (RWY CONFIG, cabConfig),
+ * else its rule in the airport's VATFLOW IDST runway / SID config
  * (vatflow.io IDST settings: SID -> runway, shared through the VATFLOW hub, loadTaxiConfig),
  * else the runways the SID is published for among those in use (nearest threshold), else the
  * nearest one in use; an aircraft lined up on a runway is on that one. The IDST config's
- * departure runways, when set, are the ones in use. Each row also names the first fix of its
+ * departure runways, when set, are the ones in use (the cab's own, when set, come before them). Each row also names the first fix of its
  * SID off that runway (the runway transition's first waypoint, RNAV SIDs; "" for vectors).
  *
  * compute() runs where the strips are fed (StripBay/StripBay.js, every 20 s, one reader for the
@@ -67,6 +68,29 @@ var VatflowDepSeq = (function () {
     return out;
   }
 
+  /**
+   * The runway configuration the controller set in the cab (RWY CONFIG screen), kept in the sim's
+   * storage as RWYCFG_<ICAO>: {dep: [ids] (departure runways, [] = automatic), arr: [ids] (arrival
+   * runways, [] = automatic), sids: {SIDBASE: id} (SID -> runway; no entry = automatic)}. It is
+   * this cab's alone (never sent to the hub) and comes before the IDST config, the ATIS and the wind.
+   */
+  function cabConfig(icao) {
+    var raw = (typeof VatflowStore !== "undefined" && icao ? VatflowStore.get("RWYCFG_" + icao, null) : null) || {};
+    var out = { dep: [], arr: [], sids: {} };
+    ["dep", "arr"].forEach(function (k) {
+      (raw[k] || []).forEach(function (r) { var id = normRwy(r); if (id && out[k].indexOf(id) < 0) out[k].push(id); });
+    });
+    for (var s in raw.sids || {}) { var b = sidBase(s), id2 = normRwy(raw.sids[s]); if (b && id2) out.sids[b] = id2; }
+    return out;
+  }
+
+  /** Keeps the cab's runway configuration (cleaned up as cabConfig) and returns it. */
+  function saveCabConfig(icao, cfg) {
+    if (typeof VatflowStore === "undefined" || !icao) return null;
+    VatflowStore.set("RWYCFG_" + icao, { dep: (cfg && cfg.dep) || [], arr: (cfg && cfg.arr) || [], sids: (cfg && cfg.sids) || {}, at: Date.now() });
+    return cabConfig(icao);
+  }
+
   /** "RW09L" / "9l" -> "09L", "" for junk (as vatflow's taxi-estimate normalizeRunway). */
   function normRwy(id) {
     var m = /^(\d{1,2})([LCRB]?)$/.exec(String(id || "").trim().toUpperCase().replace(/^RW/, ""));
@@ -96,7 +120,7 @@ var VatflowDepSeq = (function () {
 
   /**
    * The airport's SIDs as departure gates for the IDS DEPARTURE INTERVALS (nv: the nav data):
-   * [{sid: base name, name, brg, dir: "N" | "E" | "S" | "W", rnav, exits: [fix names]}], sorted by
+   * [{sid: base name, name, brg, dir: "N" | "E" | "S" | "W", rnav, exits: [fix names], rwys: [published runways]}], sorted by
    * bearing. A SID's bearing is the average bearing from the field of where it ends (its enroute
    * transitions, else its exit fix). Kept per airport (the nav data doesn't change in a flight).
    */
@@ -132,7 +156,9 @@ var VatflowDepSeq = (function () {
         x += Math.sin(t); y += Math.cos(t);
       });
       var brg = (Math.round(Math.atan2(x, y) * 180 / Math.PI) + 360) % 360;
-      out.push({ sid: b, name: name, brg: brg, dir: compass4(brg), rnav: rnav.indexOf(name) >= 0 || rnav.indexOf(b) >= 0, exits: exits });
+      var pubR = (nv.sidRwys && nv.sidRwys[icao] && (nv.sidRwys[icao][name] || nv.sidRwys[icao][b])) || [];
+      out.push({ sid: b, name: name, brg: brg, dir: compass4(brg), rnav: rnav.indexOf(name) >= 0 || rnav.indexOf(b) >= 0, exits: exits,
+        rwys: pubR.slice ? pubR.slice() : [] });
     });
     out.sort(function (a, b) { return a.brg - b.brg; });
     return (gateCache[icao] = out);
@@ -197,7 +223,7 @@ var VatflowDepSeq = (function () {
 
   /**
    * The sequence from one look at the feed. pilots: the VATSIM feed's; info: {icao, arp,
-   * elevFt, runways, depIds (the departure ends in use), depSrc}; ops: VatflowOps' stored history;
+   * elevFt, runways, depIds (the departure ends in use), depSrc, taxiCfg (taxiConfigFor), cabCfg (cabConfig)}; ops: VatflowOps' stored history;
    * nv: the nav data or null (then fixes are names only: every pair 3 miles in trail).
    */
   function compute(pilots, info, ops, nv, now) {
@@ -205,7 +231,7 @@ var VatflowDepSeq = (function () {
     var dep = es.filter(function (e) { return (info.depIds || []).indexOf(e.id) >= 0; });
     if (!dep.length) dep = es;
     var rnavSids = (nv && nv.rnav && nv.rnav[info.icao]) || [], sidRwys = (nv && nv.sidRwys && nv.sidRwys[info.icao]) || {};
-    var rules = (info.taxiCfg && info.taxiCfg.sidRules) || {};
+    var rules = (info.taxiCfg && info.taxiCfg.sidRules) || {}, cabRules = (info.cabCfg && info.cabCfg.sids) || {};
     var fixCache = {};
     function fixOf(route) {
       if (fixCache[route]) return fixCache[route];
@@ -245,7 +271,7 @@ var VatflowDepSeq = (function () {
       var taxiing = (ops && ops.taxi && ops.taxi[a.cs]) || a.gs >= O.TAXI_KT;
       if (!taxiing) return;
       var it = item(a.cs, a.type, a.route), sid = it.sid || sidFromRoute(a.route);
-      var ruled = rules[sidBase(sid)] || "", byRule = ruled ? es.filter(function (e) { return e.id === ruled; })[0] : null;
+      var cabR = cabRules[sidBase(sid)] || "", ruled = cabR || rules[sidBase(sid)] || "", byRule = ruled ? es.filter(function (e) { return e.id === ruled; })[0] : null;
       var pub = sidRwys[sid] || sidRwys[sidBase(sid)];
       var cand = byRule ? [byRule] : dep.filter(function (e) { return sidTakes(pub, e.id); });
       if (!cand.length) cand = dep;
@@ -253,7 +279,7 @@ var VatflowDepSeq = (function () {
       if (lined && !queues[lined.id]) lined = best = null;                 // crossing a runway not in use
       if (!best) cand.forEach(function (e) { var d = O.distNm(e, a.lat, a.lon); if (d < bd) { bd = d; best = e; } });
       if (!queues[best.id]) { queues[best.id] = []; dep.push(best); }       // a rule to a runway not in the list
-      it.rwySrc = lined ? "LINED UP" : byRule ? "IDST" : pub ? "SID" : "NEAREST";
+      it.rwySrc = lined ? "LINED UP" : byRule ? (cabR ? "CAB" : "IDST") : pub ? "SID" : "NEAREST";
       it.ready = T.readySec({ lat: a.lat, lon: a.lon, moved: true, gs: a.gs }, best);
       if (lined) it.ready = 0;
       it.end = best;
@@ -308,6 +334,6 @@ var VatflowDepSeq = (function () {
   var KIND = { diverge: "DIV", same: "TRL", wake: "WAKE", unknown: "TRL", simul: "SIM", first: "" };
 
   return { loadNav: loadNav, current: current, compute: compute, stored: stored, hex: hex, sidTakes: sidTakes, mmss: mmss, KIND: KIND,
-    loadTaxiConfig: loadTaxiConfig, taxiConfigFor: taxiConfigFor, normRwy: normRwy, sidBase: sidBase, sidFromRoute: sidFromRoute, firstFix: firstFix,
+    loadTaxiConfig: loadTaxiConfig, taxiConfigFor: taxiConfigFor, cabConfig: cabConfig, saveCabConfig: saveCabConfig, normRwy: normRwy, sidBase: sidBase, sidFromRoute: sidFromRoute, firstFix: firstFix,
     sidGates: sidGates, compass4: compass4 };
 })();

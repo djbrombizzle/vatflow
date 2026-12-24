@@ -14,7 +14,7 @@
  *
  * Both draw the sequence the strip bay feed works out every 20 s (common/dep-seq.js, kept as
  * DEPSEQ_<ICAO>); DEP TIMER counts down between updates. Tap a row / panel to pick that aircraft on the
- * radars and strips (VatflowOps.select).
+ * radars and strips (VatflowOps.select). DEP SEQ's RWY CONFIG chip opens the runway configuration (RwyConfigView, below).
  */
 var DepSeqView = (function () {
   var MAX_COLS = 3;
@@ -45,12 +45,24 @@ var DepSeqView = (function () {
     this.last = "";
     this.hits = {};
     el.innerHTML = '<div class="dq-root"><div class="dq-top"><span class="dq-title">DEP SEQ</span><span class="dq-icao"></span>' +
-      '<span class="dq-rwys"></span><span class="dq-taxi"></span><span class="dq-zulu"></span></div><div class="dq-body"></div>' +
+      '<span class="dq-rwys"></span><span class="dq-taxi"></span><span class="dq-cfg">RWY CONFIG</span><span class="dq-zulu"></span></div><div class="dq-body"></div>' +
       '<div class="dq-fixes"></div><div class="dq-foot">VATFLOW TAXI SEQUENCER - INTERVALS PER FAA JO 7110.65 (DIV 1 NM / RWY SEP, ' +
       'TRL 3 NM, WAKE 2-3 MIN) - TAP A ROW TO PICK IT ON THE RADARS</div></div>';
     var q = function (c) { return el.querySelector(c); };
     this.f = { icao: q(".dq-icao"), rwys: q(".dq-rwys"), taxi: q(".dq-taxi"), zulu: q(".dq-zulu"), body: q(".dq-body"), fixes: q(".dq-fixes") };
     var self = this;
+    // RWY CONFIG chip: the runway configuration screen over the sequence until DONE
+    this.cfgView = null;
+    var doc = el.ownerDocument || document, pane = doc.createElement("div");
+    pane.className = "dq-cfgpane";
+    pane.style.display = "none";
+    el.appendChild(pane);
+    q(".dq-cfg").addEventListener("mouseup", function () {
+      if (!self.cfgView) self.cfgView = new RwyConfigView(pane, self.cfg, function () { pane.style.display = "none"; });
+      pane.style.display = "block";
+      self.cfgView.render(true);
+    });
+    this.pane = pane;
     this.f.body.addEventListener("mouseup", function (ev) {
       var t = ev.target;
       while (t && t !== self.f.body && !(t.getAttribute && t.getAttribute("data-cs"))) t = t.parentNode;
@@ -88,6 +100,7 @@ var DepSeqView = (function () {
   };
 
   DepSeqView.prototype.render = function () {
+    if (this.cfgView && this.pane.style.display !== "none") this.cfgView.render();
     var now = Date.now(), m = VatflowDepSeq.stored(this.cfg.icao, now), f = this.f;
     var ops = VatflowStore.get("TWROPS_" + this.cfg.icao, null);
     var sel = typeof VatflowOps !== "undefined" ? VatflowOps.selected() : null;
@@ -180,5 +193,140 @@ var DepTimerView = (function () {
   };
 
   return DepTimerView;
+})();
+/*
+ * RWY CONFIG (its own app on any screen's MENU, and the RWY CONFIG chip on DEP SEQ): the controller
+ * sets the runway configuration for this cab, kept as RWYCFG_<ICAO> (VatflowDepSeq.cabConfig):
+ *
+ *   DEPARTURES / ARRIVALS   tap runways to use them (AUTO = back to the VATFLOW IDST config, the ATIS, the wind)
+ *   SID RUNWAYS             per SID, the runway its departures go to (AUTO = the IDST rule, else the
+ *                           runways the SID is published for, nearest one); runways shown are those
+ *                           in use for departures. Dim = the SID isn't published for that runway.
+ *
+ * The strip bay feed picks a change up within 2 s and DEP SEQ, DEP TIMER, IDS, the radars and strips follow.
+ */
+var RwyConfigView = (function () {
+  var PER_PAGE = 24;     // SID rows on a page (two columns of 12)
+
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+  /** The airport's runway end ids, once each, in order (01L, 01R, 19L...). */
+  function endIds(cfg) {
+    var out = [];
+    var es = typeof VatflowOps !== "undefined" ? VatflowOps.ends((cfg && cfg.runways) || []) : [];
+    es.forEach(function (e) { var id = VatflowDepSeq.normRwy(e.id) || e.id; if (out.indexOf(id) < 0) out.push(id); });
+    return out.sort();
+  }
+
+  /**
+   * What the screen shows: {icao, ends, cab (cabConfig), dep / arr ({ids, src} in use now, TWROPS),
+   * hubRules (IDST SID rules), sids (the IDS gates, [] until the nav data is in), sidRwys (runways offered per SID)}.
+   */
+  function state(cfg, now) {
+    var icao = cfg.icao, D = VatflowDepSeq, ops = VatflowStore.get("TWROPS_" + icao, null);
+    var m = D.stored(icao, now) || VatflowStore.get("DEPSEQ_" + icao, null);
+    var st = { icao: icao, ends: endIds(cfg), cab: D.cabConfig(icao), dep: (ops && ops.dep) || null, arr: (ops && ops.arr) || null,
+      hubRules: D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined).sidRules, sids: (m && m.sids) || [] };
+    // the runways a SID can be sent to: those in use for departures, and any a SID is set to already
+    var offer = [];
+    function add(id) { if (id && offer.indexOf(id) < 0 && st.ends.indexOf(id) >= 0) offer.push(id); }
+    (st.cab.dep.length ? st.cab.dep : (st.dep && st.dep.ids) || []).forEach(add);
+    for (var k in st.cab.sids) add(st.cab.sids[k]);
+    if (!offer.length) st.ends.forEach(add);
+    st.offer = offer;
+    return st;
+  }
+
+  function btn(label, act, on, extra) {
+    return '<span class="rc-b' + (on ? " rc-on" : "") + (extra ? " " + extra : "") + '" data-act="' + esc(act) + '">' + esc(label) + "</span>";
+  }
+
+  function line(st, k, title) {
+    var cab = st.cab[k], now = st[k], h = '<div class="rc-line"><span class="rc-lbl">' + title + "</span>" + btn("AUTO", k + ":auto", !cab.length);
+    st.ends.forEach(function (id) { h += btn(id, k + ":" + id, cab.indexOf(id) >= 0); });
+    h += '<span class="rc-now">' + (now && now.ids && now.ids.length ? "IN USE " + esc(now.ids.join(" ")) + (now.src ? " (" + esc(now.src) + ")" : "") : "") +
+      "</span></div>";
+    return h;
+  }
+
+  /** The screen's HTML (page: which page of SIDs; done: show DONE, over DEP SEQ). */
+  function html(st, page, done) {
+    var h = '<div class="rc-head"><span class="dq-title">RWY CONFIG</span><span class="dq-icao">' + esc(st.icao) + "</span>" +
+      '<span class="rc-hint">SET FOR THIS CAB ONLY - AUTO = VATFLOW IDST CONFIG, THEN ATIS, THEN WIND</span>' + (done ? btn("DONE", "done", false, "rc-done") : "") + "</div>";
+    if (!st.ends.length) return h + '<div class="dq-msg">NO RUNWAYS KNOWN FOR ' + esc(st.icao) + "</div>";
+    h += line(st, "dep", "DEPARTURES") + line(st, "arr", "ARRIVALS");
+    var sids = st.sids, pages = Math.max(1, Math.ceil(sids.length / PER_PAGE)), pg = Math.min(page || 0, pages - 1);
+    h += '<div class="rc-sh"><span class="rc-lbl">SID RUNWAYS</span><span class="rc-hint">TAP A RUNWAY TO SEND THAT SID\'S DEPARTURES TO IT</span>' +
+      (pages > 1 ? btn("PREV", "page:-1", false) + '<span class="rc-pg">' + (pg + 1) + "/" + pages + "</span>" + btn("NEXT", "page:1", false) : "") +
+      btn("ALL AUTO", "sid:*:auto", false) + "</div>";
+    if (!sids.length) return h + '<div class="rc-empty">THE SIDS SHOW ONCE THE NAV DATA HAS LOADED AND THE STRIP BAYS HAVE READ THE FEED</div>';
+    h += '<div class="rc-sids">';
+    sids.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE).forEach(function (g) {
+      var set = st.cab.sids[g.sid] || "", hub = st.hubRules[g.sid] || "";
+      h += '<div class="rc-sid"><span class="rc-sn">' + esc(g.sid) + '</span><span class="rc-dir">' + esc(g.dir || "") + "</span>" +
+        btn(hub ? "IDST " + hub : "AUTO", "sid:" + g.sid + ":auto", !set, "rc-auto");
+      st.offer.forEach(function (id) {
+        h += btn(id, "sid:" + g.sid + ":" + id, set === id, VatflowDepSeq.sidTakes(g.rwys, id) ? "" : "rc-unpub");
+      });
+      h += "</div>";
+    });
+    return h + "</div>";
+  }
+
+  /** A tap's action on the cab config (returns the new config, or null when nothing changes). */
+  function apply(cab, act, st) {
+    var p = String(act || "").split(":"), c = { dep: cab.dep.slice(), arr: cab.arr.slice(), sids: {} };
+    for (var k in cab.sids) c.sids[k] = cab.sids[k];
+    if (p[0] === "dep" || p[0] === "arr") {
+      var list = c[p[0]];
+      if (p[1] === "auto") { if (!list.length) return null; c[p[0]] = []; }
+      else { var i = list.indexOf(p[1]); if (i >= 0) list.splice(i, 1); else list.push(p[1]); }
+      return c;
+    }
+    if (p[0] === "sid") {
+      if (p[1] === "*") { if (!Object.keys(c.sids).length) return null; c.sids = {}; return c; }
+      if (p[2] === "auto" || c.sids[p[1]] === p[2]) delete c.sids[p[1]];
+      else c.sids[p[1]] = p[2];
+      return c;
+    }
+    return null;
+  }
+
+  function RwyConfigView(el, cfg, onDone) {
+    this.el = el;
+    this.cfg = cfg;
+    this.page = 0;
+    this.last = "";
+    this.onDone = onDone || null;
+    el.innerHTML = '<div class="rc-root"></div>';
+    this.root = el.querySelector(".rc-root");
+    var self = this;
+    this.root.addEventListener("mouseup", function (ev) {
+      var t = ev.target;
+      while (t && t !== self.root && !(t.getAttribute && t.getAttribute("data-act"))) t = t.parentNode;
+      var act = t && t.getAttribute ? t.getAttribute("data-act") : null;
+      if (act) self.tap(act);
+    });
+  }
+
+  RwyConfigView.prototype.tap = function (act) {
+    if (act === "done") { if (this.onDone) this.onDone(); return; }
+    if (act.indexOf("page:") === 0) { this.page = Math.max(0, this.page + parseInt(act.slice(5), 10)); this.render(true); return; }
+    var st = state(this.cfg, Date.now()), c = apply(st.cab, act, st);
+    if (c) VatflowDepSeq.saveCabConfig(this.cfg.icao, c);
+    this.render(true);
+  };
+
+  RwyConfigView.prototype.render = function (force) {
+    var st = state(this.cfg, Date.now()), pages = Math.max(1, Math.ceil(st.sids.length / PER_PAGE));
+    if (this.page >= pages) this.page = pages - 1;
+    var h = html(st, this.page, !!this.onDone);
+    if (force || h !== this.last) { this.root.innerHTML = h; this.last = h; }
+  };
+
+  RwyConfigView.state = state;
+  RwyConfigView.html = html;
+  RwyConfigView.apply = apply;
+  return RwyConfigView;
 })();
 // In the sim these views run inside the screen host (Screen/Screen.js).
