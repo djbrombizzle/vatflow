@@ -499,7 +499,7 @@ function vatflowStripFeed(site) {
  * After each look at the feed (bay 1's reader): notes takeoffs, landings and taxi-out times
  * (VatflowOps.record, kept as OPS_<ICAO>), works out the runways in use and the taxi-out
  * average (TWROPS_<ICAO>: {at, atis: {code, text}, wind, dep: {ids, src}, arr: {ids, src}, taxi, ctl: [{cs, freq}]};
- * src "CAB" = set by the controller on the RWY CONFIG screen, "IDST" = the vatflow.io IDST config, else ATIS / wind / traffic)
+ * src "CAB" = set by the controller on the RWY CONFIG screen, "SUP" = the vatflow.io Tower SUP desk, else ATIS / wind / traffic)
  * and the departure sequence (DEPSEQ_<ICAO>, common/dep-seq.js) for the screens.
  */
 function vatflowTowerOps(site, feed, info, now, again) {
@@ -519,10 +519,13 @@ function vatflowTowerOps(site, feed, info, now, again) {
   var es = O.ends(info.runways), atisText = atis ? atis.text : "";
   var dep = O.depRunways(es, ops, atisText, info.wind, now), arr = O.arrRunways(es, ops, atisText, info.wind, now);
   var D = typeof VatflowDepSeq !== "undefined" ? VatflowDepSeq : null;
-  // the departure runways set in the VATFLOW IDST config (vatflow.io, shared through the hub) come first
-  var cfg = D ? D.taxiConfigFor(icao) : null, ids = es.map(function (e) { return e.id; });
-  var set = cfg ? cfg.activeRunways.filter(function (r) { return ids.indexOf(r) >= 0; }) : [];
-  if (set.length) dep = { ids: set, src: "IDST" };
+  // the runways set on the vatflow.io Tower SUP desk (the airport's shared config on the hub, also the IDST's):
+  // "set by hand" = always; "follow the ATIS" = only while the ATIS names none
+  var cfg = D ? D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined, true) : null, ids = es.map(function (e) { return e.id; });
+  var known = function (r) { return ids.indexOf(r) >= 0; };
+  var set = cfg ? cfg.activeRunways.filter(known) : [], setA = cfg ? cfg.arrRunways.filter(known) : [], hand = cfg && cfg.rwyMode === "manual";
+  if (set.length && (hand || dep.src !== "ATIS")) dep = { ids: set, src: "SUP" };
+  if (setA.length && (hand || arr.src !== "ATIS")) arr = { ids: setA, src: "SUP" };
   // ...and the runways the controller set in the cab (RWY CONFIG) before both
   var cab = D && D.cabConfig ? D.cabConfig(icao) : null;
   var cabDep = cab ? cab.dep.filter(function (r) { return ids.indexOf(r) >= 0; }) : [];
@@ -545,5 +548,10 @@ function vatflowTowerOps(site, feed, info, now, again) {
   // nav data / a new IDST config: the sequence again at once, not on the next look 20 s later
   var base = (VATFLOW_TWR.idst && VATFLOW_TWR.idst.siteBase) || "https://vatflow.io/";
   if (!D.current()) D.loadNav(base, function (err) { if (!err) seq(); });
-  D.loadTaxiConfig(function () { seq(); });
+  // a new copy of the shared config: the runways (Tower SUP desk) again at once if this airport's changed, else just the sequence
+  var had = JSON.stringify((VatflowStore.get("TAXICFG", null) || {})[icao] || null);
+  D.loadTaxiConfig(function (all) {
+    if (JSON.stringify((all || {})[icao] || null) !== had) vatflowTowerOps(site, feed, info, now, true);
+    else seq();
+  });
 }

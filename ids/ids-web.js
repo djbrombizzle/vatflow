@@ -143,10 +143,12 @@
 
   // ---------------------------------------------------------------- the feed (as the cab's vatflowTowerOps)
 
-  function towerOps(icao, feed, info, now) {
-    var O = VatflowOps, D = VatflowDepSeq;
-    var ops = O.record(VatflowStore.get("OPS_" + icao, null), feed.pilots, info, now);
-    VatflowStore.set("OPS_" + icao, ops);
+  function towerOps(icao, feed, info, now, again) {
+    var O = VatflowOps, D = VatflowDepSeq, ops = VatflowStore.get("OPS_" + icao, null);
+    if (!again) {          // again: the same look worked out once more (a new shared config), nothing recorded
+      ops = O.record(ops, feed.pilots, info, now);
+      VatflowStore.set("OPS_" + icao, ops);
+    }
     var atis = null;
     (feed.atis || []).forEach(function (a) {
       if (a && String(a.callsign || "").toUpperCase().indexOf(icao + "_") === 0) {
@@ -156,9 +158,13 @@
     });
     var es = O.ends(info.runways), atisText = atis ? atis.text : "";
     var dep = O.depRunways(es, ops, atisText, info.wind, now), arr = O.arrRunways(es, ops, atisText, info.wind, now);
-    var cfg = D.taxiConfigFor(icao), ids = es.map(function (e) { return e.id; });
-    var set = cfg.activeRunways.filter(function (r) { return ids.indexOf(r) >= 0; });
-    if (set.length) dep = { ids: set, src: "IDST" };
+    // the vatflow.io Tower SUP desk's runways (the airport's shared config on the hub), as the cab's
+    // strip bay feed: "set by hand" = always, "follow the ATIS" = while the ATIS names none
+    var cfg = D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined, true), ids = es.map(function (e) { return e.id; });
+    var known = function (r) { return ids.indexOf(r) >= 0; };
+    var set = cfg.activeRunways.filter(known), setA = cfg.arrRunways.filter(known), hand = cfg.rwyMode === "manual";
+    if (set.length && (hand || dep.src !== "ATIS")) dep = { ids: set, src: "SUP" };
+    if (setA.length && (hand || arr.src !== "ATIS")) arr = { ids: setA, src: "SUP" };
     var lid = /^K[A-Z0-9]{3}$/.test(icao) ? icao.slice(1) : icao, ctl = [];
     (feed.controllers || []).forEach(function (c) {
       var cs = String((c && c.callsign) || "").toUpperCase(), pre = cs.split("_")[0];
@@ -180,7 +186,12 @@
     }
     seq();
     if (!D.current()) D.loadNav("./", function (err) { if (!err) seq(); });
-    D.loadTaxiConfig(function () { seq(); });
+    // a new copy of the shared config: the runways (Tower SUP desk) again at once if this airport's changed
+    var had = JSON.stringify((VatflowStore.get("TAXICFG", null) || {})[icao] || null);
+    D.loadTaxiConfig(function (all) {
+      if (JSON.stringify((all || {})[icao] || null) !== had) towerOps(icao, feed, info, now, true);
+      else seq();
+    });
   }
 
   // ---------------------------------------------------------------- the page

@@ -198,8 +198,8 @@ var DepTimerView = (function () {
  * RWY CONFIG (its own app on any screen's MENU, and the RWY CONFIG chip on DEP SEQ): the controller
  * sets the runway configuration for this cab, kept as RWYCFG_<ICAO> (VatflowDepSeq.cabConfig):
  *
- *   DEPARTURES / ARRIVALS   tap runways to use them (AUTO = back to the VATFLOW IDST config, the ATIS, the wind)
- *   SID RUNWAYS             per SID, the runway its departures go to (AUTO = the IDST rule, else the
+ *   DEPARTURES / ARRIVALS   tap runways to use them (AUTO = back to the vatflow.io Tower SUP desk, the ATIS, the wind)
+ *   SID RUNWAYS             per SID, the runway its departures go to (AUTO = the SUP desk's rule, else the
  *                           runways the SID is published for, nearest one); runways shown are those
  *                           in use for departures. Dim = the SID isn't published for that runway.
  *
@@ -220,7 +220,7 @@ var RwyConfigView = (function () {
 
   /**
    * What the screen shows: {icao, ends, cab (cabConfig), dep / arr ({ids, src} in use now, TWROPS),
-   * hubRules (IDST SID rules), sids (the IDS gates, [] until the nav data is in), sidRwys (runways offered per SID)}.
+   * hubRules (SUP desk SID rules), sids (the IDS gates, [] until the nav data is in), sidRwys (runways offered per SID)}.
    */
   function state(cfg, now) {
     var icao = cfg.icao, D = VatflowDepSeq, ops = VatflowStore.get("TWROPS_" + icao, null);
@@ -252,7 +252,7 @@ var RwyConfigView = (function () {
   /** The screen's HTML (page: which page of SIDs; done: show DONE, over DEP SEQ). */
   function html(st, page, done) {
     var h = '<div class="rc-head"><span class="dq-title">RWY CONFIG</span><span class="dq-icao">' + esc(st.icao) + "</span>" +
-      '<span class="rc-hint">SET FOR THIS CAB ONLY - AUTO = VATFLOW IDST CONFIG, THEN ATIS, THEN WIND</span>' + (done ? btn("DONE", "done", false, "rc-done") : "") + "</div>";
+      '<span class="rc-hint">SET FOR THIS CAB ONLY - AUTO = VATFLOW TOWER SUP DESK, THEN ATIS, THEN WIND</span>' + (done ? btn("DONE", "done", false, "rc-done") : "") + "</div>";
     if (!st.ends.length) return h + '<div class="dq-msg">NO RUNWAYS KNOWN FOR ' + esc(st.icao) + "</div>";
     h += line(st, "dep", "DEPARTURES") + line(st, "arr", "ARRIVALS");
     var sids = st.sids, pages = Math.max(1, Math.ceil(sids.length / PER_PAGE)), pg = Math.min(page || 0, pages - 1);
@@ -264,7 +264,7 @@ var RwyConfigView = (function () {
     sids.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE).forEach(function (g) {
       var set = st.cab.sids[g.sid] || "", hub = st.hubRules[g.sid] || "";
       h += '<div class="rc-sid"><span class="rc-sn">' + esc(g.sid) + '</span><span class="rc-dir">' + esc(g.dir || "") + "</span>" +
-        btn(hub ? "IDST " + hub : "AUTO", "sid:" + g.sid + ":auto", !set, "rc-auto");
+        btn(hub ? "SUP " + hub : "AUTO", "sid:" + g.sid + ":auto", !set, "rc-auto");
       st.offer.forEach(function (id) {
         h += btn(id, "sid:" + g.sid + ":" + id, set === id, VatflowDepSeq.sidTakes(g.rwys, id) ? "" : "rc-unpub");
       });

@@ -60,11 +60,37 @@ var VatflowDepSeq = (function () {
     x.send();
   }
 
-  /** One airport's IDST config, cleaned up: {activeRunways: [ids], sidRules: {SIDBASE: id}}. */
-  function taxiConfigFor(icao, all) {
+  /**
+   * One airport's shared config (vatflow.io Tower SUP desk / IDST, one record on the hub), cleaned up:
+   * {activeRunways: [ids], sidRules: {SIDBASE: id}}, plus with full: rwyMode ("atis": the ATIS decides
+   * while it names runways, "manual": these runways whatever it says), arrRunways: [ids] and ids (supIds).
+   */
+  function taxiConfigFor(icao, all, full) {
     var raw = (all || taxiCfg || {})[icao] || {}, out = { activeRunways: [], sidRules: {} };
     (raw.activeRunways || []).forEach(function (r) { var id = normRwy(r); if (id && out.activeRunways.indexOf(id) < 0) out.activeRunways.push(id); });
     for (var k in raw.sidRules || {}) { var b = sidBase(k), id2 = normRwy(raw.sidRules[k]); if (b && id2) out.sidRules[b] = id2; }
+    if (!full) return out;
+    out.rwyMode = raw.rwyMode === "manual" ? "manual" : "atis";
+    out.arrRunways = [];
+    (raw.arrRunways || []).forEach(function (r) { var id = normRwy(r); if (id && out.arrRunways.indexOf(id) < 0) out.arrRunways.push(id); });
+    out.ids = supIds(raw.ids);
+    return out;
+  }
+
+  /**
+   * The Tower SUP desk's IDS settings (vatflow sup.html, the hub's sanitizeIds), cleaned up again:
+   * {approach, notams: [lines], splits: {LC, GC, CD}, fta, ftd, rnav ("auto" | "on" | "off"), flow, intervals: {SIDBASE: text}}.
+   * Empty / "auto" = the IDS works it out itself.
+   */
+  function supIds(raw) {
+    var r = raw && typeof raw === "object" ? raw : {};
+    function txt(v, max) { return typeof v === "string" || typeof v === "number" ? String(v).toUpperCase().replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : ""; }
+    function tri(v) { return v === "on" || v === "off" ? v : "auto"; }
+    var out = { approach: txt(r.approach, 16), notams: [], splits: { LC: "", GC: "", CD: "" }, fta: tri(r.fta), ftd: tri(r.ftd), rnav: tri(r.rnav),
+      flow: ["NORTH", "EAST", "SOUTH", "WEST"].indexOf(r.flow) >= 0 ? r.flow : "", intervals: {} };
+    (Array.isArray(r.notams) ? r.notams : []).forEach(function (l) { var t = txt(l, 80); if (t && out.notams.length < 20) out.notams.push(t); });
+    ["LC", "GC", "CD"].forEach(function (k) { out.splits[k] = txt(r.splits && r.splits[k], 16); });
+    for (var s in r.intervals || {}) { var b = sidBase(s), t2 = txt(r.intervals[s], 16); if (b && t2) out.intervals[b] = t2; }
     return out;
   }
 
@@ -279,7 +305,7 @@ var VatflowDepSeq = (function () {
       if (lined && !queues[lined.id]) lined = best = null;                 // crossing a runway not in use
       if (!best) cand.forEach(function (e) { var d = O.distNm(e, a.lat, a.lon); if (d < bd) { bd = d; best = e; } });
       if (!queues[best.id]) { queues[best.id] = []; dep.push(best); }       // a rule to a runway not in the list
-      it.rwySrc = lined ? "LINED UP" : byRule ? (cabR ? "CAB" : "IDST") : pub ? "SID" : "NEAREST";
+      it.rwySrc = lined ? "LINED UP" : byRule ? (cabR ? "CAB" : "SUP") : pub ? "SID" : "NEAREST";
       it.ready = T.readySec({ lat: a.lat, lon: a.lon, moved: true, gs: a.gs }, best);
       if (lined) it.ready = 0;
       it.end = best;
@@ -334,6 +360,6 @@ var VatflowDepSeq = (function () {
   var KIND = { diverge: "DIV", same: "TRL", wake: "WAKE", unknown: "TRL", simul: "SIM", first: "" };
 
   return { loadNav: loadNav, current: current, compute: compute, stored: stored, hex: hex, sidTakes: sidTakes, mmss: mmss, KIND: KIND,
-    loadTaxiConfig: loadTaxiConfig, taxiConfigFor: taxiConfigFor, cabConfig: cabConfig, saveCabConfig: saveCabConfig, normRwy: normRwy, sidBase: sidBase, sidFromRoute: sidFromRoute, firstFix: firstFix,
+    loadTaxiConfig: loadTaxiConfig, taxiConfigFor: taxiConfigFor, supIds: supIds, cabConfig: cabConfig, saveCabConfig: saveCabConfig, normRwy: normRwy, sidBase: sidBase, sidFromRoute: sidFromRoute, firstFix: firstFix,
     sidGates: sidGates, compass4: compass4 };
 })();

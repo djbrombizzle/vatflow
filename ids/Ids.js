@@ -25,6 +25,11 @@
  *                   it, a VATFLOW miles-in-trail restriction naming it or its exit fixes, and the
  *                   last departure on it. With no SIDs: the departure fixes seen in the queue.
  *
+ * The Tower SUP desk (vatflow.io sup.html, the airport's shared config on the hub: TAXICFG, VatflowDepSeq
+ * .taxiConfigFor(.., true).ids) can set the approach, NOTAM lines (listed first), SPLITS, TRIPLE OPS, the ASDE-X
+ * flow, the RNAV SIDS mark and a DEPARTURE INTERVALS text per SID; anything it leaves empty / AUTO is worked out
+ * as described above.
+ *
  * The runways, ATIS, controllers and queue come from the strip bay feed (TWROPS_<ICAO>,
  * DEPSEQ_<ICAO>, OPS_<ICAO>, STRIPS_<ICAO>); flow programs from the VATFLOW hub (read only).
  */
@@ -192,11 +197,19 @@ var IdsView = (function () {
     return list.map(function (x) { return esc(x.d) + " / " + hhmm(x.t) + ' <span class="is-cs">' + esc(x.cs) + "</span>"; });
   };
 
-  /** The field's controllers online -> ["LC: 2 WAYS", "GC: 1 WAY", "CD: --"]. */
-  IdsView.splitLines = function (ctl) {
+  /** The field's controllers online -> ["LC: 2 WAYS", "GC: 1 WAY", "CD: --"]; set: the SUP desk's text per position, first. */
+  IdsView.splitLines = function (ctl, set) {
     var n = { LC: 0, GC: 0, CD: 0 }, kind = { TWR: "LC", GND: "GC", DEL: "CD" };
     (ctl || []).forEach(function (c) { var k = kind[String(c.cs || "").split("_").pop()]; if (k) n[k]++; });
-    return ["LC", "GC", "CD"].map(function (k) { return k + ": " + (n[k] ? n[k] + (n[k] > 1 ? " WAYS" : " WAY") : "--"); });
+    return ["LC", "GC", "CD"].map(function (k) {
+      return k + ": " + (set && set[k] ? set[k] : n[k] ? n[k] + (n[k] > 1 ? " WAYS" : " WAY") : "--");
+    });
+  };
+
+  /** TRIPLE OPS lines: "on" / "off" from the SUP desk, else ON with three or more runways in use. */
+  IdsView.tripleLines = function (arrIds, depIds, sup) {
+    function one(name, n, v) { return name + ((v === "on" || (v !== "off" && n >= 3)) ? " ON" : "--"); }
+    return [one("FTA", (arrIds || []).length, sup && sup.fta), one("FTD", (depIds || []).length, sup && sup.ftd)];
   };
 
   /** "WEST" / "NORTH" ...: the way the first departure runway points. */
@@ -231,9 +244,10 @@ var IdsView = (function () {
   /**
    * DEPARTURE INTERVALS: {N: [{sid, count, trail, last}], W: ..., S: ..., E: ...}. Gates are the
    * airport's SIDs (seq.sids), else the fixes of the departures queued now. count: queued for it,
-   * trail: a hub MIT naming it or its exits, last: {cs, ago (s)} the last departure on it in the hour.
+   * trail: the SUP desk's text for it (set: {SIDBASE: text}), else a hub MIT naming it or its exits,
+   * last: {cs, ago (s)} the last departure on it in the hour.
    */
-  IdsView.intervalGroups = function (seq, deps, restr, now) {
+  IdsView.intervalGroups = function (seq, deps, restr, now, set) {
     var D = typeof VatflowDepSeq !== "undefined" ? VatflowDepSeq : null, gates = (seq && seq.sids) || [], bySid = !!gates.length;
     var rows = [];
     ((seq && seq.runways) || []).forEach(function (r) { rows = rows.concat(r.rows || []); });
@@ -254,7 +268,7 @@ var IdsView = (function () {
         if (D.sidBase(D.sidFromRoute(d.route)) !== g.sid && !(!bySid && (" " + String(d.route || "").toUpperCase() + " ").indexOf(" " + g.sid + " ") >= 0)) return;
         if (!last || d.t > last.t) last = { cs: d.cs, t: d.t };
       });
-      out[g.dir].push({ sid: g.sid, brg: g.brg, count: count, trail: IdsView.trailFor(restr, [g.sid].concat(g.exits || [])),
+      out[g.dir].push({ sid: g.sid, brg: g.brg, count: count, trail: (set && set[g.sid]) || IdsView.trailFor(restr, [g.sid].concat(g.exits || [])),
         last: last ? { cs: last.cs, ago: Math.round((now - last.t) / 1000) } : null });
     });
     DIRS.forEach(function (d) {
@@ -298,11 +312,14 @@ var IdsView = (function () {
     var wind = this.metar && this.metar.wind ? this.metar.wind : ops && ops.wind;
     var hub = this.hub, restr = hub ? hub.restrictions : null;
     var arrIds = ops && ops.arr ? ops.arr.ids : [], depIds = seq && seq.depIds && seq.depIds.length ? seq.depIds : ops && ops.dep ? ops.dep.ids : [];
+    var shared = D ? D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined, true) : null;
+    var sup = shared ? shared.ids : null;     // the Tower SUP desk's IDS settings
+    this.sup = sup;
 
     // top: ATIS, approach, METAR, clock, wind
     this.set("an", "A / " + esc(atis && atis.code ? atis.code : "-") + (IdsView.atisTime(atisText) ? "&nbsp;&nbsp;" + IdsView.atisTime(atisText) : "") +
       '<span class="is-icao">' + esc(icao) + "</span>");
-    this.set("app", ops ? esc(IdsView.approachCode(atisText)) + " " + esc(arrIds.join("/")) : '<span class="is-dim">NO FEED</span>');
+    this.set("app", ops || (sup && sup.approach) ? esc((sup && sup.approach) || IdsView.approachCode(atisText)) + " " + esc(arrIds.join("/")) : '<span class="is-dim">NO FEED</span>');
     this.set("metar", this.metar && this.metar.raw ? "METAR " + esc(this.metar.raw) : '<span class="is-dim">METAR ' + esc(icao) + " LOADING...</span>");
     var z = VatflowDraw.zulu(VatflowDraw.zuluNow());
     this.f.clock.textContent = z.hh + ":" + z.mm + ":" + z.ss;
@@ -317,7 +334,7 @@ var IdsView = (function () {
 
     // NOTAMs / closures
     this.set("sum", esc(IdsView.atisFlags(atisText + " " + (this.datis || []).map(function (d) { return d.datis; }).join(" "))) || "&nbsp;");
-    var nl = [];
+    var nl = sup ? sup.notams.slice() : [];
     if (typeof VatflowClosures !== "undefined") {
       var cl = VatflowClosures.load(icao);
       Object.keys(cl.rwys || {}).forEach(function (r) { if (cl.rwys[r]) nl.push("RWY " + r + " CLSD"); });
@@ -330,13 +347,13 @@ var IdsView = (function () {
     this.set("not", lines(nl.slice(0, 14).map(esc)));
 
     this.set("letter", esc(atis && atis.code ? atis.code : "-"));
-    this.set("spl", lines(IdsView.splitLines(ops && ops.ctl)));
-    var rules = D ? D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined).sidRules : {};
+    this.set("spl", lines(IdsView.splitLines(ops && ops.ctl, sup && sup.splits)));
+    var rules = shared ? shared.sidRules : {};
     this.set("dsp", lines(IdsView.depSplit(depIds, seq && seq.sids, rules, seq).map(function (x) {
       return '<span class="is-rw">' + esc(x.id) + "</span> " + esc(x.dirs); })));
-    this.set("tri", lines(["FTA" + (arrIds.length >= 3 ? " ON" : "--"), "FTD" + (depIds.length >= 3 ? " ON" : "--")]));
-    var rnav = seq && seq.sids && seq.sids.some(function (g) { return g.rnav; });
-    this.set("asx", lines([esc(IdsView.flowOf(es, depIds) || "--")]) + (rnav ? '<div class="is-rnav">RNAV SIDS</div>' : ""));
+    this.set("tri", lines(IdsView.tripleLines(arrIds, depIds, sup)));
+    var rnav = sup && sup.rnav !== "auto" ? sup.rnav === "on" : seq && seq.sids && seq.sids.some(function (g) { return g.rnav; });
+    this.set("asx", lines([esc((sup && sup.flow) || IdsView.flowOf(es, depIds) || "--")]) + (rnav ? '<div class="is-rnav">RNAV SIDS</div>' : ""));
 
     // departure intervals
     this.set("grid", this.gridHtml(seq, now));
@@ -346,7 +363,7 @@ var IdsView = (function () {
   IdsView.prototype.gridHtml = function (seq, now) {
     var icao = this.cfg.icao, opsHist = VatflowStore.get("OPS_" + icao, null);
     if (!seq) return '<div class="is-gmsg">WAITING FOR THE STRIP BAYS\' FEED</div>';
-    var g = IdsView.intervalGroups(seq, opsHist && opsHist.deps, this.hub ? this.hub.restrictions : null, now);
+    var g = IdsView.intervalGroups(seq, opsHist && opsHist.deps, this.hub ? this.hub.restrictions : null, now, this.sup && this.sup.intervals);
     var total = 0;
     DIRS.forEach(function (d) { total += Math.max(1, Math.min(g[d].length, 7)); });
     if (!seq.sids || !seq.sids.length) {
