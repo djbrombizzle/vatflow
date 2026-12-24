@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tower SUP desk - VATFLOW</title>
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<style>
+  :root { --vatflow-nav-h: 28px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1016; color: #d4dde6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+  #vatflowAppNav { position: fixed; top: 0; left: 0; right: 0; z-index: 700; }
+  main { max-width: 1180px; margin: 0 auto; padding: calc(var(--vatflow-nav-h) + 14px) 14px 40px; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .bar h1 { margin: 0 8px 0 0; font-size: 16px; letter-spacing: .12em; color: #f0f000; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  input, select, button, textarea { font: inherit; color: #d4dde6; background: #0c131d; border: 1px solid #33475f; border-radius: 6px; padding: 6px 8px; }
+  input:disabled, select:disabled, textarea:disabled { opacity: .55; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #e8a838; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #3a2a08; border-color: #e8a838; color: #ffd27a; font-weight: 600; }
+  #icao { width: 84px; text-transform: uppercase; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .links a { color: #7fb4e8; margin-right: 10px; font-size: 12px; }
+  .access { padding: 8px 10px; border-radius: 6px; margin-bottom: 12px; font-size: 12px; border: 1px solid #223042; background: #111925; }
+  .access.ok { border-color: #2f6b3a; background: #0f1d12; color: #9fe0a8; }
+  .access.ro { border-color: #4a3a12; background: #1a1608; color: #e8c070; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #111925; border: 1px solid #223042; border-radius: 8px; padding: 12px 14px; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h2 { margin: 0 0 4px; font-size: 13px; color: #e8a838; letter-spacing: .06em; text-transform: uppercase; }
+  .muted { color: #8a97a3; font-size: 12px; line-height: 1.45; margin: 0 0 8px; }
+  .seg { display: inline-flex; border: 1px solid #33475f; border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button.on { background: #1d3550; color: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #1c2735; vertical-align: middle; }
+  th { color: #8a97a3; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  td.rw { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; color: #e8eef4; }
+  .chip { display: inline-block; min-width: 54px; text-align: center; padding: 4px 8px; margin: 2px; border-radius: 5px; border: 1px solid #33475f; background: #0c131d; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; cursor: pointer; user-select: none; }
+  .chip.dep { background: #12361d; border-color: #3fa05a; color: #b8f5c6; }
+  .chip.arr { background: #142c4a; border-color: #4f8fd8; color: #c6defa; }
+  .chip.dis { cursor: default; }
+  .now { font-size: 12px; color: #8a97a3; margin-top: 6px; }
+  .now b { color: #d4dde6; }
+  .sidwrap { max-height: 460px; overflow: auto; }
+  .sid { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; }
+  .pub { color: #5c6b78; font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  td select { padding: 3px 6px; }
+  td input.iv { width: 90px; padding: 3px 6px; text-transform: uppercase; }
+  .form { display: grid; grid-template-columns: 130px 1fr; gap: 8px 10px; align-items: center; }
+  .form label { color: #8a97a3; font-size: 12px; }
+  .form .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .form input.sm { width: 110px; text-transform: uppercase; }
+  .form .row.mono input.sm { width: 84px; }
+  textarea { width: 100%; min-height: 120px; text-transform: uppercase; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .savebar { position: sticky; bottom: 0; margin-top: 12px; display: flex; gap: 10px; align-items: center; padding: 10px 14px; background: #0f1620ee; border: 1px solid #223042; border-radius: 8px; }
+  .savebar .msg { font-size: 12px; color: #8a97a3; }
+  .savebar .msg.err { color: #e07070; }
+  .savebar .msg.ok { color: #9fe0a8; }
+  .savebar .grow { flex: 1; }
+  .empty { color: #5c6b78; font-style: italic; padding: 10px 0; }
+</style>
+</head>
+<body>
+<div id="vatflowAppNav"></div>
+<main>
+  <form class="bar" id="openForm">
+    <h1>TOWER SUP DESK</h1>
+    <input id="icao" maxlength="4" spellcheck="false" autocomplete="off" aria-label="Airport ICAO" placeholder="KATL">
+    <button type="submit">OPEN</button>
+    <span class="links" id="links"></span>
+  </form>
+  <p class="muted">Set an airport's runway configuration, SIDs per runway and IDS information once. Every tower screen for
+    that airport follows it: the VATFLOW Tower Cab in MSFS, the Web Cab, the IDS page, the IDST and the Taxi Sequencer.
+    A controller's own RWY CONFIG in their cab still wins for that cab only.</p>
+  <div class="access" id="access">Open an airport.</div>
+
+  <div id="desk" hidden>
+    <div class="grid">
+      <section class="card">
+        <h2>Runway configuration</h2>
+        <p class="muted">Click a runway end to cycle it: off, departures, arrivals, both.</p>
+        <div class="seg" id="mode">
+          <button type="button" data-mode="atis">Follow the ATIS</button>
+          <button type="button" data-mode="manual">Set by hand</button>
+        </div>
+        <p class="muted" id="modeNote"></p>
+        <table><thead><tr><th>Runway</th><th>Ends</th></tr></thead><tbody id="rwys"></tbody></table>
+        <div class="now" id="rwyNow"></div>
+      </section>
+
+      <section class="card">
+        <h2>IDS information</h2>
+        <p class="muted">Blank or AUTO = the IDS works it out from the ATIS, the traffic and the controllers online.</p>
+        <div class="form">
+          <label for="approach">Approach in use</label>
+          <div class="row"><input id="approach" class="sm" maxlength="16" list="approachList" placeholder="AUTO"><datalist id="approachList"></datalist></div>
+          <label>Splits</label>
+          <div class="row mono">LC <input id="spLC" class="sm" maxlength="16" placeholder="AUTO"> GC <input id="spGC" class="sm" maxlength="16" placeholder="AUTO"> CD <input id="spCD" class="sm" maxlength="16" placeholder="AUTO"></div>
+          <label for="fta">Triple ops</label>
+          <div class="row">FTA <select id="fta"></select> FTD <select id="ftd"></select></div>
+          <label for="flow">ASDE-X flow</label>
+          <div class="row"><select id="flow"></select> RNAV SIDS <select id="rnav"></select></div>
+          <label for="notams">NOTAMS / closures</label>
+          <div><textarea id="notams" placeholder="ONE LINE PER ITEM, E.G.&#10;TWY B CLSD BTN B3 AND B5&#10;RWY 9R/27L CLSD 0400-1000Z"></textarea>
+            <div class="pub">Shown first in NOTAMS/CLOSURES, above the ATIS and FAA NOTAMs. Up to 20 lines.</div></div>
+        </div>
+      </section>
+
+      <section class="card wide">
+        <h2>SIDs per runway and departure intervals</h2>
+        <p class="muted">Pin a SID to a runway (AUTO = its published runways and the traffic decide). The interval text shows
+          beside the SID in the IDS's DEPARTURE INTERVALS, e.g. 15 MIT or 2 MINIT.</p>
+        <div class="sidwrap"><table><thead><tr><th>SID</th><th>Published runways</th><th>Runway</th><th>Interval</th></tr></thead>
+          <tbody id="sids"></tbody></table></div>
+      </section>
+    </div>
+
+    <div class="savebar">
+      <button type="button" class="primary" id="save" disabled>SAVE AND SEND TO ALL SCREENS</button>
+      <button type="button" id="revert" disabled>UNDO CHANGES</button>
+      <span class="grow"></span>
+      <span class="msg" id="msg"></span>
+    </div>
+  </div>
+</main>
+<script type="module" src="shared/sup-desk-app.js"></script>
+</body>
+</html>

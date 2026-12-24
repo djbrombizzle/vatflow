@@ -22,6 +22,7 @@ import { normalizeRunway, sidBase } from "./taxi-estimate.js";
 import { atisRunways } from "./taxi-atis.js";
 import { getAccessApiBase } from "./vatflow-access-api.js";
 import { getStoredToken } from "./vatflow-auth.js";
+import { emptyIds, runwayList, sanitizeIds } from "./sup-desk-core.js";
 
 const KEY_PREFIX = "vatflow.taxiConfig.v1.";
 /** How long a synced snapshot is treated as fresh enough to skip a refetch. */
@@ -40,6 +41,10 @@ export const DEFAULT_CONFIG = {
   spoolSec: null,      // null = use the estimator default
   taxiKt: null,
   rwyIntervalSec: null,
+  /* Tower SUP desk (sup.html, shared/sup-desk-core.js). Kept through every save here, so the
+     IDST page never wipes what the desk set. */
+  arrRunways: [],      // [] = from the ATIS / traffic
+  ids: emptyIds(),     // what the IDS pages show; empty / "auto" = worked out by the IDS
 };
 
 /** ICAO -> config, the synchronous read path. */
@@ -63,7 +68,7 @@ function icaoOf(v) {
 }
 
 function sanitize(raw) {
-  const cfg = { ...DEFAULT_CONFIG };
+  const cfg = { ...DEFAULT_CONFIG, ids: emptyIds() };
   if (!raw || typeof raw !== "object") return cfg;
 
   cfg.rwyMode = raw.rwyMode === "manual" ? "manual" : "atis";
@@ -80,6 +85,9 @@ function sanitize(raw) {
       if (s && r) cfg.sidRules[s] = r;
     }
   }
+
+  cfg.arrRunways = runwayList(raw.arrRunways);
+  cfg.ids = sanitizeIds(raw.ids);
 
   const posNum = (v, min, max) => {
     const n = typeof v === "number" ? v : parseFloat(v);
@@ -116,7 +124,7 @@ export function loadTaxiConfig(icao) {
   const id = icaoOf(icao);
   if (cache.has(id)) return cache.get(id);
   const mirrored = readMirror(id);
-  const cfg = mirrored || { ...DEFAULT_CONFIG };
+  const cfg = mirrored || sanitize(null);
   cache.set(id, cfg);
   return cfg;
 }
@@ -349,7 +357,7 @@ export function seedTaxiConfig(icao, cfg) {
 
 export function clearTaxiConfig(icao) {
   const id = icaoOf(icao);
-  cache.set(id, { ...DEFAULT_CONFIG });
+  cache.set(id, sanitize(null));
   updatedAt.delete(id);
   try { localStorage.removeItem(key(id)); } catch (e) {}
   return cache.get(id);

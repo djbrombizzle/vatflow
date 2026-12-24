@@ -254,6 +254,19 @@ is globals). Tests `node scripts/test-web-cab.mjs`; it fails when a file the pag
   the ARTCC file). The map drawings are read from vNAS directly.
 - No sim: TWR INFO gets the METAR's wind as its wind sensor and no sim altimeter; the runway / windshear alarms have no sound.
 
+## Tower SUP desk (sup.html)
+
+One airport's tower settings, set once for every tower screen of that airport: the VATFLOW Tower Cab (MSFS), the Web Cab,
+ids.html, the IDST and the Taxi Sequencer. Page `shared/sup-desk-app.js`, pure parts `shared/sup-desk-core.js` (tests
+`node scripts/test-sup-desk.mjs`). No 3D here (Matt, 24 Dec 2026).
+- It writes the airport's record on the hub's `/taxi/config` (the IDST's, through `taxi-config-store.js`), not a store of its own.
+  The desk adds `arrRunways` and `ids` (approach, NOTAM lines, splits, FTA / FTD / RNAV `auto|on|off`, flow, interval text per SID).
+  `sanitizeIds` must match vatflow-hub `taxi-config.js`; the hub keeps both fields when a post leaves them out.
+- Who may save is the hub's IDST rule (Matt chose it): on TWR / GND / DEL at the field, on its center's CTR, or an ARTCC editor for it.
+- Runway order on the cab and ids.html: the cab's own RWY CONFIG (that cab only), then the desk (`src` "SUP": always when
+  `rwyMode` is manual, else only while the ATIS names none), then the ATIS, traffic, wind. The cab reads `ids` through
+  `VatflowDepSeq.taxiConfigFor(icao, all, true)`; anything empty / AUTO keeps the IDS's own reading.
+
 ## Cab View (cab-view.html) and cab/
 
 `cab/` holds copies of the VATFLOW Tower Cab's airport code (github.com/djbrombizzle/msfs-tower-cabs,
