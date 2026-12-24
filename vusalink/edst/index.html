@@ -3920,7 +3920,12 @@ function countsForController(cs){
   const mode=aclFilterMode();
   // Keep CPDLC / FREQ list counts aligned with displayList() — off-frequency
   // aircraft must not count when those filters are active.
-  if(mode==='all')return true;
+  // ALL shows the whole ARTCC, but the count (tab title, status line) is still ours:
+  // aircraft on our voice frequency. With no known frequency (monitoring), count them all.
+  if(mode==='all'){
+    const known=!monitorMode()&&Number.isFinite(myPosition.freqMhz)&&(hubMode()||configured());
+    return known?tunedToOurFreq(cs):true;
+  }
   if(mode==='cpdlc'){
     if(!connected.has(cs))return false;
     return freqFilterActive()&&tunedToOurFreq(cs);
