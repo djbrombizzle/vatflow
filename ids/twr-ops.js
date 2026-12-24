@@ -62,7 +62,7 @@ var VatflowOps = (function () {
    */
   function ends(runways) {
     var out = [];
-    (runways || []).forEach(function (r) {
+    mergeRunways(runways).forEach(function (r) {
       if (!r || !r.ids || !r.a || !r.b) return;
       var A = { lat: r.a[0], lon: r.a[1] }, v = xy(A, r.b[0], r.b[1]);
       var hdg = (Math.atan2(v[0], v[1]) * 180 / Math.PI + 360) % 360, len = Math.sqrt(v[0] * v[0] + v[1] * v[1]);
@@ -71,6 +71,33 @@ var VatflowOps = (function () {
       out.push({ id: r.ids[1], other: r.ids[0], key: key, lat: r.b[0], lon: r.b[1], hdg: (hdg + 180) % 360, lenNm: len });
     });
     return out;
+  }
+
+  /**
+   * One entry per runway: OpenStreetMap often draws a runway as several ways (KJFK 13L/31R), which
+   * gave the same end twice (DEP SEQ "13L 13L", Matt 2026-12-24). Pieces with the same two ends,
+   * either way round, become one runway from the furthest point back to the furthest point ahead.
+   */
+  function mergeRunways(runways) {
+    var out = [], byKey = {};
+    (runways || []).forEach(function (r) {
+      if (!r || !r.ids || r.ids.length < 2 || !r.a || !r.b) return;
+      var flip = String(r.ids[0]) > String(r.ids[1]), key = flip ? r.ids[1] + "/" + r.ids[0] : r.ids[0] + "/" + r.ids[1];
+      var g = byKey[key];
+      if (!g) { byKey[key] = { r: { ids: r.ids.slice(), a: r.a.slice(), b: r.b.slice() }, pts: [r.a, r.b] }; out.push(byKey[key]); return; }
+      var same = r.ids[0] === g.r.ids[0];
+      g.pts.push(same ? r.a : r.b, same ? r.b : r.a);
+    });
+    return out.map(function (g) {
+      if (g.pts.length <= 2) return g.r;
+      var A = { lat: g.r.a[0], lon: g.r.a[1] }, d = xy(A, g.r.b[0], g.r.b[1]), len = Math.sqrt(d[0] * d[0] + d[1] * d[1]) || 1, lo = null, hi = null;
+      g.pts.forEach(function (p) {
+        var v = xy(A, p[0], p[1]), t = (v[0] * d[0] + v[1] * d[1]) / len;
+        if (!lo || t < lo.t) lo = { t: t, p: p };
+        if (!hi || t > hi.t) hi = { t: t, p: p };
+      });
+      return { ids: g.r.ids, a: lo.p.slice(), b: hi.p.slice() };
+    });
   }
 
   /** Where a point is against runway end e: along (nm past the threshold, the way e points) and across (nm, right +). */
@@ -464,7 +491,7 @@ var VatflowOps = (function () {
   }
 
   return {
-    TAXI_KT: TAXI_KT, ROLL_KT: ROLL_KT, ac: ac, fromTarget: fromTarget, ends: ends, rel: rel, onRunway: onRunway,
+    TAXI_KT: TAXI_KT, ROLL_KT: ROLL_KT, ac: ac, fromTarget: fromTarget, ends: ends, mergeRunways: mergeRunways, rel: rel, onRunway: onRunway,
     takeoffEnd: takeoffEnd, landingEnd: landingEnd, empty: empty, record: record, rollStart: rollStart, taxiStats: taxiStats,
     normRwy: normRwy, atisRunways: atisRunways, depRunways: depRunways, arrRunways: arrRunways, components: components,
     wakeCat: wakeCat, wakeNm: wakeNm, onFinal: onFinal, finals: finals, arrivalRunway: arrivalRunway, safety: safety,

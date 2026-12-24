@@ -103,7 +103,7 @@ var IdsView = (function () {
       if (!t || typeof VatflowDatis === "undefined") return;
       VatflowDatis.parseAtis(t).forEach(function (s) {
         var x = String(s.text || "").replace(/[.\s]+$/, "").trim();
-        if (s.kind !== "notam" || !x || seen[x]) return;
+        if (s.kind !== "notam" || !/[A-Z0-9]/i.test(x) || seen[x]) return;
         seen[x] = true;
         out.push(x);
       });
@@ -265,10 +265,29 @@ var IdsView = (function () {
 
   // ------------------------------------------------------------------ drawing
 
+  // text that must stay inside its box whatever the font (the sim's is wider than a browser's,
+  // Matt 2026-12-24: "AW 140 27G39" ran over the METAR): [largest px, smallest px, by height too]
+  var FIT = { an: [19, 11], app: [19, 11], aw: [44, 20], metar: [20, 12, true], not: [15, 10, true], letter: [120, 60] };
+
+  /** Shrinks el's font from max px until its text fits its box (width, and height with tall). */
+  IdsView.fit = function (el, max, min, tall) {
+    var px = max;
+    el.style.fontSize = px + "px";
+    if (tall) el.style.lineHeight = Math.round(px * 1.3) + "px";
+    var guard = 0;
+    while (px > min && guard++ < 40 && (el.scrollWidth > el.clientWidth + 1 || (tall && el.scrollHeight > el.clientHeight + 1))) {
+      px -= 1;
+      el.style.fontSize = px + "px";
+      if (tall) el.style.lineHeight = Math.round(px * 1.3) + "px";
+    }
+    return px;
+  };
+
   IdsView.prototype.set = function (k, html) {
     if (this.cache[k] === html) return;
     this.cache[k] = html;
     this.f[k].innerHTML = html;
+    if (FIT[k]) IdsView.fit(this.f[k], FIT[k][0], FIT[k][1], FIT[k][2]);
   };
 
   IdsView.prototype.render = function () {
