@@ -47,3 +47,32 @@
 .dt-next { font-size: 22px; white-space: nowrap; overflow: hidden; }
 .dt-why { font-size: 17px; color: #d7c08a; padding-top: 6px; white-space: nowrap; overflow: hidden; }
 .dt-since { font-size: 16px; color: #8fa6bd; padding-top: 8px; white-space: nowrap; overflow: hidden; }
+.dq-cfg { font-size: 16px; font-weight: bold; color: #cfe0f0; background: #1b2a3a; border: 2px solid #35506b; padding: 1px 8px; margin-right: 14px; }
+
+/* RWY CONFIG (RwyConfigView in DepSeq.js): its own app, or over DEP SEQ from its chip */
+vatflow-depseq, vatflow-rwycfg { position: relative; }
+.dq-cfgpane { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 800; background: #000; }
+.rc-root { box-sizing: border-box; width: 100%; height: 100%; padding: 10px 14px 38px; background: #000; color: #e6edf5; font-family: monospace;
+  overflow: hidden; }
+.rc-head { display: flex; align-items: center; border-bottom: 2px solid #2a3a4c; padding-bottom: 6px; font-size: 22px; white-space: nowrap; }
+.rc-hint { color: #8fa6bd; font-size: 13px; margin-right: 10px; flex: 1; overflow: hidden; }
+.rc-line, .rc-sh { display: flex; align-items: center; flex-wrap: wrap; padding: 8px 0 6px; border-bottom: 1px solid #22303e; }
+.rc-sh { border-bottom: none; padding-top: 12px; }
+.rc-lbl { width: 150px; font-size: 18px; font-weight: bold; color: #7fc8ff; }
+.rc-sh .rc-lbl { width: auto; margin-right: 14px; }
+.rc-b { display: inline-block; min-width: 46px; text-align: center; font-size: 18px; font-weight: bold; color: #cfe0f0; background: #121c27;
+  border: 2px solid #35506b; padding: 4px 7px; margin: 2px 6px 2px 0; }
+.rc-b.rc-on { background: #7fc8ff; color: #0a0f16; border-color: #7fc8ff; }
+.rc-b.rc-unpub { color: #5a6b7c; border-color: #26384a; }
+.rc-b.rc-unpub.rc-on { background: #c8a050; border-color: #c8a050; color: #0a0f16; }
+.rc-done { margin-left: 10px; margin-right: 0; }
+.rc-now { margin-left: auto; color: #ffd27a; font-size: 15px; white-space: nowrap; }
+.rc-pg { font-size: 16px; color: #a8b8c8; margin-right: 6px; }
+.rc-empty { font-size: 17px; color: #66788a; padding: 20px 4px; }
+.rc-sids { display: flex; flex-wrap: wrap; }
+.rc-sid { box-sizing: border-box; width: 50%; display: flex; align-items: center; padding: 2px 10px 2px 0; border-bottom: 1px solid #1a2632;
+  white-space: nowrap; overflow: hidden; }
+.rc-sn { width: 82px; font-size: 18px; font-weight: bold; }
+.rc-dir { width: 22px; color: #8fa6bd; font-size: 15px; }
+.rc-sid .rc-b { font-size: 15px; min-width: 38px; padding: 2px 5px; margin-right: 4px; }
+.rc-sid .rc-b.rc-auto { min-width: 84px; }

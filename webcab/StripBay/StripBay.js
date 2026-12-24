@@ -475,25 +475,40 @@ function vatflowStripFeed(site) {
             });
           }
         } catch (e) { if (typeof console !== "undefined") console.error("VATFLOW strips", e); }
-        try { vatflowTowerOps(site, feed, info, now); }
+        try { vatflowTowerOps(site, feed, info, now); last = { feed: feed, info: info, now: now }; }
         catch (e) { if (typeof console !== "undefined") console.error("VATFLOW tower ops", e); }
       }
       setTimeout(tick, 20000);
     });
+  })();
+  // a runway configuration set on the RWY CONFIG screen (another screen): the runways and the
+  // sequence again from the last look at once, not on the next look up to 20 s later
+  var last = null, cfgAt = null;
+  (function watch() {
+    var c = typeof VatflowStore !== "undefined" ? VatflowStore.get("RWYCFG_" + site.icao, null) : null, at = c ? c.at || 0 : 0;
+    if (cfgAt !== null && at !== cfgAt && last) {
+      try { vatflowTowerOps(site, last.feed, last.info, last.now, true); }
+      catch (e) { if (typeof console !== "undefined") console.error("VATFLOW tower ops", e); }
+    }
+    cfgAt = at;
+    setTimeout(watch, 2000);
   })();
 }
 
 /**
  * After each look at the feed (bay 1's reader): notes takeoffs, landings and taxi-out times
  * (VatflowOps.record, kept as OPS_<ICAO>), works out the runways in use and the taxi-out
- * average (TWROPS_<ICAO>: {at, atis: {code, text}, wind, dep: {ids, src}, arr: {ids, src}, taxi, ctl: [{cs, freq}]})
+ * average (TWROPS_<ICAO>: {at, atis: {code, text}, wind, dep: {ids, src}, arr: {ids, src}, taxi, ctl: [{cs, freq}]};
+ * src "CAB" = set by the controller on the RWY CONFIG screen, "IDST" = the vatflow.io IDST config, else ATIS / wind / traffic)
  * and the departure sequence (DEPSEQ_<ICAO>, common/dep-seq.js) for the screens.
  */
-function vatflowTowerOps(site, feed, info, now) {
+function vatflowTowerOps(site, feed, info, now, again) {
   if (typeof VatflowOps === "undefined") return;
-  var icao = site.icao, O = VatflowOps;
-  var ops = O.record(VatflowStore.get("OPS_" + icao, null), feed.pilots, info, now);
-  VatflowStore.set("OPS_" + icao, ops);
+  var icao = site.icao, O = VatflowOps, ops = VatflowStore.get("OPS_" + icao, null);
+  if (!again) {          // again: the last look worked out once more (a new runway configuration), nothing recorded
+    ops = O.record(ops, feed.pilots, info, now);
+    VatflowStore.set("OPS_" + icao, ops);
+  }
   var atis = null;
   (feed.atis || []).forEach(function (a) {
     if (a && String(a.callsign || "").toUpperCase().indexOf(icao + "_") === 0) {
@@ -508,6 +523,12 @@ function vatflowTowerOps(site, feed, info, now) {
   var cfg = D ? D.taxiConfigFor(icao) : null, ids = es.map(function (e) { return e.id; });
   var set = cfg ? cfg.activeRunways.filter(function (r) { return ids.indexOf(r) >= 0; }) : [];
   if (set.length) dep = { ids: set, src: "IDST" };
+  // ...and the runways the controller set in the cab (RWY CONFIG) before both
+  var cab = D && D.cabConfig ? D.cabConfig(icao) : null;
+  var cabDep = cab ? cab.dep.filter(function (r) { return ids.indexOf(r) >= 0; }) : [];
+  var cabArr = cab ? cab.arr.filter(function (r) { return ids.indexOf(r) >= 0; }) : [];
+  if (cabDep.length) dep = { ids: cabDep, src: "CAB" };
+  if (cabArr.length) arr = { ids: cabArr, src: "CAB" };
   // the field's own controllers (DEL / GND / TWR / RMP), for the IDS SPLITS box
   var lid = /^K[A-Z0-9]{3}$/.test(icao) ? icao.slice(1) : icao, ctl = [];
   (feed.controllers || []).forEach(function (c) {
@@ -518,7 +539,7 @@ function vatflowTowerOps(site, feed, info, now) {
   if (!D || typeof VatflowTaxiSeq === "undefined" || !es.length) return;
   function seq() {
     VatflowStore.set("DEPSEQ_" + icao, D.compute(feed.pilots, { icao: icao, arp: info.arp, elevFt: info.elevFt, runways: info.runways,
-      depIds: dep.ids, depSrc: dep.src, taxiCfg: D.taxiConfigFor(icao) }, ops, D.current(), now));
+      depIds: dep.ids, depSrc: dep.src, taxiCfg: D.taxiConfigFor(icao), cabCfg: D.cabConfig ? D.cabConfig(icao) : null }, ops, D.current(), now));
   }
   seq();
   // nav data / a new IDST config: the sequence again at once, not on the next look 20 s later
