@@ -13,5 +13,5 @@ change the cab and copy them again, so the cab and the web Cab View build the sa
 | `towers.js` | tuned cab positions (eye height and the front window's heading) |
 | `faa-towers.js` | every US control tower and its height (FAA Digital Obstacle File) |
 
-Copied from msfs-tower-cabs 29f7768 (osm-airport.js: with its fix for an Overpass server answering 200 with an
+Copied from msfs-tower-cabs a635748 (osm-airport.js: runway pieces merged when twr-ops.js is loaded; the Overpass 200-with-an
 error page). The 3D view itself is this repo's `shared/cab-view-3d.js` and `shared/cab-view-core.js`.
