@@ -150,7 +150,7 @@ var VatflowOsmAirport = (function () {
     }
     var out = {
       icao: base.icao, name: base.name, lid: base.lid, arp: arp, elevFt: base.elevFt || 0,
-      runways: runways, tower: null, maps: { asdex: asdex, dbrite: dbrite }, src: "OpenStreetMap"
+      runways: typeof VatflowOps !== "undefined" ? VatflowOps.mergeRunways(runways) : runways, tower: null, maps: { asdex: asdex, dbrite: dbrite }, src: "OpenStreetMap"
     };
     if (tower) {
       out.tower = {
@@ -178,11 +178,7 @@ var VatflowOsmAirport = (function () {
       x.onreadystatechange = function () {
         if (x.readyState !== 4) return;
         if (x.status !== 200) { attempt(i + 1); return; }
-        // a busy server can answer 200 with an XML / HTML error page: that's no answer, try the next
-        var json;
-        try { json = JSON.parse(x.responseText); } catch (e) { attempt(i + 1); return; }
-        if (!json || !json.elements) { attempt(i + 1); return; }
-        try { cb(null, build(json, base, nearby)); } catch (e) { cb(e); }
+        try { cb(null, build(JSON.parse(x.responseText), base, nearby)); } catch (e) { cb(e); }
       };
       x.ontimeout = function () { /* readyState 4 follows with status 0 */ };
       x.send(body);
