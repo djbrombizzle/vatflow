@@ -9,13 +9,13 @@
 
 /* top */
 .is-tl { position: absolute; left: 0; top: 0; width: 230px; height: 70px; padding: 6px 10px; border-right: 2px solid #d8d800; border-bottom: 2px solid #d8d800; }
-.is-an { font-size: 19px; line-height: 26px; white-space: nowrap; }
+.is-an { font-size: 19px; line-height: 26px; white-space: nowrap; overflow: hidden; }
 .is-icao { font-size: 12px; color: #b8b860; margin-left: 10px; }
 .is-app { font-size: 19px; line-height: 26px; white-space: nowrap; overflow: hidden; }
 .is-aw { position: absolute; left: 0; top: 70px; width: 230px; height: 58px; padding: 4px 8px; font-size: 44px; line-height: 50px; white-space: nowrap;
-  border-right: 2px solid #d8d800; }
+  overflow: hidden; border-right: 2px solid #d8d800; }
 .is-metar { position: absolute; left: 230px; top: 0; right: 0; height: 128px; padding: 8px 12px; border-left: 4px solid #2fd0d8; border-bottom: 2px solid #d8d800; }
-.is-mtxt { font-size: 20px; line-height: 27px; overflow: hidden; max-height: 108px; }
+.is-mtxt { font-size: 20px; line-height: 26px; overflow: hidden; height: 108px; }
 .is-clock { float: right; margin: 0 0 4px 12px; padding: 1px 10px; background: #3a3a3e; color: #ff3030; font-size: 24px; letter-spacing: 1px;
   font-family: monospace; font-weight: bold; }
 .is-mtxt { margin-top: 0; }
@@ -33,9 +33,12 @@
 .is-restc { height: 110px; }
 .is-edct { left: 440px; top: 150px; width: 202px; height: 292px; }
 .is-notam { left: 0; top: 396px; width: 382px; height: 334px; }
-.is-sum { padding: 3px 6px 4px; font-size: 15px; border-bottom: 2px solid #d8d800; margin: 0 40px 4px 0; white-space: nowrap; overflow: hidden; }
+.is-notc { height: 270px; }
+.is-notc .is-l { white-space: normal; line-height: 1.25; padding: 1px 0; font-size: inherit; }
+.is-sum { padding: 3px 6px 4px; font-size: 15px; line-height: 19px; border-bottom: 2px solid #d8d800; margin: 0 40px 4px 0; max-height: 46px; overflow: hidden; }
+.is-restc .is-l, .is-holdc .is-l { white-space: normal; line-height: 1.25; padding: 1px 0; }
 .is-datis { left: 380px; top: 440px; width: 262px; height: 182px; }
-.is-letter { text-align: center; font-size: 120px; line-height: 150px; color: #c8ff1e; }
+.is-letter { text-align: center; font-size: 120px; line-height: 150px; color: #c8ff1e; white-space: nowrap; overflow: hidden; }
 .is-splits { left: 380px; top: 620px; width: 127px; height: 110px; }
 .is-dsplit { left: 505px; top: 620px; width: 137px; height: 110px; }
 .is-triple { left: 640px; top: 620px; width: 150px; height: 110px; }
