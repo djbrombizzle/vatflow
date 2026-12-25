@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>S2 guide: Tower - VATFLOW</title>
+<meta name="description" content="Running the runway with VATFLOW, in detail, plus a short section for the times you also cover Ground or Delivery.">
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="shared/guide.css">
+</head>
+<body class="g-s2">
+<div id="vatflowAppNav"></div>
+<main class="page">
+<header class="hero"><h1>S2 guide: Tower</h1><p>Running the runway with VATFLOW, in detail, plus a short section for the times you also cover Ground or Delivery.</p></header>
+<nav class="ratings" aria-label="Guides by rating"><a href="guide-s1.html">S1</a><a href="guide-s2.html" aria-current="page">S2</a><a href="guide-s3.html">S3</a><a href="guide-c1.html">C1+</a></nav>
+<nav class="toc" aria-label="In this guide"><b>In this guide</b><ol><li><a href="#open">Before you plug in</a></li><li><a href="#rwy">Set the runways once</a></li><li><a href="#dep">Launch departures</a></li><li><a href="#rel">Get metered flights off on time</a></li><li><a href="#arr">Watch the final</a></li><li><a href="#strips">Run the strips</a></li><li><a href="#event">On an event night</a></li><li><a href="#gnd">Ground, in short</a></li><li><a href="#del">Delivery, in short</a></li><li><a href="#fix">When something looks wrong</a></li></ol></nav>
+<section id="open">
+<h2>Before you plug in</h2>
+<p>Keep working traffic in CRC. VATFLOW sits beside it on a second monitor and reads the public VATSIM feed, so positions can be about 15 seconds old.</p><ol class="steps">
+<li>Press <span class="k">Sign in with VATSIM</span> at the top right. Looking needs no sign-in; issuing release times and saving settings does.</li>
+<li>Open <a href="cab.html">Web Cab</a>, type your airport and press <span class="k">OPEN</span>. Four screens plus <span class="k">INFO</span> suits most towers.</li>
+<li>Set the screens with <span class="k">MENU</span>. A good tower set: <b>GROUND RADAR</b>, <b>TOWER RADAR</b>, <b>DEP TIMER</b> and <b>IDS</b>. Each screen remembers its choice.</li>
+<li>Enter your VATSIM CID under MENU, <b>TOWER SETUP</b>, so you can issue releases from the cab.</li>
+<li>Check the runways are right on every screen. If not, see <a href="#rwy">Set the runways once</a>.</li>
+</ol><figure><a href="docs/guides/cab.webp"><img src="docs/guides/cab.webp" width="2000" height="1135" loading="lazy" alt="Web Cab at JFK with ground radar, tower radar, departure sequence, IDST and strip bays"></a><figcaption>Web Cab at KJFK. POP OUT, at the top right of a screen when you hover, moves it to its own window.</figcaption></figure><div class="tip"><b>Tip:</b> <a href="cab-view.html">Cab View</a> shows live traffic out of a 3D tower window. <span class="k">LOOK AT...</span> turns you to a runway and <span class="k">BINOCULARS</span> zooms in.</div>
+</section>
+<h2 class="part">Working Tower</h2>
+<section id="rwy">
+<h2>Set the runways once</h2>
+<p>Wrong runways make every other screen wrong. The <a href="sup.html">Tower SUP desk</a> sets them for the whole airport: the Web Cab, the MSFS Tower Cab, the IDS, IDST and the Taxi Sequencer all follow it.</p><ol class="steps">
+<li>Open your airport. You can save while you work TWR, GND or DEL there.</li>
+<li>Leave it on <span class="k">Follow the ATIS</span> if someone runs a VATSIM ATIS. Otherwise, or for an unusual setup, choose <span class="k">Set by hand</span>.</li>
+<li>Click a runway end to step it through off, departures, arrivals and both.</li>
+<li>Optional: pin SIDs to a runway, add an interval such as <span class="k">15 MIT</span>, and type closures under NOTAMS.</li>
+<li>Press <span class="k">SAVE AND SEND TO ALL SCREENS</span>.</li>
+</ol><h3>Changing runways mid-session</h3><ol class="steps">
+<li>Agree the time and the last departure with approach and ground.</li>
+<li>Update your ATIS.</li>
+<li>Save the new setup on the SUP desk if you set it by hand.</li>
+<li>Check the sequencer again. Taxiing aircraft get a new runway and a new order.</li>
+</ol><div class="careful"><b>Careful:</b> <b>RWY CONFIG</b> on a cab screen changes only that cab, and it beats the SUP desk. If one screen disagrees with the rest, look there first. When you set runways by hand, put it back to Follow the ATIS before you leave.</div>
+</section>
+<section id="dep">
+<h2>Launch departures</h2>
+<p>Two screens do this. <b>DEP SEQ</b> says who goes next, <b>DEP TIMER</b> says when.</p><div class="tw"><table><thead><tr><th>Interval</th><th>Meaning</th></tr></thead><tbody>
+<tr><th scope="row">DIV 1NM</th><td>The next one turns away from the last. One mile is enough.</td></tr>
+<tr><th scope="row">RWY SEP</th><td>Runway separation is the limit.</td></tr>
+<tr><th scope="row">TRL 3NM</th><td>Same way out: three miles in trail.</td></tr>
+<tr><th scope="row">WAKE 2:00</th><td>Behind a heavy or super: wait out the time shown.</td></tr>
+<tr><th scope="row">UP</th><td>Moved ahead of first come, first served, because it splits the line.</td></tr>
+</tbody></table></div><ul>
+<li><b>DEP TIMER</b> counts down in amber from the last takeoff roll and turns green with <b>RELEASE</b> when the next one has its interval.</li>
+<li>The bottom of DEP SEQ lists the fixes still closed behind a departure.</li>
+<li>Look at <b>DEPARTURE INTERVALS</b> on the IDS as well. A miles-in-trail restriction on a SID needs more than the timer shows for basic separation.</li>
+</ul><div class="careful"><b>Careful:</b> RELEASE on the timer is about spacing from the last departure. It does not check arrivals, runway crossings or a CFR time. You do.</div>
+</section>
+<section id="rel">
+<h2>Get metered flights off on time</h2>
+<p>A flight with a CFR has a wheels-up time, good from <b>2 minutes early to 1 minute late</b>. An EDCT is good for <b>5 minutes either side</b>. You are the last person who can make it work.</p><figure><a href="docs/guides/idst.webp"><img src="docs/guides/idst.webp" width="2000" height="782" loading="lazy" alt="IDST with a flight selected and its release details on the right"></a><figcaption>IDST. The <b>WINDOW</b> field shows the earliest and latest wheels-up once the flight is released.</figcaption></figure><ul>
+<li>Find the times under Released in <a href="idst.html">IDST</a>, or under APREQ'S and EDCT'S on the IDS. Strips show them under the departure airport: REL for a CFR, EDCT for an EDCT.</li>
+<li>Plan backwards. A flight due off at 1550 should be next in line at about 1547.</li>
+<li>One that will miss its window: cancel the release and issue a new one <b>before</b> takeoff. Do not just launch it late.</li>
+<li>No ground controller? You issue them: click the flight, check the ready time, press <span class="k">RDY &mdash; ISSUE NOW</span> and read the green time.</li>
+<li>Two in the wrong order: use <b>Swap slot</b>, or drag one released row onto the other. Give both pilots their new time.</li>
+</ul><p>More detail: <a href="guide-s1.html#rel">CFR and EDCT compared</a> and the <a href="tower-rdy-guide.html">FCA RDY guide</a>.</p>
+</section>
+<section id="arr">
+<h2>Watch the final</h2>
+<p><b>TOWER RADAR</b> measures the gap between arrivals and compares it with the wake minimum for that pair.</p><ul>
+<li>A follower shows two numbers, such as <span class="k">4.1/5</span>: 4.1 miles now, 5 needed. <b>Amber</b> is within half a mile of the minimum, <b>red</b> is below it.</li>
+<li>Arrivals show the runway they are lined up for. A <span class="k">?</span> means not on a final yet, so it is a guess.</li>
+<li>Red or amber: talk to approach, or be ready with a go-around. If you need a gap for departures, ask for it before the aircraft are on final.</li>
+<li><a href="vatsmart.html">VATSMART</a>, <b>FINALS</b> tab, lists each final from the threshold out, with the gap to the one ahead.</li>
+</ul><h3>Runway safety alerts</h3><p><b>GROUND RADAR</b> turns two targets red and opens an alert box when an arrival is about 45 seconds from an occupied runway, or a takeoff starts with someone on the runway ahead.</p><div class="careful"><b>Careful:</b> In the Web Cab the alert makes no sound. The feed is also about 15 seconds behind, so an alert can be late or missing. Scan the runway yourself every time.</div>
+</section>
+<section id="strips">
+<h2>Run the strips</h2>
+<p>Turn on <span class="k">STRIPS</span> for three bays. A new airport starts with TMU, GROUND and LOCAL, and LOCAL has HOLD SHORT, RUNWAY and DEPARTED.</p><ul>
+<li>Tap a strip to pick it up, then tap where it goes. <b>COCK</b> tilts it as a reminder, <b>DELETE</b> removes it.</li>
+<li>A taxiing departure's strip shows its place in the sequence and its runway. The coloured edge is its direction.</li>
+<li><b>STRIP SYNC</b> in TOWER SETUP shares the strips with other cabs at your airport, so ground can pass you a strip.</li>
+<li>The STRIP BAYS app renames bays and their sections.</li>
+</ul>
+</section>
+<section id="event">
+<h2>On an event night</h2>
+<ul>
+<li>Open <a href="vatsmart.html">VATSMART</a> for your field: demand for the next three hours, taxi-out times and what it recommends.</li>
+<li>Agree the departure rate and arrival gaps with approach before the rush.</li>
+<li>Tell ground which directions you want next. A good line is built on the taxiways, not at the hold line.</li>
+<li>Watch HOLDS on the IDS. When a ground stop ends, those flights all want to go at once.</li>
+<li>Handing over? Say the runways, closures, active restrictions, who has a time, and whether the SUP desk is set by hand.</li>
+</ul>
+</section>
+<h2 class="part">Also covering a lower position</h2>
+<section id="gnd">
+<h2>Ground, in short</h2>
+<p>Full version: <a href="guide-s1.html#ids">Ground in the S1 guide</a>.</p><ul>
+<li><a href="ids.html">IDS</a>: runways, closures, ground stops (HOLDS) and restrictions. Read it before the first taxi clearance.</li>
+<li><a href="taxi-sequencer.html">Taxi Sequencer</a>: line departures up so the same colour does not go twice in a row. <b>split</b> is good, <b>in trail</b> costs time.</li>
+<li><a href="idst.html">IDST</a>: when a metered pilot is ready, check the ready time, press RDY and read the green time.</li>
+<li><a href="gates.html">Gate list</a>: where each arrival is going, in a small window beside CRC.</li>
+</ul>
+</section>
+<section id="del">
+<h2>Delivery, in short</h2>
+<p>Full version: <a href="guide-s1.html#del">Delivery in the S1 guide</a>.</p><ul>
+<li><a href="prd-check.html">Preferred Routes</a>: clear <b>OK</b>, look at <b>CHECK</b>, offer a new route on <b>FLAG</b> if your SOP asks for it.</li>
+<li>Check the destination against HOLDS and EDCT'S on the IDS, and tell the pilot about a delay with the clearance.</li>
+<li>CPDLC clearance: EDST, click the route, <span class="k">Amend + Uplink</span>, <span class="k">CLEARANCE</span>, read PILOT SEES, then uplink.</li>
+</ul>
+</section>
+<section id="fix">
+<h2>When something looks wrong</h2>
+<div class="tw"><table><thead><tr><th>You see</th><th>Do this</th></tr></thead><tbody>
+<tr><th scope="row">One screen has other runways</th><td>RWY CONFIG was changed on that cab. Clear it to follow the airport again.</td></tr>
+<tr><th scope="row">SUP desk says Viewing only</th><td>Sign in, and be online on TWR, GND or DEL at that airport.</td></tr>
+<tr><th scope="row">VIEW ONLY - NO CID SET</th><td>Enter your CID under MENU, TOWER SETUP.</td></tr>
+<tr><th scope="row">A pilot missed their window</th><td>Cancel and issue a new release. For an EDCT, ask the traffic managers.</td></tr>
+<tr><th scope="row">DEP SEQ is waiting</th><td>It updates every 20 seconds. Give it a moment after opening the page.</td></tr>
+<tr><th scope="row">Target not where CRC shows it</th><td>The public feed is slower. CRC is right.</td></tr>
+</tbody></table></div>
+</section>
+
+<p class="foot">For VATSIM simulation only, not for real-world ATC. Your facility's SOPs and LOAs always come first. &middot; <a href="guides.html">All guides</a></p>
+</main>
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+mountVatflowNav(document.getElementById("vatflowAppNav"), "guide-s2");
+</script>
+</body>
+</html>

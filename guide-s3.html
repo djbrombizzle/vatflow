@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>S3 guide: Approach - VATFLOW</title>
+<meta name="description" content="The approach page in detail, plus sequencing with center and short sections for when you also cover the airport below you.">
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="shared/guide.css">
+</head>
+<body class="g-s3">
+<div id="vatflowAppNav"></div>
+<main class="page">
+<header class="hero"><h1>S3 guide: Approach</h1><p>The approach page in detail, plus sequencing with center and short sections for when you also cover the airport below you.</p></header>
+<nav class="ratings" aria-label="Guides by rating"><a href="guide-s1.html">S1</a><a href="guide-s2.html">S2</a><a href="guide-s3.html" aria-current="page">S3</a><a href="guide-c1.html">C1+</a></nav>
+<nav class="toc" aria-label="In this guide"><b>In this guide</b><ol><li><a href="#open">Before you plug in</a></li><li><a href="#page">The approach page at a glance</a></li><li><a href="#seq">Sequence your arrivals</a></li><li><a href="#ctr">Keep center happy</a></li><li><a href="#wx">Weather, minimums and MVA</a></li><li><a href="#load">Ask for help in time</a></li><li><a href="#tbfm">When center is metering</a></li><li><a href="#rel">Releases from your airports</a></li><li><a href="#event">On an event night</a></li><li><a href="#twr">Tower, in short</a></li><li><a href="#gnd">Ground, in short</a></li><li><a href="#del">Delivery, in short</a></li><li><a href="#fix">When something looks wrong</a></li></ol></nav>
+<section id="open">
+<h2>Before you plug in</h2>
+<p>Keep working traffic in CRC. VATFLOW sits beside it on a second monitor and reads the public VATSIM feed, so positions can be about 15 seconds old.</p><ol class="steps">
+<li>Press <span class="k">Sign in with VATSIM</span> at the top right. Looking needs no sign-in; issuing release times and saving settings does.</li>
+<li>Open <a href="approach.html">Approach</a>, type your TRACON (A80, PCT, N90, C90 ...) and press <span class="k">OPEN</span>.</li>
+<li>Check each airport's landing runways. The page always says where they came from: an ATIS, the wind, or the traffic. If that is wrong, so is the sequence.</li>
+<li>Read <b>WHAT CENTER WANTS</b> and <b>NTML</b>. That is your restrictions briefing.</li>
+<li>Set your <b>WORKLOAD</b> number: how many aircraft you can handle in the next 30 minutes.</li>
+<li>Open <a href="idst.html">IDST</a> and add your TRACON under <b>Approach</b>, so you see metered departures from all your airports.</li>
+</ol>
+</section>
+<h2 class="part">Working Approach</h2>
+<section id="page">
+<h2>The approach page at a glance</h2>
+<figure><a href="docs/guides/approach.webp"><img src="docs/guides/approach.webp" width="2000" height="1135" loading="lazy" alt="Approach page for N90 with map, MVA sectors and panels on the right"></a><figcaption>The approach page for N90 on a quiet morning. The map is on the left, and the panels run down the right.</figcaption></figure><div class="tw"><table><thead><tr><th>Panel</th><th>Question it answers</th></tr></thead><tbody>
+<tr><th scope="row">ARRIVAL SEQUENCE</th><td>Who is next on each runway, and who needs to slow down or speed up?</td></tr>
+<tr><th scope="row">WHAT CENTER WANTS</th><td>Is anyone about to break an agreement with center?</td></tr>
+<tr><th scope="row">NTML</th><td>What miles-in-trail do we give and get right now?</td></tr>
+<tr><th scope="row">DEPARTURES</th><td>Is a departure stuck level, or too close behind another?</td></tr>
+<tr><th scope="row">BELOW MVA</th><td>Is an IFR aircraft under the minimum vectoring altitude?</td></tr>
+<tr><th scope="row">WEATHER VS APPROACHES</th><td>Can they still get in on this approach? Is a new ATIS due?</td></tr>
+<tr><th scope="row">SPLITS</th><td>Do we need another position in the next hour?</td></tr>
+</tbody></table></div><ul>
+<li>Click a callsign in a panel to find it on the map.</li>
+<li>The <b>CEILING</b> slider hides traffic above an altitude. Alerting and picked aircraft always stay.</li>
+<li><span class="k">MVA</span> shows the vectoring altitudes, <span class="k">TAGS</span> the data tags, <span class="k">OVERS</span> traffic that does not land or depart in your airspace.</li>
+</ul>
+</section>
+<section id="seq">
+<h2>Sequence your arrivals</h2>
+<p>Each landing runway has its own list, in landing order, spaced by wake category.</p><div class="tw"><table><thead><tr><th>You see</th><th>Meaning</th></tr></thead><tbody>
+<tr><th scope="row">ETA</th><td>When the aircraft gets there if nobody does anything</td></tr>
+<tr><th scope="row">STA</th><td>The time that keeps it properly spaced behind the one ahead</td></tr>
+<tr><th scope="row">LOSE 1:30</th><td>It needs to take 1 minute 30 longer. The grey text suggests how</td></tr>
+<tr><th scope="row">GAIN</th><td>There is room ahead. Shorten the pattern or keep the speed up</td></tr>
+<tr><th scope="row">FROZEN</th><td>On final inside 12 miles. Its place is fixed</td></tr>
+<tr><th scope="row">NM SHORT</th><td>On final and too close to the one ahead. Act now</td></tr>
+</tbody></table></div><ol class="steps">
+<li>Look at the aircraft 30 to 60 miles out, not at the ones on base. That is where a small fix still works.</li>
+<li>For a small LOSE, use speed first. For a bigger one, extend the downwind.</li>
+<li>If the whole list says LOSE and it keeps growing, vectors will not fix it. Ask center for more miles in trail, or use another runway.</li>
+<li>Give tower a gap for departures on purpose. Agree it, do not hope for it.</li>
+</ol><div class="careful"><b>Careful:</b> The order is worked out from the public feed and typical speeds. Use it to plan. CRC and your own eyes separate the traffic.</div>
+</section>
+<section id="ctr">
+<h2>Keep center happy</h2>
+<p><b>WHAT CENTER WANTS</b> reads the letters of agreement from vNAS and turns them round to your side.</p><ul>
+<li>It lists arrivals handed to you off their agreed altitude and departures that will not make a fix or altitude center expects.</li>
+<li>Open <b>LOA FROM vNAS</b> for the full list: WE GIVE is what you owe center, WE GET is what they owe you.</li>
+<li><b>NOT CHECKED</b> means the page could not read that rule. It still applies, so read it yourself. A <span class="k">(?)</span> on an alert means one condition is unknown.</li>
+</ul><p><b>DEPARTURES</b> watches the other direction. It speaks up when a departure stays level, goes down, leaves your airspace below what center wants, or is closer than the miles in trail you give.</p><div class="tip"><b>Tip:</b> A departure that shows LEVEL has often just been forgotten. Climb it or hand it off.</div>
+</section>
+<section id="wx">
+<h2>Weather, minimums and MVA</h2>
+<ul>
+<li>For each landing runway the page compares the weather with each approach: visuals possible, above minimums, marginal or below. Open a runway to see each approach.</li>
+<li>An <b>ALTIMETER</b> alert means the setting changed since the ATIS. Tell your arrivals and get a new ATIS made.</li>
+<li><b>BELOW MVA</b> lists IFR aircraft under the vectoring altitude, and those about to be.</li>
+<li><a href="awd.html">AWD</a> shows real-world radar, forecast and storm tops when weather is part of the session.</li>
+</ul><div class="careful"><b>Careful:</b> Minimums are <b>typical</b> values, not the ones on the chart: check the plate. The MVA panel is a heads-up, not a safety alert system.</div>
+</section>
+<section id="load">
+<h2>Ask for help in time</h2>
+<ul>
+<li><b>WORKLOAD</b>: a yellow banner means the forecast with prefiles goes over your number. Red means connected aircraft alone do. Ask when it is yellow.</li>
+<li><b>SPLITS</b> shows arrivals and departures for the next hour and says when to open a second final, split the feeders or open departure. Change <b>ONE POSITION TAKES</b> to suit you.</li>
+<li><a href="runway-balancer.html">Runway Balancer</a> shows how arrivals share out between runways. Pick the landing runways, then send a whole STAR to one runway with a rule. The setup is saved in your browser only, so tell the others what you chose.</li>
+<li><a href="vatsmart.html">VATSMART</a> looks three hours ahead for one event airport. The <b>FINALS</b> tab counts aircraft per final.</li>
+</ul>
+</section>
+<section id="tbfm">
+<h2>When center is metering</h2>
+<p>TBFM gives each arrival a time over the meter fix, usually where center hands it to you. Center takes the delay; you get an even flow.</p><ul>
+<li>Open the <a href="tbfm-tgui.html">TGUI</a> for your main airport. The numbers on the right of each line are the delay in minutes.</li>
+<li>Check that the configuration at the top matches your real runways, and tell the traffic managers if it does not.</li>
+<li>Bunched arrivals or too many? Ask for a lower rate at that fix. Too many gaps? Ask for a higher one.</li>
+<li>With no center online nobody can deliver the times, so treat it as a forecast.</li>
+</ul><p>The <a href="tbfm-guide.html">TBFM guide</a> explains every colour and mark.</p>
+</section>
+<section id="rel">
+<h2>Releases from your airports</h2>
+<p>At airports with no tower online, the release times are yours to issue. In <a href="idst.html">IDST</a>, with your TRACON added:</p><ol class="steps">
+<li>The pilot reports ready. Click the flight under <b>Unscheduled</b>.</li>
+<li>Check the ready time and allow for the taxi.</li>
+<li>Press <span class="k">RDY &mdash; ISSUE NOW</span> and read the green time.</li>
+<li>Get them airborne between 2 minutes early and 1 minute late.</li>
+</ol><p>An EDCT is different: traffic managers issue it, and the window is 5 minutes either side. <a href="guide-s1.html#rel">CFR and EDCT compared</a>.</p>
+</section>
+<section id="event">
+<h2>On an event night</h2>
+<ul>
+<li>Before the rush, agree the landing runways, rate, meter fixes and gaps with tower and center.</li>
+<li>Set WORKLOAD and check SPLITS every 15 minutes. It takes time to find someone and open a position.</li>
+<li>If a neighbour gives you less than the NTML says, tell center early.</li>
+<li>Weather getting worse? Lower the rate before the go-arounds start.</li>
+<li>Handing over? Say the runways, approaches, restrictions, who is slowing or holding, and any promised gaps.</li>
+</ul><p>Working Potomac? <a href="pct.html">PCT Reference</a> matches each live flight with its SID or STAR, handoff and crossing restrictions.</p>
+</section>
+<h2 class="part">Also covering a lower position</h2>
+<section id="twr">
+<h2>Tower, in short</h2>
+<p>Full version: <a href="guide-s2.html">S2 guide</a>.</p><ul>
+<li><a href="sup.html">Tower SUP desk</a>: check or set the runways once for every tower screen.</li>
+<li><a href="cab.html">Web Cab</a>: tower radar, ground radar and DEP TIMER in one window. The timer turns green when the last departure is far enough away.</li>
+<li>Runway alerts have no sound and can be late. Check the runway is clear yourself.</li>
+<li>Covering several airports from the approach position? Keep an IDS tab open for each busy one.</li>
+</ul>
+</section>
+<section id="gnd">
+<h2>Ground, in short</h2>
+<p>Full version: <a href="guide-s1.html#ids">Ground in the S1 guide</a>.</p><ul>
+<li><a href="ids.html">IDS</a>: runways, closures, ground stops (HOLDS) and restrictions. Read it before the first taxi clearance.</li>
+<li><a href="taxi-sequencer.html">Taxi Sequencer</a>: line departures up so the same colour does not go twice in a row. <b>split</b> is good, <b>in trail</b> costs time.</li>
+<li><a href="idst.html">IDST</a>: when a metered pilot is ready, check the ready time, press RDY and read the green time.</li>
+<li><a href="gates.html">Gate list</a>: where each arrival is going, in a small window beside CRC.</li>
+</ul>
+</section>
+<section id="del">
+<h2>Delivery, in short</h2>
+<p>Full version: <a href="guide-s1.html#del">Delivery in the S1 guide</a>.</p><ul>
+<li><a href="prd-check.html">Preferred Routes</a>: clear <b>OK</b>, look at <b>CHECK</b>, offer a new route on <b>FLAG</b> if your SOP asks for it.</li>
+<li>Check the destination against HOLDS and EDCT'S on the IDS, and tell the pilot about a delay with the clearance.</li>
+<li>CPDLC clearance: EDST, click the route, <span class="k">Amend + Uplink</span>, <span class="k">CLEARANCE</span>, read PILOT SEES, then uplink.</li>
+</ul><p>From an approach position CPDLC works only with aircraft on the ground.</p>
+</section>
+<section id="fix">
+<h2>When something looks wrong</h2>
+<div class="tw"><table><thead><tr><th>You see</th><th>Do this</th></tr></thead><tbody>
+<tr><th scope="row">Sequence for the wrong runway</th><td>Look at the source in brackets. With no ATIS it uses the wind. Get an ATIS online with the runways in it.</td></tr>
+<tr><th scope="row">An aircraft is missing from the map</th><td>Raise the CEILING slider, or turn on OVERS.</td></tr>
+<tr><th scope="row">No NTML logged</th><td>Nothing is posted for you or your center. Ask center if you expected something.</td></tr>
+<tr><th scope="row">No FAA MVA chart found</th><td>There is no chart for this TRACON, so the panel cannot help.</td></tr>
+<tr><th scope="row">RDY is grey in IDST</th><td>Sign in, and be online on a controller position.</td></tr>
+</tbody></table></div>
+</section>
+
+<p class="foot">For VATSIM simulation only, not for real-world ATC. Your facility's SOPs and LOAs always come first. &middot; <a href="guides.html">All guides</a></p>
+</main>
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+mountVatflowNav(document.getElementById("vatflowAppNav"), "guide-s3");
+</script>
+</body>
+</html>

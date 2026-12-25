@@ -355,3 +355,10 @@ forecast, calibrated on past events rebuilt from StatSim (`data/event-ground`, `
 - TBFM v2 metering keeps "ready now" for ground flights (a CFR is only the delay); only its demand chart uses
   `demandSpread`. Its classic script reaches the module through `window.VF_DemandForecast`.
 - `CC.climbAdjusted` fixes climbing groundspeeds before `etaAlong` (Command Center and FSM).
+
+## Position guides (guides.html, guide-s1 / s2 / s3 / c1.html)
+
+Plain-language guides by VATSIM rating, in the "Guides" menu. Each goes into detail on the highest position of that rating (S1 GND / DEL, S2 TWR,
+S3 APP, C1+ CTR) and keeps the lower ones short, linking down to the guide that has the detail: don't copy detail up. Style `shared/guide.css`,
+screenshots `docs/guides/*.webp`. They name real buttons, windows, colours and time windows of the tools: change them with the tools.
+Tests `node scripts/test-guides.mjs` (links, anchors, images, nav entries).

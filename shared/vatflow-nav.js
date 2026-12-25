@@ -78,6 +78,17 @@ const NAV_ITEMS = [
       { id: "first-leaderboard", href: "first-to-land-leaderboard.html", label: "Leaderboard" },
     ],
   },
+  {
+    id: "guides-menu",
+    label: "Guides",
+    children: [
+      { id: "guides", href: "guides.html", label: "All guides" },
+      { id: "guide-s1", href: "guide-s1.html", label: "S1: Ground / Delivery" },
+      { id: "guide-s2", href: "guide-s2.html", label: "S2: Tower" },
+      { id: "guide-s3", href: "guide-s3.html", label: "S3: Approach" },
+      { id: "guide-c1", href: "guide-c1.html", label: "C1+: Center" },
+    ],
+  },
   { id: "admin", href: "admin-access.html", label: "Admin Access" },
 ];
 

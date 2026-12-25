@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controller guides - VATFLOW</title>
+<meta name="description" content="VATFLOW guides for controllers by rating: S1, S2, S3 and C1+.">
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="shared/guide.css">
+</head>
+<body class="">
+<div id="vatflowAppNav"></div>
+<main class="page">
+<header class="hero"><h1>Controller guides</h1><p>Pick your rating. Each guide goes deepest on the highest position you can work, and keeps the positions below it short.</p></header>
+<div class="pick"><a class="g-s1" href="guide-s1.html"><b>S1</b><span class="pos">Ground and Delivery</span>Read the field, build the departure line, check routes, send clearances and issue release times.</a><a class="g-s2" href="guide-s2.html"><b>S2</b><span class="pos">Tower, plus GND and DEL</span>Set the runways, launch departures with the timer, watch the final and hit release windows.</a><a class="g-s3" href="guide-s3.html"><b>S3</b><span class="pos">Approach, plus TWR, GND and DEL</span>Sequence arrivals, meet what center wants, watch minimums and know when to split.</a><a class="g-c1" href="guide-c1.html"><b>C1 and above</b><span class="pos">Center, plus every position below</span>The EDST, CPDLC, D-Side, metering and working top-down.</a></div>
+<section id="topics"><h2>Guides by topic</h2><div class="tw"><table><thead><tr><th>Guide</th><th>For</th></tr></thead><tbody>
+<tr><th scope="row"><a href="tower-rdy-guide.html">FCA RDY guide</a></th><td>Issuing and managing release times</td></tr>
+<tr><th scope="row"><a href="tbfm-guide.html">TBFM guide</a></th><td>Metering arrivals with the TGUI and PGUI</td></tr>
+<tr><th scope="row"><a href="fsm-guide.html">FSM Event Guide</a></th><td>Ground delay programs and ground stops</td></tr>
+<tr><th scope="row"><a href="FCA-howto.html">FCA How-To</a></th><td>Staff: setting up a flow program</td></tr>
+<tr><th scope="row"><a href="eram-trainer.html">ERAM Trainer</a></th><td>Practising ERAM commands</td></tr>
+<tr><th scope="row"><a href="tower-cab.html">Tower Cab</a></th><td>Installing the MSFS 2024 tower cab, with its manual</td></tr>
+</tbody></table></div></section>
+<section id="rules"><h2>Three things true everywhere</h2><ul>
+<li>Work your traffic in CRC. VATFLOW helps you plan beside it.</li>
+<li>Looking is free. Sign in with VATSIM to issue times or save settings, and be online on a position to press RDY.</li>
+<li>Your SOPs, your LOAs and your mentor come first. If a guide disagrees with them, they win.</li>
+</ul></section>
+<p class="foot">For VATSIM simulation only, not for real-world ATC. Your facility's SOPs and LOAs always come first. &middot; <a href="guides.html">All guides</a></p>
+</main>
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+mountVatflowNav(document.getElementById("vatflowAppNav"), "guides");
+</script>
+</body>
+</html>
