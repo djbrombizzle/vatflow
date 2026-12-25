@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>S1 guide: Ground and Delivery - VATFLOW</title>
+<meta name="description" content="What to open and what to do on DEL and GND. Ground comes first, because that is where you will spend most of your time.">
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="shared/guide.css">
+</head>
+<body class="g-s1">
+<div id="vatflowAppNav"></div>
+<main class="page">
+<header class="hero"><h1>S1 guide: Ground and Delivery</h1><p>What to open and what to do on DEL and GND. Ground comes first, because that is where you will spend most of your time.</p></header>
+<nav class="ratings" aria-label="Guides by rating"><a href="guide-s1.html" aria-current="page">S1</a><a href="guide-s2.html">S2</a><a href="guide-s3.html">S3</a><a href="guide-c1.html">C1+</a></nav>
+<nav class="toc" aria-label="In this guide"><b>In this guide</b><ol><li><a href="#open">Before you plug in</a></li><li><a href="#ids">Read the field on the IDS</a></li><li><a href="#seq">Build the departure line</a></li><li><a href="#rel">Release times: get this one right</a></li><li><a href="#gates">Gates and pushback</a></li><li><a href="#del">Check the route before you clear it</a></li><li><a href="#dcl">Clearances by CPDLC (optional)</a></li><li><a href="#cab">Everything in one window</a></li><li><a href="#event">On an event night</a></li><li><a href="#fix">When something looks wrong</a></li></ol></nav>
+<section id="open">
+<h2>Before you plug in</h2>
+<p>Keep working traffic in CRC. VATFLOW sits beside it on a second monitor and reads the public VATSIM feed, so positions can be about 15 seconds old.</p><ol class="steps">
+<li>Press <span class="k">Sign in with VATSIM</span> at the top right. Looking needs no sign-in; issuing release times and saving settings does.</li>
+<li>Open <a href="ids.html">IDS</a>, type your airport and press <span class="k">OPEN</span>. This is your briefing: runways, weather, closures, ground stops and who is online.</li>
+<li>Open <a href="taxi-sequencer.html">Taxi Sequencer</a> for the same airport. Check the lit <span class="k">DEP RWYS</span> match the runways you will really use.</li>
+<li>Open <a href="idst.html">IDST</a> and add your airport under <b>Tower &middot; Airport</b>. An empty list is good news: nobody at your field needs a release time.</li>
+<li>On Delivery too? Also open <a href="prd-check.html">Preferred Routes</a>, switch it to <b>Airport</b> and type yours.</li>
+</ol><div class="tip"><b>Tip:</b> Short of screen space? <a href="cab.html">Web Cab</a> puts the ground radar, IDS, departure sequence, releases and flight strips in one window. See <a href="#cab">Everything in one window</a>.</div>
+</section>
+<h2 class="part">Working Ground</h2>
+<section id="ids">
+<h2>Read the field on the IDS</h2>
+<p>The IDS is one page with everything about your airport. Read it when you sign on, and look again whenever something changes.</p><figure><a href="docs/guides/ids.webp"><img src="docs/guides/ids.webp" width="2000" height="1135" loading="lazy" alt="The IDS page for Atlanta with METAR, closures and departure intervals by SID"></a><figcaption>The IDS at KATL. A dash means there is no VATSIM ATIS online.</figcaption></figure><div class="tw"><table><thead><tr><th>Box</th><th>What it tells a ground controller</th></tr></thead><tbody>
+<tr><th scope="row">Top left</th><td>ATIS code, approach in use and arrival runways. <b>AW</b> is the wind.</td></tr>
+<tr><th scope="row">HOLDS</th><td>Ground stops. If your pilot's destination is listed, they don't go until it ends. The time is when it is due to end.</td></tr>
+<tr><th scope="row">RESTRICTIONS</th><td>Miles-in-trail and other limits that name your airport.</td></tr>
+<tr><th scope="row">APREQ'S</th><td>Departures with an issued release (CFR) time.</td></tr>
+<tr><th scope="row">EDCT'S</th><td>Departures with an EDCT from a ground delay program.</td></tr>
+<tr><th scope="row">NOTAMS/CLOSURES</th><td>Closed taxiways and runways, cranes, birds. Read it before you give the first taxi route.</td></tr>
+<tr><th scope="row">DEP SPLIT</th><td>Which directions each departure runway takes.</td></tr>
+<tr><th scope="row">DEPARTURE INTERVALS</th><td>Your SIDs grouped N, W, S and E. The number on the left is how many departures are queued for that SID; the right side shows any spacing it needs and the last one off.</td></tr>
+</tbody></table></div>
+</section>
+<section id="seq">
+<h2>Build the departure line</h2>
+<p>Two departures in a row to the same fix need more space than two that turn apart. The line you build on the taxiways decides how quickly tower can launch them.</p><figure><a href="docs/guides/taxi.webp"><img src="docs/guides/taxi.webp" width="2000" height="1135" loading="lazy" alt="Taxi Sequencer demo at Atlanta showing coloured aircraft and two runway queues"></a><figcaption>Taxi Sequencer in DEMO mode at KATL. Same colour means the same way out, so avoid two of one colour in a row.</figcaption></figure><ol class="steps">
+<li>Find the runway under <b>Runway queues</b>. The numbers are the suggested takeoff order.</li>
+<li>Look at the tag on each flight, which compares it with the one ahead: <b>split</b> (green) means they turn apart, <b>in trail</b> or <b>same gate</b> means they go the same way, <b>wake</b> means it waits behind a heavy.</li>
+<li>Compare the two bars. <b>FIRST-COME</b> is the order if you do nothing, <b>SEQUENCED</b> is the suggestion. If they look alike, just taxi them as they call.</li>
+<li>When it does suggest a swap, make it where it is easy: at a merge, or by choosing who pushes first. Never at the cost of a jam.</li>
+</ol><ul>
+<li>It only moves aircraft that are still taxiing in, and never far from first come, first served. <b>Most places anyone is jumped</b> sets the limit.</li>
+<li>If the runways are wrong, click the <span class="k">DEP RWYS</span> chips. <span class="k">ATIS</span> goes back to the runways in the VATSIM ATIS.</li>
+<li>Try <span class="k">DEMO</span> on a quiet evening: simulated departures, nothing at stake.</li>
+</ul><div class="careful"><b>Careful:</b> It is advice. Tower owns the runway, so agree the plan with them.</div>
+</section>
+<section id="rel">
+<h2>Release times: get this one right</h2>
+<p>On event nights some departures need a time to be airborne. There are two kinds, and they are not the same.</p><div class="tw"><table><thead><tr><th></th><th>CFR (release)</th><th>EDCT</th></tr></thead><tbody>
+<tr><th scope="row">Comes from</th><td>A flow program (FCA) that meters traffic across a line</td><td>A ground delay program for the destination airport</td></tr>
+<tr><th scope="row">Who issues it</th><td>You or another controller, by pressing RDY in <a href="idst.html">IDST</a></td><td>The traffic managers. You only pass it on</td></tr>
+<tr><th scope="row">Where you see it</th><td><a href="idst.html">IDST</a>, or APREQ'S on the IDS</td><td>EDCT'S on the IDS, or the EDST Departure List</td></tr>
+<tr><th scope="row">Wheels-up window</th><td>2 minutes early to 1 minute late</td><td>5 minutes either side</td></tr>
+</tbody></table></div><h3>Issuing a CFR</h3><figure><a href="docs/guides/idst.webp"><img src="docs/guides/idst.webp" width="2000" height="782" loading="lazy" alt="IDST with a flight selected under Unscheduled and its details on the right"></a><figcaption>IDST. The CFR column shows a dash until you press RDY, so there is nothing to read out yet.</figcaption></figure><ol class="steps">
+<li>You need to be signed in <b>and</b> online on a controller position. Otherwise the button stays grey.</li>
+<li>The pilot reports ready. Click the flight under <b>Unscheduled</b>.</li>
+<li>Check the <b>aircraft ready time</b>. It is filled in with an estimated taxi time; type over it if the pilot will need longer.</li>
+<li>Press <span class="k">RDY &mdash; ISSUE NOW</span>. The flight moves to <b>Released</b> with a green CFR time.</li>
+<li>Read the green time to the pilot, then taxi them so they reach the runway a few minutes before it.</li>
+</ol><ul>
+<li>Pilot not ready after all? <span class="k">CANCEL RELEASE</span> gives the slot back. Do it early so someone else can have it.</li>
+<li>Two released flights in the wrong order? <b>Swap slot</b> trades them. Both pilots then need their new time.</li>
+<li>Watch it done in one minute: <a href="videos/idst-issue-release-times.mp4">issuing a release</a>, <a href="videos/idst-sequencing-departures.mp4">sequencing departures</a>. Full detail is in the <a href="tower-rdy-guide.html">FCA RDY guide</a>.</li>
+</ul><div class="careful"><b>Careful:</b> Never read a pilot an estimate. If the time is not green under Released, there is no time.</div>
+</section>
+<section id="gates">
+<h2>Gates and pushback</h2>
+<p><a href="gates.html">Gate list</a> is a small, view-only window made to sit beside CRC. It shows each inbound flight, its ETA and its gate, so you can plan the route in before they call.</p><ul>
+<li><b>ASSIGNED</b> came from the ramp board, <b>REAL</b> is the gate today's real flight used, <b>PROP</b> is only a guess from the airline's usual gates. What the pilot says wins.</li>
+<li>At airports with a ramp controller, <a href="ramp.html">Ramp Management</a> has the stand map and the push queue. <span class="k">DEMO</span> lets you try it.</li>
+</ul>
+</section>
+<h2 class="part">Working Delivery</h2>
+<section id="del">
+<h2>Check the route before you clear it</h2>
+<p><a href="prd-check.html">Preferred Routes</a> compares every filed route from your airport with the FAA preferred routes.</p><div class="tw"><table><thead><tr><th>Flag</th><th>Meaning</th><th>What to do</th></tr></thead><tbody>
+<tr><th scope="row">OK</th><td>On a preferred route</td><td>Clear as filed</td></tr>
+<tr><th scope="row">CHECK</th><td>Close: one item is different, or there are extra fixes. The difference is marked</td><td>Often fine. Look at what is different</td></tr>
+<tr><th scope="row">FLAG</th><td>Does not follow any preferred route that applies</td><td>Click the row to see the preferred routes and offer one, if your SOP asks for it</td></tr>
+<tr><th scope="row">NO PRD, N/A</th><td>Nothing published for this pair, or none that applies to this flight</td><td>Use your SOP</td></tr>
+</tbody></table></div><h3>Every clearance, in order</h3><ol class="steps">
+<li>Route: OK, or fixed.</li>
+<li>SID: does it suit the runway in use? <b>DEP SPLIT</b> on the IDS shows who goes where.</li>
+<li>Destination: is it under <b>HOLDS</b> on the IDS? Tell the pilot now, not at the runway.</li>
+<li>Time: an EDCT can be passed on with the clearance. If the flight is in IDST, tell the pilot to expect a release time and to report ready.</li>
+</ol>
+</section>
+<section id="dcl">
+<h2>Clearances by CPDLC (optional)</h2>
+<p>Pilots logged on to the KUSA network can get their clearance as text. DEL, GND, TWR and APP may use CPDLC with aircraft <b>on the ground only</b>.</p><figure class="narrow"><a href="docs/guides/dcl.webp"><img src="docs/guides/dcl.webp" width="1282" height="1048" loading="lazy" alt="EDST route menu with the CLEARANCE panel open and the message preview"></a><figcaption>The clearance panel. PILOT SEES shows the exact message before you send it.</figcaption></figure><ol class="steps">
+<li>Open <a href="vusalink/edst/">EDST</a> and sign in. If a <span class="k">VERIFY TO SEND CPDLC</span> bar appears, log in to vNAS with the same CID and take your position; it clears in about 30 seconds.</li>
+<li>Your list shows aircraft on the ground. Type your airport in <b>DEP APT</b> under <span class="k">Sort...</span> to hide the rest. A solid white box beside the callsign means the pilot is on CPDLC.</li>
+<li>Click the flight's <b>route</b>, choose <span class="k">Amend + Uplink</span>, then <span class="k">CLEARANCE</span>. The button only shows in that mode.</li>
+<li>Check destination, route and climb. Fill in <b>EXPECT</b>, <b>DEP FRQ</b> and <b>SQUAWK</b>.</li>
+<li>Read <b>PILOT SEES</b>, then press <span class="k">UPLINK CLEARANCE</span>. Wait for the pilot to accept it (WILCO).</li>
+</ol><div class="tip"><b>Tip:</b> <span class="k">TEST MODE</span> fills the list with made-up aircraft and sends nothing. Practise there first.</div>
+</section>
+<h2 class="part">Both positions</h2>
+<section id="cab">
+<h2>Everything in one window</h2>
+<p><a href="cab.html">Web Cab</a> gives you the VATFLOW Tower Cab screens in a browser, no MSFS needed.</p><figure><a href="docs/guides/cab.webp"><img src="docs/guides/cab.webp" width="2000" height="1135" loading="lazy" alt="Web Cab at JFK with ground radar, tower radar, departure sequence, IDST and strip bays"></a><figcaption>Web Cab at KJFK with four screens, INFO and STRIPS on.</figcaption></figure><ul>
+<li><span class="k">MENU</span> at the bottom right of a screen changes what it shows. For Ground: <b>GROUND RADAR</b>, <b>DEP SEQ</b>, <b>IDS</b> and <b>IDST RELEASES</b>.</li>
+<li>Turn on <span class="k">STRIPS</span> for the flight strips. Tap a strip to pick it up and tap where it goes: PROPOSED, CLEARED, TAXI, then over to the tower bay.</li>
+<li>Tap an aircraft on one screen and it lights up on the others.</li>
+<li>To issue releases here, enter your VATSIM CID under <b>TOWER SETUP</b> first.</li>
+</ul><p><a href="cab-view.html">Cab View</a> adds the 3D view out of the tower window.</p>
+</section>
+<section id="event">
+<h2>On an event night</h2>
+<ul>
+<li>Look at HOLDS, RESTRICTIONS and IDST every few minutes. Programs start and change without anyone calling you.</li>
+<li>Ask for the ready time early, and only press RDY when the pilot really can go.</li>
+<li>Keep flights that are waiting for a time out of the way, so they do not block those that can leave.</li>
+<li>Long line? Slow the pushes. A flight waiting at the gate blocks nobody.</li>
+<li>Tell tower who has a time and what it is when you hand over the strip.</li>
+</ul>
+</section>
+<section id="fix">
+<h2>When something looks wrong</h2>
+<div class="tw"><table><thead><tr><th>You see</th><th>Do this</th></tr></thead><tbody>
+<tr><th scope="row">RDY is grey in IDST</th><td>Sign in, and be online on a controller position. The VATSIM feed needs a moment to see you.</td></tr>
+<tr><th scope="row">IDST is empty</th><td>Check your airport is added. If it is, no departure of yours is in a flow program.</td></tr>
+<tr><th scope="row">Wrong runways on the IDS</th><td>With no ATIS online it uses the wind and traffic. You can set them on the <a href="sup.html">Tower SUP desk</a> while you work the field; agree it with tower first.</td></tr>
+<tr><th scope="row">A pilot missed their time</th><td>Cancel the release and issue a new one. For an EDCT, ask the traffic managers.</td></tr>
+<tr><th scope="row">No CLEARANCE button in the EDST</th><td>Choose <span class="k">Amend + Uplink</span> in the route menu first.</td></tr>
+</tbody></table></div>
+</section>
+
+<p class="foot">For VATSIM simulation only, not for real-world ATC. Your facility's SOPs and LOAs always come first. &middot; <a href="guides.html">All guides</a></p>
+</main>
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+mountVatflowNav(document.getElementById("vatflowAppNav"), "guide-s1");
+</script>
+</body>
+</html>

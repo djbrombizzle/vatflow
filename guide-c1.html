@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C1+ guide: Center - VATFLOW</title>
+<meta name="description" content="The EDST and the en route tools in detail, then short sections for every position below, for when you work top-down.">
+<link rel="stylesheet" href="shared/vatflow-nav.css">
+<link rel="stylesheet" href="shared/guide.css">
+</head>
+<body class="g-c1">
+<div id="vatflowAppNav"></div>
+<main class="page">
+<header class="hero"><h1>C1+ guide: Center</h1><p>The EDST and the en route tools in detail, then short sections for every position below, for when you work top-down.</p></header>
+<nav class="ratings" aria-label="Guides by rating"><a href="guide-s1.html">S1</a><a href="guide-s2.html">S2</a><a href="guide-s3.html">S3</a><a href="guide-c1.html" aria-current="page">C1+</a></nav>
+<nav class="toc" aria-label="In this guide"><b>In this guide</b><ol><li><a href="#open">Before you plug in</a></li><li><a href="#acl">The EDST aircraft list</a></li><li><a href="#cpdlc">Send clearances</a></li><li><a href="#dside">Let the D-Side look ahead</a></li><li><a href="#plan">Plan ahead: conflicts, routes, holds</a></li><li><a href="#meter">Metering arrivals</a></li><li><a href="#rel">Releases and flow programs</a></li><li><a href="#app-link">Connect the EDST to CRC</a></li><li><a href="#event">On an event night</a></li><li><a href="#app">Approach, in short</a></li><li><a href="#twr">Tower, in short</a></li><li><a href="#gnd">Ground, in short</a></li><li><a href="#del">Delivery, in short</a></li><li><a href="#tmu">Traffic management</a></li><li><a href="#fix">When something looks wrong</a></li></ol></nav>
+<section id="open">
+<h2>Before you plug in</h2>
+<p>Keep working traffic in CRC. VATFLOW sits beside it on a second monitor and reads the public VATSIM feed, so positions can be about 15 seconds old.</p><ol class="steps">
+<li>Press <span class="k">Sign in with VATSIM</span> at the top right. Looking needs no sign-in; issuing release times and saving settings does.</li>
+<li>Log in to vNAS with the same CID and take your sector. Then open the <a href="vusalink/edst/">EDST</a>. If a yellow <span class="k">VERIFY TO SEND CPDLC</span> bar shows, it clears about 30 seconds after vNAS sees you, and your device stays verified for 30 days.</li>
+<li>Open <span class="k">D-SIDE</span> and check the line under the buttons names your center and sectors.</li>
+<li>Open <span class="k">UA</span> for the restrictions your facility has to provide, and <span class="k">GI</span> for messages from neighbours.</li>
+<li>Open <a href="idst.html">IDST</a> and add your center under <b>Center &middot; ARTCC</b> to see departures that need a release.</li>
+<li>Open <a href="controller-list.html">Controller List</a> to see who is around you, with sector and frequency. It works well on a phone or tablet.</li>
+</ol><div class="tip"><b>Tip:</b> First time? Press <span class="k">TEST MODE</span> in the EDST. You get made-up traffic, every menu works and nothing is sent.</div>
+</section>
+<h2 class="part">Working Center</h2>
+<section id="acl">
+<h2>The EDST aircraft list</h2>
+<figure><a href="docs/guides/edst.webp"><img src="docs/guides/edst.webp" width="2000" height="1176" loading="lazy" alt="EDST aircraft list in test mode with ten aircraft"></a><figcaption>The EDST in TEST MODE. White boxes left of the callsign are aircraft on CPDLC.</figcaption></figure><p>One row per aircraft. Each column opens its own menu.</p><div class="tw"><table><thead><tr><th>Click</th><th>What you get</th></tr></thead><tbody>
+<tr><th scope="row">Red, yellow, orange boxes (R Y A)</th><td>Red is another aircraft: under 5 miles and 1,000 ft, up to 20 minutes ahead. Orange is within 3 miles of special activity airspace <b>you</b> have made active in Tools. Yellow is not used. Muted means only if the aircraft goes past its interim altitude</td></tr>
+<tr><th scope="row">White box</th><td>Solid is logged on to CPDLC. Clicking it <b>forces the pilot off</b>, after a confirmation. Flashing: they want back on, click to accept</td></tr>
+<tr><th scope="row">Flight ID</th><td>Handoff: sends CONTACT and the frequency by CPDLC</td></tr>
+<tr><th scope="row">Alt.</th><td>Altitude, interim, block or crossing restriction</td></tr>
+<tr><th scope="row">Code</th><td>Squawk. An orange code is assigned but not being squawked; click it to send it</td></tr>
+<tr><th scope="row">Hdg / Spd</th><td>Heading or speed</td></tr>
+<tr><th scope="row">Route</th><td>Direct, reroute, preferred routes, departure clearance</td></tr>
+</tbody></table></div><h3>Choose who is on the list</h3><ul>
+<li><span class="k">Sort...</span> has four filters: every aircraft in the center, CPDLC only, on your frequency, or on the ground.</li>
+<li>Sort by conflict time or boundary time when it is busy.</li>
+<li><b>ADD/FIND</b> takes a callsign, CRC CID or beacon code.</li>
+</ul>
+</section>
+<section id="cpdlc">
+<h2>Send clearances</h2>
+<p>The buttons matter. Know which one talks to the pilot.</p><div class="tw"><table><thead><tr><th>Button</th><th>Pilot gets it?</th><th>CRC gets it?</th></tr></thead><tbody>
+<tr><th scope="row">UPLINK</th><td>Yes, by CPDLC</td><td>Only with vUSALink App and CRC ECHO on, where CRC has the same command</td></tr>
+<tr><th scope="row">AMEND</th><td>No. Say it by voice</td><td>Yes, with vUSALink App. Without it only the EDST changes</td></tr>
+<tr><th scope="row">TRIAL PLAN</th><td>No</td><td>No. It checks for conflicts first</td></tr>
+<tr><th scope="row">SCRATCHPAD</th><td>Not yet. It waits in the uplink queue</td><td>Not yet</td></tr>
+</tbody></table></div><ol class="steps">
+<li>Click the altitude, choose a level, and press <span class="k">TRIAL PLAN</span> if you are not sure it is clear.</li>
+<li>Press <span class="k">UPLINK</span> for a CPDLC aircraft. For others, press <span class="k">AMEND</span> and say it on frequency.</li>
+<li>Wait for the WILCO. An uplink on its own is not a readback.</li>
+</ol><ul>
+<li>Two instructions for one pilot? Put each in <span class="k">SCRATCHPAD</span>, then send them together from the uplink queue.</li>
+<li><span class="k">MSG WAIT</span> lights up when a pilot message is unread. You can reply UNABLE or STANDBY, or <span class="k">OPEN MENU</span> to answer the request.</li>
+</ul><h3>Typing instead of clicking</h3><p>The box at the bottom left takes ERAM commands. End with <span class="k">/U</span> to send to the pilot.</p><div class="tw"><table><thead><tr><th>Type</th><th>Does</th></tr></thead><tbody>
+<tr><th scope="row"><span class="k">QZ 340 AAL123 /U</span></th><td>Assigned altitude FL340</td></tr>
+<tr><th scope="row"><span class="k">QQ 240 AAL123 /U</span></th><td>Interim altitude FL240</td></tr>
+<tr><th scope="row"><span class="k">QU MARRC AAL123 /U</span></th><td>Direct MARRC</td></tr>
+<tr><th scope="row"><span class="k">QS 270 AAL123 /U</span></th><td>Heading 270</td></tr>
+<tr><th scope="row"><span class="k">QS /280 AAL123 /U</span></th><td>Speed 280 knots. Use <span class="k">/M.78</span> for Mach</td></tr>
+<tr><th scope="row"><span class="k">UC MARRC A180 AAL123</span></th><td>Cross MARRC at FL180. This always sends, no /U needed</td></tr>
+<tr><th scope="row"><span class="k">QF AAL123</span></th><td>Flight plan readout. Sends nothing</td></tr>
+</tbody></table></div><div class="careful"><b>Careful:</b> <span class="k">QZ</span> without /U only changes your own EDST. The pilot has not been told.</div><p>Practise the commands in the <a href="eram-trainer.html">ERAM Trainer</a>.</p>
+</section>
+<section id="dside">
+<h2>Let the D-Side look ahead</h2>
+<p>The D-Side checks your traffic against the agreements and restrictions and warns you while there is still time to act.</p><figure><a href="docs/guides/dside.webp"><img src="docs/guides/dside.webp" width="1482" height="434" loading="lazy" alt="D-Side window with one alert for AAL2723 to cross MARRC at 180"></a><figcaption>AAL2723 must cross MARRC at FL180. ACT IN says you have 6 minutes to start the descent.</figcaption></figure><div class="tw"><table><thead><tr><th>Button</th><th>Alerts about</th></tr></thead><tbody>
+<tr><th scope="row">LOA</th><td>Altitudes owed to the next sector or facility</td></tr>
+<tr><th scope="row">D/V</th><td>Arrivals that still need a descend-via</td></tr>
+<tr><th scope="row">MIT</th><td>Pairs that will be too close for a miles-in-trail restriction</td></tr>
+<tr><th scope="row">RTE</th><td>Flights filed over a stopped route</td></tr>
+<tr><th scope="row">CFR</th><td>Departures that need a release</td></tr>
+</tbody></table></div><ul>
+<li>Work from the top. <b>ACT IN</b> is minutes until you must do something, not until the fix.</li>
+<li>Click an alert to select the aircraft. For an LOA alert the altitude menu opens. The grey text gives the source and, if you need to call someone, what to say.</li>
+<li><b>VERIFY ALTITUDE</b> means the EDST does not know the assigned altitude. Check, then enter it with AMEND.</li>
+<li><span class="k">ACK</span> when it is handled, <span class="k">5M</span> to hide it for five minutes.</li>
+<li><span class="k">LOAD</span> shows aircraft per sector for the next hour. At ZDC it also suggests when to split.</li>
+<li><span class="k">BRIEFING</span> writes your relief briefing, ready to copy.</li>
+</ul><div class="careful"><b>Careful:</b> The D-Side never sends anything, and no alert is not proof that all is well. Look at the <b>NOT CHECKED</b> lines: those rules are yours to watch.</div>
+</section>
+<section id="plan">
+<h2>Plan ahead: conflicts, routes, holds</h2>
+<ul>
+<li><b>Conflict:</b> click the red box, then <span class="k">Show</span> to draw both aircraft on the <span class="k">GPD</span> map. Slide <b>Future Time</b> to see where they meet. Try a fix with <span class="k">TRIAL PLAN</span>.</li>
+<li><b>Reroute:</b> click the route. Pick a fix for a direct, or an entry under <b>Apply ATC Preferred Route</b>. Look at the mode first: Trial Plan, Amend, or Amend + Uplink.</li>
+<li><b>Hold:</b> select the aircraft, press <span class="k">Hold...</span>, set the fix and EFC. Use <span class="k">RECORD ONLY</span> if you gave it by voice. CRC has no hold command, so nothing goes there.</li>
+<li><b>Restrictions:</b> <span class="k">Tools...</span> opens the Restrictions window: yellow is what your center gives, white is what it receives. A <span class="k">?</span> means part of the rule could not be checked.</li>
+<li><b>Weather and notices:</b> <span class="k">SIG</span> for SIGMETs, <span class="k">WX REPORT</span> for METARs, <span class="k">NOT</span> for NOTAMs and TFRs, <span class="k">WIND</span> for winds aloft.</li>
+</ul><p>Jacksonville and Washington have their own pages: <a href="zjx-crossings.html">ZJX Crossings</a>, <a href="zdc-crossings.html">ZDC Crossings</a> and <a href="zdc-reference.html">ZDC Reference</a>. For SOPs, charts and frequencies at your center, use <a href="erids.html">ERIDS</a>.</p>
+</section>
+<section id="meter">
+<h2>Metering arrivals</h2>
+<p>When TBFM metering is on, the <a href="tbfm-tgui.html">TGUI</a> gives each arrival a time at the meter fix. The number beside it is how many minutes <b>you</b> have to take out before the fix.</p><figure><a href="docs/guides/tgui.webp"><img src="docs/guides/tgui.webp" width="2000" height="1176" loading="lazy" alt="TGUI timelines for JFK meter fixes and runways"></a><figcaption>TGUI for KJFK. ETAs are on the left of each line, scheduled times and delay on the right.</figcaption></figure><div class="tw"><table><thead><tr><th>Delay</th><th>Usual way</th></tr></thead><tbody>
+<tr><th scope="row">0 to 2 minutes</th><td>Slow down early</td></tr>
+<tr><th scope="row">2 to 6 minutes</th><td>Speed plus a vector</td></tr>
+<tr><th scope="row">6 to 10 minutes</th><td>Vectors or a short hold, well before the fix</td></tr>
+<tr><th scope="row">Over 10 minutes</th><td>Hold, and ask traffic management for help upstream</td></tr>
+</tbody></table></div><ul>
+<li><b>Yellow</b> times can still move. Work to <b>blue</b>: those are frozen.</li>
+<li>Aim to cross within about a minute of the time. Early is as bad as late.</li>
+</ul><p>Full detail: <a href="tbfm-guide.html">TBFM guide</a>.</p>
+</section>
+<section id="rel">
+<h2>Releases and flow programs</h2>
+<ul>
+<li>No tower or approach below you? Then the CFR is yours. <a href="idst.html">IDST</a>: click the flight, check the ready time, press <span class="k">RDY &mdash; ISSUE NOW</span>, read the green time. Window: 2 minutes early to 1 minute late.</li>
+<li>If the field is staffed, let them press RDY. Two people issuing times for one airport causes mistakes.</li>
+<li><a href="artcc-dashboard.html">FCA Overview</a> shows the active programs for your center on a map, with the sequence for each.</li>
+<li>The EDST Departure List (<span class="k">DEP</span>) shows EDCTs, and <b>GS</b> when the destination is under a ground stop.</li>
+</ul><p>An EDCT comes from a ground delay program and has a window of 5 minutes either side. You pass it on; traffic managers issue it.</p>
+</section>
+<section id="app-link">
+<h2>Connect the EDST to CRC</h2>
+<p>Two small Windows programs link the EDST to CRC. Both are optional.</p><ul>
+<li><b>vUSALink App</b> runs the EDST in its own window and passes the commands you type in CRC to it. With CRC ECHO on, it also types your uplinks into CRC.</li>
+<li><b>vUSALink-Lite</b> is for keeping the EDST in a CRC browser tab. It passes your CRC commands to the EDST, but does not type anything into CRC. <span class="k">LINK</span> lights up when it is connected.</li>
+<li>After an amendment, look for <b>SENT TO CRC</b>. If it says otherwise, it tells you what to type by hand. Sent means typed, not accepted, so check the data block.</li>
+</ul>
+</section>
+<section id="event">
+<h2>On an event night</h2>
+<ul>
+<li>Read UA and NTML entries first, then agree flows with approach and your neighbours.</li>
+<li>Set D-Side <b>AHEAD</b> to 20 or 30 minutes and keep MIT on.</li>
+<li>Check LOAD every 15 minutes and ask for a split before you need it.</li>
+<li>Watch OUTAGE and any title bar marked OLD: that data has stopped updating.</li>
+<li>Handing over? Copy the BRIEFING, then add what only you know: holds, promises to neighbours, unusual requests.</li>
+</ul>
+</section>
+<h2 class="part">Also covering a lower position</h2>
+<section id="app">
+<h2>Approach, in short</h2>
+<p>Full version: <a href="guide-s3.html">S3 guide</a>.</p><ul>
+<li><a href="approach.html">Approach</a>: type the TRACON you cover. Work LOSE and GAIN in the arrival sequence and watch DEPARTURES and BELOW MVA.</li>
+<li>Set WORKLOAD. Center plus approach fills up fast, and yellow is the time to ask for help.</li>
+<li>Check the runway source for each airport. With no ATIS the page goes by the wind.</li>
+</ul>
+</section>
+<section id="twr">
+<h2>Tower, in short</h2>
+<p>Full version: <a href="guide-s2.html">S2 guide</a>.</p><ul>
+<li><a href="sup.html">Tower SUP desk</a>: a center controller can set the runways for the center's airports.</li>
+<li><a href="cab.html">Web Cab</a>: ground radar, tower radar and DEP TIMER for one busy airport.</li>
+<li>Runway alerts are silent and can be late. Check the runway is clear yourself.</li>
+</ul>
+</section>
+<section id="gnd">
+<h2>Ground, in short</h2>
+<p>Full version: <a href="guide-s1.html#ids">Ground in the S1 guide</a>.</p><ul>
+<li><a href="ids.html">IDS</a>: runways, closures, ground stops (HOLDS) and restrictions. Read it before the first taxi clearance.</li>
+<li><a href="taxi-sequencer.html">Taxi Sequencer</a>: line departures up so the same colour does not go twice in a row. <b>split</b> is good, <b>in trail</b> costs time.</li>
+<li><a href="idst.html">IDST</a>: when a metered pilot is ready, check the ready time, press RDY and read the green time.</li>
+<li><a href="gates.html">Gate list</a>: where each arrival is going, in a small window beside CRC.</li>
+</ul>
+</section>
+<section id="del">
+<h2>Delivery, in short</h2>
+<p>Full version: <a href="guide-s1.html#del">Delivery in the S1 guide</a>.</p><ul>
+<li><a href="prd-check.html">Preferred Routes</a>: clear <b>OK</b>, look at <b>CHECK</b>, offer a new route on <b>FLAG</b> if your SOP asks for it.</li>
+<li>Check the destination against HOLDS and EDCT'S on the IDS, and tell the pilot about a delay with the clearance.</li>
+<li>CPDLC clearance: EDST, click the route, <span class="k">Amend + Uplink</span>, <span class="k">CLEARANCE</span>, read PILOT SEES, then uplink.</li>
+</ul><p>Center can also filter the EDST to ground traffic: <span class="k">Sort...</span>, SHOW GROUND A/C, and type the airport in DEP APT.</p>
+</section>
+<section id="tmu">
+<h2>Traffic management</h2>
+<p>Anyone can look. Changing a program needs TMU or staff access for your ARTCC.</p><div class="tw"><table><thead><tr><th>You want to</th><th>Use</th></tr></thead><tbody>
+<tr><th scope="row">See the national picture</th><td><a href="command-center.html">Command Center</a></td></tr>
+<tr><th scope="row">Plan a ground delay or ground stop</th><td><a href="fsm.html">FSM</a>, with the <a href="fsm-guide.html">FSM Event Guide</a></td></tr>
+<tr><th scope="row">Meter traffic across a line</th><td><a href="FCA-builderv02.html">FCA Builder</a>, with the <a href="FCA-howto.html">FCA How-To</a></td></tr>
+<tr><th scope="row">Meter arrivals to a fix</th><td><a href="tbfm-tgui.html">TGUI</a>, with the <a href="tbfm-guide.html">TBFM guide</a></td></tr>
+<tr><th scope="row">Set arrival rates and restrictions</th><td><a href="vatflow-tbfm%20v2.html">Airport TMU</a></td></tr>
+<tr><th scope="row">Plan one event airport</th><td><a href="vatsmart.html">VATSMART</a></td></tr>
+</tbody></table></div>
+</section>
+<section id="fix">
+<h2>When something looks wrong</h2>
+<div class="tw"><table><thead><tr><th>You see</th><th>Do this</th></tr></thead><tbody>
+<tr><th scope="row">VIEW ONLY in the EDST</th><td>Sign in with VATSIM, then log in to vNAS with the same CID and take your sector.</td></tr>
+<tr><th scope="row">NO CPDLC on an uplink</th><td>That pilot is not logged on. Use AMEND and voice.</td></tr>
+<tr><th scope="row">An aircraft is not on the list</th><td>Check the filter in the title bar. FREQ A/C hides everyone not on your frequency.</td></tr>
+<tr><th scope="row">No conflict shown, but they look close</th><td>Low traffic near the same airport is not probed, and neither is an aircraft whose route cannot be read.</td></tr>
+<tr><th scope="row">D-Side shows the wrong sectors</th><td>Leave SECTORS on AUTO, or type your sector numbers.</td></tr>
+<tr><th scope="row">A window is lost or huge</th><td>Type <span class="k">UU R</span> in the EDST box to reset the windows.</td></tr>
+</tbody></table></div>
+</section>
+
+<p class="foot">For VATSIM simulation only, not for real-world ATC. Your facility's SOPs and LOAs always come first. &middot; <a href="guides.html">All guides</a></p>
+</main>
+<script type="module">
+import { mountVatflowNav } from "./shared/vatflow-nav.js";
+mountVatflowNav(document.getElementById("vatflowAppNav"), "guide-c1");
+</script>
+</body>
+</html>
