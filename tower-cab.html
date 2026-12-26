@@ -59,8 +59,8 @@
 <body>
 <div id="vatflowAppNav"></div>
 <main class="page">
-  <p class="eyebrow">MSFS 2024 add-on · test build 0.2.0 · 30 Nov 2026</p>
-  <h1>VATFLOW Tower Cab <span class="ver">v0.2.0</span></h1>
+  <p class="eyebrow">MSFS 2024 add-on · test build 0.2.1 · 26 Dec 2026</p>
+  <h1>VATFLOW Tower Cab <span class="ver">v0.2.1</span></h1>
   <p>A tower cab you load like an aircraft at any airport. It moves itself up onto the sim's control tower and gives you a
   real tower-cab view of live VATSIM traffic, with working controller screens on the consoles: tower and ground radar,
   departure sequence, IDS, IDST releases, VATSMART, ramp maps, flight strip bays and runway / taxiway closures.</p>
@@ -71,7 +71,7 @@
   <h2>Downloads</h2>
   <div class="downloads">
     <a class="dl main" href="downloads/tower-cab/VATFLOW-Tower-Cab.zip" download>
-      <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.2.0 · 30 Nov 2026 · 56 MB · what changed: see Changelog below</span></span></div>
+      <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.2.1 · 26 Dec 2026 · 56 MB · what changed: see Changelog below</span></span></div>
       <span class="btn">DOWNLOAD</span>
     </a>
     <a class="dl" href="downloads/tower-cab/VATFLOW-Tower-Cab-Manual.pdf" target="_blank" rel="noopener">
@@ -114,7 +114,17 @@
   <h2 id="changelog">Changelog</h2>
   <p>Which version you have: the <code>package_version</code> in <code>Community\vatflow-towercab\manifest.json</code>, or the first line of its <code>READ ME - install.txt</code>.</p>
   <div class="changes">
-    <h3>0.2.0<span class="when">30 Nov 2026</span><span class="tag">LATEST</span></h3>
+    <h3>0.2.1<span class="when">26 Dec 2026</span><span class="tag">LATEST</span></h3>
+    <ul>
+      <li>The <b>IDS</b> screen is redesigned to look like a real tower IDS page (APREQ'S, HOLDS, EDCT'S, NOTAMS/CLOSURES, DEP ATIS, SPLITS, DEP SPLIT, TRIPLE OPS, ASDE-X). Its DEPARTURE INTERVALS list the SIDs of the airport you are working, grouped N / W / S / E, with the departures queued for each, any VATFLOW miles-in-trail and the last departure on it. The runway wind components, taxi-out times and TAF are no longer on it (wind is on TWR INFO).</li>
+      <li><b>New RWY CONFIG app</b> (MENU &gt; RWY CONFIG, or the chip on DEP SEQ): set the departure and arrival runways and which runway each SID uses, for your cab only. It comes before the ATIS and the wind.</li>
+      <li><b>Tower SUP desk</b>: runways, SIDs per runway and IDS information set for an airport on <a href="sup.html">vatflow.io/sup.html</a> show on every cab working it. Its runways are used while the ATIS names none, or always when the desk sets them by hand; your own RWY CONFIG still comes first. The IDS shows the desk's approach, NOTAM lines, SPLITS, TRIPLE OPS, ASDE-X flow, RNAV SIDS mark and departure interval per SID.</li>
+      <li>IDS: the wind, top lines, METAR and ATIS letter shrink to stay inside their boxes, and long NOTAMs and restrictions wrap onto a second line.</li>
+      <li>Fixed: a runway drawn in pieces on OpenStreetMap (KJFK 13L) showed up twice on DEP SEQ and the IDS.</li>
+    </ul>
+  </div>
+  <div class="changes">
+    <h3>0.2.0<span class="when">30 Nov 2026</span></h3>
     <ul>
       <li><b>New VATUSA OIS screen</b> (any screen's MENU &gt; VATUSA OIS): ground stops, GDPs and rate programs, NTML restrictions, the FCAs in force, and FCA release times (CFR / EDCT) for flights leaving your airport, live from the vZDC OIS. Anything about your airport or ARTCC is amber, and a ground stop or GDP at your airport shows as a banner.</li>
       <li>TOWER SETUP has an <b>[X] OIS</b> switch: off takes it out of the MENU and stops asking the OIS.</li>
@@ -138,6 +148,7 @@
     </ul>
   </div>
   <div class="grid">
+    <figure><img src="downloads/tower-cab/ids.jpg" alt="The redesigned IDS screen"><figcaption>The redesigned IDS at KATL (sample data).</figcaption></figure>
     <figure><img src="downloads/tower-cab/ois.jpg" alt="VATUSA OIS screen"><figcaption>The VATUSA OIS screen (sample data).</figcaption></figure>
     <figure><img src="downloads/tower-cab/closures.jpg" alt="Closure objects"><figcaption>Closure objects: porta potty, dirt and rock piles, lighted X, trucks, barricades.</figcaption></figure>
     <figure><img src="downloads/tower-cab/halloween.jpg" alt="Halloween decorations"><figcaption>Halloween on the back console.</figcaption></figure>
