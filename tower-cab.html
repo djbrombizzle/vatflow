@@ -74,6 +74,10 @@
       <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.2.1 · 26 Dec 2026 · 56 MB · what changed: see Changelog below</span></span></div>
       <span class="btn">DOWNLOAD</span>
     </a>
+    <a class="dl" href="downloads/tower-cab/VATFLOW-Tower-Cab-Maps.zip" download>
+      <div class="txt"><b>ARTCC video maps (optional)</b><span>A second small Community package for CRC's video maps on the DBRITE and ASDE-X. Its <code>update-maps.bat</code> copies your ARTCC files from CRC into it: see <u>Video maps</u> below.</span></div>
+      <span class="btn">DOWNLOAD</span>
+    </a>
     <a class="dl" href="downloads/tower-cab/VATFLOW-Tower-Cab-Manual.pdf" target="_blank" rel="noopener">
       <div class="txt"><b>User manual (PDF)</b><span>Every screen and feature, setup, troubleshooting. 41 pages.</span></div>
       <span class="btn">OPEN</span>
@@ -101,6 +105,15 @@
     <li>Start MSFS. New add-ons are only read when the sim starts, so <b>after installing or updating, always do a full restart of MSFS</b>.</li>
   </ol>
   <p>Updating: delete the old <code>vatflow-towercab</code> folder from Community first, then drop in the new one.</p>
+
+  <h2 id="maps">Video maps (optional)</h2>
+  <p>The DBRITE and ASDE-X can show the same video maps as CRC. They come from your ARTCC's file, which CRC keeps on your PC, so they are in a separate package that the cab updates never touch.</p>
+  <ol>
+    <li>Open your ARTCC in CRC once, so CRC has its file (in <code>%LOCALAPPDATA%\CRC</code>).</li>
+    <li>Unzip <code>VATFLOW-Tower-Cab-Maps.zip</code> and drag the <b>vatflow-towercab-maps</b> folder into Community, next to <code>vatflow-towercab</code>.</li>
+    <li>Double-click <b>update-maps.bat</b> in that folder. It lists the ARTCC files it finds in CRC and asks which to copy (type <code>ZTL</code>, several, or <code>ALL</code>). It can also download an ARTCC from vNAS, or take a <code>.json</code> you put in its <code>ARTCC files</code> folder.</li>
+    <li>Restart MSFS the first time the package is in Community. After that, a new ARTCC only needs a new flight. In the cab: the <b>MAPS</b> tab on DBRITE and ASDE-X.</li>
+  </ol>
 
   <h2>First flight</h2>
   <ol>
