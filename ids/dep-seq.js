@@ -54,7 +54,10 @@ var VatflowDepSeq = (function () {
       try { d = x.status === 200 ? JSON.parse(x.responseText) : null; } catch (e) { d = null; }
       if (!d || !d.ok || !d.configs) return;
       taxiCfg = d.configs;
-      if (typeof VatflowStore !== "undefined") VatflowStore.set("TAXICFG", taxiCfg);
+      if (typeof VatflowStore !== "undefined") {
+        VatflowStore.set("TAXICFG", taxiCfg);
+        VatflowStore.set("TAXICFG_AT", d.updatedAt && typeof d.updatedAt === "object" ? d.updatedAt : {});   // ICAO -> ISO time of the last save
+      }
       if (cb) cb(taxiCfg);
     };
     x.send();
@@ -98,22 +101,55 @@ var VatflowDepSeq = (function () {
    * The runway configuration the controller set in the cab (RWY CONFIG screen), kept in the sim's
    * storage as RWYCFG_<ICAO>: {dep: [ids] (departure runways, [] = automatic), arr: [ids] (arrival
    * runways, [] = automatic), sids: {SIDBASE: id} (SID -> runway; no entry = automatic)}. It is
-   * this cab's alone (never sent to the hub) and comes before the IDST config, the ATIS and the wind.
+   * this cab's alone (never sent to the hub) and comes before the SUP desk, the ATIS and the wind,
+   * until the SUP desk's runways are changed after it was set (supChanged): then it is cleared and
+   * the cab follows the desk again (Matt 2026-12-26). Also: at (when it was set), cleared (when a
+   * desk change cleared one, for the screen).
    */
   function cabConfig(icao) {
     var raw = (typeof VatflowStore !== "undefined" && icao ? VatflowStore.get("RWYCFG_" + icao, null) : null) || {};
-    var out = { dep: [], arr: [], sids: {} };
+    var out = { dep: [], arr: [], sids: {}, at: raw.at || 0, cleared: raw.cleared || 0 };
     ["dep", "arr"].forEach(function (k) {
       (raw[k] || []).forEach(function (r) { var id = normRwy(r); if (id && out[k].indexOf(id) < 0) out[k].push(id); });
     });
     for (var s in raw.sids || {}) { var b = sidBase(s), id2 = normRwy(raw.sids[s]); if (b && id2) out.sids[b] = id2; }
+    var set = out.dep.length || out.arr.length || Object.keys(out.sids).length, desk = set ? supChanged(icao, raw) : 0;
+    if (desk) {
+      VatflowStore.set("RWYCFG_" + icao, { dep: [], arr: [], sids: {}, cleared: desk });
+      return { dep: [], arr: [], sids: {}, at: 0, cleared: desk };
+    }
     return out;
   }
 
-  /** Keeps the cab's runway configuration (cleaned up as cabConfig) and returns it. */
+  /** The SUP desk's runway settings for icao as one string, to see whether they have changed. */
+  function supSig(icao, all) {
+    var c = taxiConfigFor(icao, all || (typeof VatflowStore !== "undefined" ? VatflowStore.get("TAXICFG", null) : null) || undefined, true);
+    var rules = Object.keys(c.sidRules).sort().map(function (k) { return k + "=" + c.sidRules[k]; });
+    return [c.rwyMode, c.activeRunways.join(" "), c.arrRunways.join(" "), rules.join(" ")].join("|");
+  }
+
+  /** When the SUP desk was last saved for icao (ms, from the hub's updatedAt), 0 unknown. */
+  function supSavedAt(icao) {
+    var m = typeof VatflowStore !== "undefined" ? VatflowStore.get("TAXICFG_AT", null) : null, t = m && m[icao] ? Date.parse(m[icao]) : NaN;
+    return isFinite(t) ? t : 0;
+  }
+
+  /**
+   * The SUP desk's save time (ms) if it changed the runways after the cab's config raw was set, else 0:
+   * saved later, and its runways / SID rules aren't the ones the desk had when the cab's were set
+   * (a NOTAM or split change on the desk leaves the cab's runways alone).
+   */
+  function supChanged(icao, raw) {
+    var t = supSavedAt(icao);
+    if (!t || !raw || !raw.at || t <= raw.at) return 0;
+    return typeof raw.sup === "string" && raw.sup === supSig(icao) ? 0 : t;
+  }
+
+  /** Keeps the cab's runway configuration (cleaned up as cabConfig) and returns it, noting the SUP desk's runways it overrides. */
   function saveCabConfig(icao, cfg) {
     if (typeof VatflowStore === "undefined" || !icao) return null;
-    VatflowStore.set("RWYCFG_" + icao, { dep: (cfg && cfg.dep) || [], arr: (cfg && cfg.arr) || [], sids: (cfg && cfg.sids) || {}, at: Date.now() });
+    VatflowStore.set("RWYCFG_" + icao, { dep: (cfg && cfg.dep) || [], arr: (cfg && cfg.arr) || [], sids: (cfg && cfg.sids) || {}, at: Date.now(),
+      sup: supSig(icao) });
     return cabConfig(icao);
   }
 
@@ -360,6 +396,6 @@ var VatflowDepSeq = (function () {
   var KIND = { diverge: "DIV", same: "TRL", wake: "WAKE", unknown: "TRL", simul: "SIM", first: "" };
 
   return { loadNav: loadNav, current: current, compute: compute, stored: stored, hex: hex, sidTakes: sidTakes, mmss: mmss, KIND: KIND,
-    loadTaxiConfig: loadTaxiConfig, taxiConfigFor: taxiConfigFor, supIds: supIds, cabConfig: cabConfig, saveCabConfig: saveCabConfig, normRwy: normRwy, sidBase: sidBase, sidFromRoute: sidFromRoute, firstFix: firstFix,
+    loadTaxiConfig: loadTaxiConfig, taxiConfigFor: taxiConfigFor, supIds: supIds, cabConfig: cabConfig, saveCabConfig: saveCabConfig, supSig: supSig, supSavedAt: supSavedAt, normRwy: normRwy, sidBase: sidBase, sidFromRoute: sidFromRoute, firstFix: firstFix,
     sidGates: sidGates, compass4: compass4 };
 })();

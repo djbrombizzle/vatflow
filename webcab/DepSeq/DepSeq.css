@@ -66,6 +66,8 @@ vatflow-depseq, vatflow-rwycfg { position: relative; }
 .rc-b.rc-unpub { color: #5a6b7c; border-color: #26384a; }
 .rc-b.rc-unpub.rc-on { background: #c8a050; border-color: #c8a050; color: #0a0f16; }
 .rc-done { margin-left: 10px; margin-right: 0; }
+.rc-note { font-size: 14px; color: #8fa6bd; padding: 5px 0 4px; border-bottom: 1px solid #22303e; }
+.rc-note.rc-over { color: #ffd27a; }
 .rc-now { margin-left: auto; color: #ffd27a; font-size: 15px; white-space: nowrap; }
 .rc-pg { font-size: 16px; color: #a8b8c8; margin-right: 6px; }
 .rc-empty { font-size: 17px; color: #66788a; padding: 20px 4px; }
