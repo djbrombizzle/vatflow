@@ -196,12 +196,15 @@ var DepTimerView = (function () {
 })();
 /*
  * RWY CONFIG (its own app on any screen's MENU, and the RWY CONFIG chip on DEP SEQ): the controller
- * sets the runway configuration for this cab, kept as RWYCFG_<ICAO> (VatflowDepSeq.cabConfig):
+ * sets the runway configuration for this cab, kept as RWYCFG_<ICAO> (VatflowDepSeq.cabConfig). It
+ * overrides the vatflow.io Tower SUP desk until the desk's runways are changed again, then it is AUTO:
  *
  *   DEPARTURES / ARRIVALS   tap runways to use them (AUTO = back to the vatflow.io Tower SUP desk, the ATIS, the wind)
  *   SID RUNWAYS             per SID, the runway its departures go to (AUTO = the SUP desk's rule, else the
  *                           runways the SID is published for, nearest one); runways shown are those
  *                           in use for departures. Dim = the SID isn't published for that runway.
+ *                           SIDs the nav data doesn't have (vectors SIDs such as KMCO ATLAS) are listed
+ *                           when the SUP desk or the cab has a rule for them.
  *
  * The strip bay feed picks a change up within 2 s and DEP SEQ, DEP TIMER, IDS, the radars and strips follow.
  */
@@ -226,7 +229,13 @@ var RwyConfigView = (function () {
     var icao = cfg.icao, D = VatflowDepSeq, ops = VatflowStore.get("TWROPS_" + icao, null);
     var m = D.stored(icao, now) || VatflowStore.get("DEPSEQ_" + icao, null);
     var st = { icao: icao, ends: endIds(cfg), cab: D.cabConfig(icao), dep: (ops && ops.dep) || null, arr: (ops && ops.arr) || null,
-      hubRules: D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined).sidRules, sids: (m && m.sids) || [] };
+      hubRules: D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined).sidRules, sids: ((m && m.sids) || []).slice() };
+    // SIDs with a rule but not in the nav data (no bearing: listed after the others, unpublished for no runway)
+    var have = {};
+    st.sids.forEach(function (g) { have[g.sid] = 1; });
+    Object.keys(st.hubRules).concat(Object.keys(st.cab.sids)).sort().forEach(function (k) {
+      if (!have[k]) { have[k] = 1; st.sids.push({ sid: k, dir: "", rwys: [] }); }
+    });
     // the runways a SID can be sent to: those in use for departures, and any a SID is set to already
     var offer = [];
     function add(id) { if (id && offer.indexOf(id) < 0 && st.ends.indexOf(id) >= 0) offer.push(id); }
@@ -236,6 +245,8 @@ var RwyConfigView = (function () {
     st.offer = offer;
     return st;
   }
+
+  function hhmm(ms) { var d = new Date(ms), p = function (n) { return (n < 10 ? "0" : "") + n; }; return p(d.getUTCHours()) + p(d.getUTCMinutes()) + "Z"; }
 
   function btn(label, act, on, extra) {
     return '<span class="rc-b' + (on ? " rc-on" : "") + (extra ? " " + extra : "") + '" data-act="' + esc(act) + '">' + esc(label) + "</span>";
@@ -252,8 +263,12 @@ var RwyConfigView = (function () {
   /** The screen's HTML (page: which page of SIDs; done: show DONE, over DEP SEQ). */
   function html(st, page, done) {
     var h = '<div class="rc-head"><span class="dq-title">RWY CONFIG</span><span class="dq-icao">' + esc(st.icao) + "</span>" +
-      '<span class="rc-hint">SET FOR THIS CAB ONLY - AUTO = VATFLOW TOWER SUP DESK, THEN ATIS, THEN WIND</span>' + (done ? btn("DONE", "done", false, "rc-done") : "") + "</div>";
+      '<span class="rc-hint">SET FOR THIS CAB - OVERRIDES THE SUP DESK UNTIL IT CHANGES - AUTO = SUP DESK, ATIS, WIND</span>' +
+      (done ? btn("DONE", "done", false, "rc-done") : "") + "</div>";
     if (!st.ends.length) return h + '<div class="dq-msg">NO RUNWAYS KNOWN FOR ' + esc(st.icao) + "</div>";
+    var c = st.cab, over = c.dep.length || c.arr.length || Object.keys(c.sids).length;
+    if (over && c.at) h += '<div class="rc-note rc-over">CAB OVERRIDE SET ' + hhmm(c.at) + " - STAYS UNTIL THE SUP DESK CHANGES THE RUNWAYS</div>";
+    else if (c.cleared) h += '<div class="rc-note">SUP DESK CHANGED THE RUNWAYS ' + hhmm(c.cleared) + " - CAB OVERRIDE CLEARED, BACK TO AUTO</div>";
     h += line(st, "dep", "DEPARTURES") + line(st, "arr", "ARRIVALS");
     var sids = st.sids, pages = Math.max(1, Math.ceil(sids.length / PER_PAGE)), pg = Math.min(page || 0, pages - 1);
     h += '<div class="rc-sh"><span class="rc-lbl">SID RUNWAYS</span><span class="rc-hint">TAP A RUNWAY TO SEND THAT SID\'S DEPARTURES TO IT</span>' +

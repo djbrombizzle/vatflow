@@ -263,7 +263,8 @@ ids.html, the IDST and the Taxi Sequencer. Page `shared/sup-desk-app.js`, pure p
   The desk adds `arrRunways` and `ids` (approach, NOTAM lines, splits, FTA / FTD / RNAV `auto|on|off`, flow, interval text per SID).
   `sanitizeIds` must match vatflow-hub `taxi-config.js`; the hub keeps both fields when a post leaves them out.
 - Who may save is the hub's IDST rule (Matt chose it): on TWR / GND / DEL at the field, on its center's CTR, or an ARTCC editor for it.
-- Runway order on the cab and ids.html: the cab's own RWY CONFIG (that cab only), then the desk (`src` "SUP": always when
+- Runway order on the cab and ids.html: the cab's own RWY CONFIG (that cab only, until the desk's runways or SID rules change after
+  it was set: `supChanged` in dep-seq.js, from the hub's `updatedAt`, then it is cleared), then the desk (`src` "SUP": always when
   `rwyMode` is manual, else only while the ATIS names none), then the ATIS, traffic, wind. The cab reads `ids` through
   `VatflowDepSeq.taxiConfigFor(icao, all, true)`; anything empty / AUTO keeps the IDS's own reading.
 

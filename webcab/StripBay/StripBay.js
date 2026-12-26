@@ -455,7 +455,7 @@ function vatflowStripFeed(site) {
   function rwys() {
     // bundled airports carry them; others: the OpenStreetMap data another screen loaded and kept
     if (!runways || !runways.length) {
-      var d = site.data || (typeof VatflowStore !== "undefined" ? VatflowStore.get("APT2_" + site.icao, null) : null);
+      var d = site.data || (typeof VatflowStore !== "undefined" ? VatflowStore.get("APT3_" + site.icao, null) : null);
       runways = (d && d.runways) || [];
     }
     return runways;

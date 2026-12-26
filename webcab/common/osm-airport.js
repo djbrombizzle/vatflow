@@ -78,9 +78,13 @@ var VatflowOsmAirport = (function () {
     return (Math.atan2((b[1] - a[1]) * k, b[0] - a[0]) * 180 / Math.PI + 360) % 360;
   }
 
-  /** Runway ids "08L/26R" on a way from a to b: which id belongs to end a (it points from a to b). */
+  /**
+   * Runway ids "08L/26R" on a way from a to b: which id belongs to end a (it points from a to b).
+   * OpenStreetMap also writes them "18L-36R" or "18L / 36R" (KMCO: only 18R/36L had a slash, so the
+   * cab knew one runway and the SUP desk's other runways were dropped, Matt 2026-12-26).
+   */
   function orient(ref, a, b) {
-    var ids = String(ref || "").split("/");
+    var ids = String(ref || "").trim().toUpperCase().split(/\s*[\/\-]\s*/);
     if (ids.length !== 2) return null;
     var brg = bearing(a, b), n0 = parseInt(ids[0], 10) * 10, diff = Math.abs(((brg - n0) % 360 + 540) % 360 - 180);
     return diff <= 90 ? { ids: [ids[0], ids[1]], a: a, b: b } : { ids: [ids[0], ids[1]], a: b, b: a };
