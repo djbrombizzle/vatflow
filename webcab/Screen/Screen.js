@@ -707,8 +707,13 @@ var ScreenHost = (function () {
         try { self.app.update(); } catch (e) { if (typeof console !== "undefined") console.error("VATFLOW app", (e && e.stack) || e); }
       });
     }
-    // banner: the cab isn't in the tower (only in the sim, not over the SETUP app itself)
     var now = Date.now();
+    // the airport's runways, built meanwhile by another screen (first flight at an airport that isn't bundled)
+    if (now - (this.adoptAt || 0) > 5000) {
+      this.adoptAt = now;
+      try { VatflowSite.adopt(this.cfg); } catch (e) { if (typeof console !== "undefined") console.error("VATFLOW site", e); }
+    }
+    // banner: the cab isn't in the tower (only in the sim, not over the SETUP app itself)
     if (this.flashAt && now - this.flashAt < 8000) return;
     this.flashAt = 0;
     var placed = typeof SimVar === "undefined" ? 1 : SimVar.GetSimVarValue("L:VATFLOW_PLACED", "number");

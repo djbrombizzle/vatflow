@@ -149,13 +149,7 @@
       ops = O.record(ops, feed.pilots, info, now);
       VatflowStore.set("OPS_" + icao, ops);
     }
-    var atis = null;
-    (feed.atis || []).forEach(function (a) {
-      if (a && String(a.callsign || "").toUpperCase().indexOf(icao + "_") === 0) {
-        var text = (a.text_atis || []).join(" ");
-        atis = atis ? { code: atis.code || a.atis_code || "", text: atis.text + " " + text } : { code: a.atis_code || "", text: text };
-      }
-    });
+    var atis = O.atisFor(feed.atis, icao);     // {code, arr, dep, text}: KMCO_A_ATIS / KMCO_D_ATIS letters apart
     var es = O.ends(info.runways), atisText = atis ? atis.text : "";
     var dep = O.depRunways(es, ops, atisText, info.wind, now), arr = O.arrRunways(es, ops, atisText, info.wind, now);
     // the vatflow.io Tower SUP desk's runways (the airport's shared config on the hub), as the cab's

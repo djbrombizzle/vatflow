@@ -256,12 +256,32 @@ var VatflowSite = (function () {
     });
   }
 
+  /**
+   * A screen that found its airport before any screen had built it (an airport not bundled, first
+   * flight there): picks up the runways / tower / maps another screen built and kept since
+   * (APT3_<ICAO>) and applies them to cfg. In the sim each screen is its own page, so without this
+   * the screens that never load a map (RWY CONFIG, IDS) keep no runways until the next flight.
+   * True when it changed something.
+   */
+  function adopt(cfg) {
+    if (!site || site.data || !site.icao || site.icao === "----" || typeof VatflowStore === "undefined") return false;
+    var cached = VatflowStore.get("APT3_" + site.icao, null);
+    if (!cached || !cached.runways) return false;
+    site.data = cached;
+    if (cached.elevFt && !site.elevFt) site.elevFt = cached.elevFt;
+    var ov = typeof VATFLOW_TWR_OVERRIDES !== "undefined" ? VATFLOW_TWR_OVERRIDES : null;
+    if (typeof VATFLOW_TWR !== "undefined") apply(VATFLOW_TWR, site, ov);
+    if (cfg && (typeof VATFLOW_TWR === "undefined" || cfg !== VATFLOW_TWR)) apply(cfg, site, ov);
+    if (cached.maps) VATFLOW_MAPS = cached.maps;
+    return true;
+  }
+
   function current() { return site; }
   function reset() { site = null; busy = false; waiting = []; }
 
   return {
     faaElevFt: faaElevFt,
-    resolve: resolve, loadData: loadData, current: current, apply: apply, simState: simState,
+    resolve: resolve, loadData: loadData, adopt: adopt, current: current, apply: apply, simState: simState,
     parseVatspy: parseVatspy, nearest: nearest, distNm: distNm, reset: reset, loadVatspy: loadVatspy
   };
 })();

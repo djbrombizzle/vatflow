@@ -498,7 +498,7 @@ function vatflowStripFeed(site) {
 /**
  * After each look at the feed (bay 1's reader): notes takeoffs, landings and taxi-out times
  * (VatflowOps.record, kept as OPS_<ICAO>), works out the runways in use and the taxi-out
- * average (TWROPS_<ICAO>: {at, atis: {code, text}, wind, dep: {ids, src}, arr: {ids, src}, taxi, ctl: [{cs, freq}]};
+ * average (TWROPS_<ICAO>: {at, atis: {code, arr, dep, text}, wind, dep: {ids, src}, arr: {ids, src}, taxi, ctl: [{cs, freq}]};
  * src "CAB" = set by the controller on the RWY CONFIG screen, "SUP" = the vatflow.io Tower SUP desk, else ATIS / wind / traffic)
  * and the departure sequence (DEPSEQ_<ICAO>, common/dep-seq.js) for the screens.
  */
@@ -509,13 +509,7 @@ function vatflowTowerOps(site, feed, info, now, again) {
     ops = O.record(ops, feed.pilots, info, now);
     VatflowStore.set("OPS_" + icao, ops);
   }
-  var atis = null;
-  (feed.atis || []).forEach(function (a) {
-    if (a && String(a.callsign || "").toUpperCase().indexOf(icao + "_") === 0) {
-      var text = (a.text_atis || []).join(" ");
-      atis = atis ? { code: atis.code || a.atis_code || "", text: atis.text + " " + text } : { code: a.atis_code || "", text: text };
-    }
-  });
+  var atis = O.atisFor(feed.atis, icao);       // {code, arr, dep, text}: arrival / departure letters apart
   var es = O.ends(info.runways), atisText = atis ? atis.text : "";
   var dep = O.depRunways(es, ops, atisText, info.wind, now), arr = O.arrRunways(es, ops, atisText, info.wind, now);
   var D = typeof VatflowDepSeq !== "undefined" ? VatflowDepSeq : null;

@@ -14,6 +14,8 @@
  *                  final against the wake turbulence minimum (FAA JO 7110.65 5-5-4)
  *   arrivalRunway() the runway an arrival lands on: the final it is on, else the active end
  *                  nearest it
+ *   atisFor()      the field's VATSIM ATIS letters: arrival and departure (KMCO_A_ATIS / KMCO_D_ATIS)
+ *   pollItws()     the field's live ITWS wind (runwayweather.com), where there is no sim wind
  *   select() / selected()   the aircraft picked on a strip or a radar (VatflowStore "SELECT",
  *                  L:VATFLOW_SEL_REV), highlighted on the strips and both radars
  *
@@ -462,6 +464,76 @@ var VatflowOps = (function () {
     return out;
   }
 
+  // ---------------------------------------------------------------- the ATIS letters and the live wind
+
+  /**
+   * The field's ATIS from the VATSIM feed's atis list: {code, arr, dep, text} or null. A field with an
+   * arrival and a departure ATIS (KMCO_A_ATIS / KMCO_D_ATIS) has two letters: arr is the arrival one,
+   * dep the departure one; a single KMCO_ATIS is both. code = arr, else dep (the one-letter screens).
+   */
+  function atisFor(list, icao) {
+    var out = null, lid = /^K[A-Z0-9]{3}$/.test(icao) ? icao.slice(1) : null;
+    (list || []).forEach(function (a) {
+      var cs = String((a && a.callsign) || "").toUpperCase(), pre = cs.split("_")[0];
+      if ((pre !== icao && pre !== lid) || !/_ATIS$/.test(cs)) return;
+      var code = String(a.atis_code || "").toUpperCase().trim(), text = (a.text_atis || []).join(" ");
+      if (!out) out = { code: "", arr: "", dep: "", text: "" };
+      out.text = out.text ? out.text + " " + text : text;
+      if (/_A_ATIS$/.test(cs)) out.arr = code || out.arr;
+      else if (/_D_ATIS$/.test(cs)) out.dep = code || out.dep;
+      else { out.arr = out.arr || code; out.dep = out.dep || code; }
+    });
+    if (out) out.code = out.arr || out.dep;
+    return out;
+  }
+
+  // ITWS (the FAA's Integrated Terminal Weather System) wind, as runwayweather.com serves it (CORS open):
+  // the field's current wind, magnetic, updated about once a minute. For screens with no sim wind.
+  var ITWS_URL = "https://runwayweather.com/api/v1/itws_station?history=0&station=";
+  // the stations it serves (its ITWS page's list, Dec 2026): FAA id -> its station name
+  var ITWS = {};
+  ["ATL", "BNA", "BOS", "CLE", "CLT", "CMH", "CVG", "DAL", "DAY", "DCA", "DEN", "DFW", "DTW", "EWR", "HOU", "IAD", "IAH",
+    "ICT", "LAS", "LGA", "MCO", "MDW", "MIA", "MEM", "MSP", "MSY", "OKC", "ORD", "PIT", "SLC", "STL"].forEach(function (k) { ITWS[k] = k; });
+  ITWS.PBI = "DJT";
+  var ITWS_POLL_MS = 30000, ITWS_RETRY_MS = 120000;
+  var ITWS_OLD_MS = 10 * 60000;    // older than this: not shown (the station has stopped)
+
+  /** The ITWS station for an airport, or null (it has none). */
+  function itwsStation(icao) {
+    var lid = /^K[A-Z0-9]{3}$/.test(String(icao || "")) ? icao.slice(1) : null;
+    return lid && ITWS[lid] ? ITWS[lid] : null;
+  }
+
+  /** runwayweather's itws_station answer -> {dirMag, kt, gust, at (ms), src: "ITWS"}, or null (none / too old). */
+  function parseItws(json, now) {
+    var r = json && json.results && json.results[0];
+    var at = r && r.timeStamp ? Date.parse(r.timeStamp) : NaN;
+    if (!r || isNaN(at) || typeof r.windSpeed !== "number" || typeof r.windDirection !== "number") return null;
+    if (now - at > ITWS_OLD_MS) return null;
+    var kt = Math.round(r.windSpeed), dir = Math.round(((r.windDirection % 360) + 360) % 360 / 10) * 10 || 360;
+    var gust = typeof r.windGust === "number" && r.windGust > kt ? Math.round(r.windGust) : null;
+    return { dirMag: kt ? dir : 0, kt: kt, gust: gust, at: at, src: "ITWS" };
+  }
+
+  /**
+   * Polls the field's ITWS wind every 30 s: onWind(wind | null). null when the field has no ITWS (once,
+   * no polling) or its wind is missing / old. Needs VatflowFeed.httpGet. Returns stop().
+   */
+  function pollItws(icao, onWind) {
+    var st = itwsStation(icao), stopped = false, timer = null;
+    if (!st || typeof VatflowFeed === "undefined" || !VatflowFeed.httpGet) { onWind(null); return function () {}; }
+    (function tick() {
+      VatflowFeed.httpGet(ITWS_URL + st, function (err, text) {
+        if (stopped) return;
+        var w = null;
+        if (!err) { try { w = parseItws(JSON.parse(text), Date.now()); } catch (e) { w = null; } }
+        onWind(w);
+        timer = setTimeout(tick, err ? ITWS_RETRY_MS : ITWS_POLL_MS);
+      });
+    })();
+    return function () { stopped = true; clearTimeout(timer); };
+  }
+
   // ---------------------------------------------------------------- the aircraft picked
 
   function selRev() {
@@ -495,6 +567,7 @@ var VatflowOps = (function () {
     takeoffEnd: takeoffEnd, landingEnd: landingEnd, empty: empty, record: record, rollStart: rollStart, taxiStats: taxiStats,
     normRwy: normRwy, atisRunways: atisRunways, depRunways: depRunways, arrRunways: arrRunways, components: components,
     wakeCat: wakeCat, wakeNm: wakeNm, onFinal: onFinal, finals: finals, arrivalRunway: arrivalRunway, safety: safety,
-    select: select, selected: selected, hdgOff: hdgOff, distNm: distNm
+    select: select, selected: selected, hdgOff: hdgOff, distNm: distNm,
+    atisFor: atisFor, itwsStation: itwsStation, parseItws: parseItws, pollItws: pollItws
   };
 })();
