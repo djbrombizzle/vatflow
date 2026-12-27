@@ -389,10 +389,12 @@ var IdsView = (function () {
         return '<div class="is-gmsg">' + (seq.nav ? "NO SIDS FOR " + esc(icao) + " - DEPARTURE FIXES SHOW AS THEY TAXI" : "LOADING NAV DATA...") + "</div>";
       }
     }
-    var rowH = Math.max(18, Math.min(34, Math.floor(452 / total))), fs = Math.round(rowH * 0.66), h = "";
+    // the N / W / S / E tabs all get one letter size, the largest that fits a one-row group (Matt 2026-12-27:
+    // a size per group, and letters wider than the tab, looked bad)
+    var rowH = Math.max(18, Math.min(34, Math.floor(452 / total))), fs = Math.round(rowH * 0.66), tabFs = Math.min(28, Math.round(rowH * 0.8)), h = "";
     DIRS.forEach(function (d) {
       var list = g[d].slice(0, 7), n = Math.max(1, list.length);
-      h += '<div class="is-grp" style="height:' + n * rowH + 'px"><div class="is-tab" style="font-size:' + Math.min(40, n * rowH * 0.7) + 'px">' + d + "</div><div class=\"is-rows\">";
+      h += '<div class="is-grp" style="height:' + n * rowH + 'px"><div class="is-tab" style="font-size:' + tabFs + 'px">' + d + "</div><div class=\"is-rows\">";
       if (!list.length) h += '<div class="is-row" style="height:' + rowH + "px;font-size:" + fs + 'px"><div class="is-fix"></div><div class="is-iv"></div><div class="is-lastd"></div></div>';
       list.forEach(function (r) {
         h += '<div class="is-row" style="height:' + rowH + "px;font-size:" + fs + 'px"><div class="is-fix"><span class="is-n">' + r.count + "</span>" + esc(r.sid) +
