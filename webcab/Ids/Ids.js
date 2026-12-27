@@ -12,8 +12,9 @@
  *                   that name the airport
  *   EDCT'S          strips with a VATFLOW TMU EDCT: destination / time
  *   NOTAMS/CLOSURES a summary of the ATIS's flags (RNAV OTG, BIRDS, LAHSO ...), then the cab's
- *                   own closures (CLOSURES app), the VATSIM ATIS's NOTAMs and the real FAA D-ATIS
- *                   NOTAMs (atis.info, else datis.clowd.io, direct or through a CORS proxy)
+ *                   own closures (CLOSURES app), then the VATSIM ATIS's NOTAMs; the real FAA D-ATIS
+ *                   NOTAMs (atis.info, else datis.clowd.io, direct or through a CORS proxy) only while
+ *                   the field has no VATSIM ATIS (Matt 2026-12-27: the IDS must match VATSIM)
  *   DEP ATIS        the departure ATIS letter (KMCO_D_ATIS; a single ATIS is both)
  *   SPLITS          the field's DEL / GND / TWR controllers online (CD / GC / LC)
  *   DEP SPLIT       which directions each departure runway takes (the VATFLOW IDST SID rules,
@@ -104,19 +105,29 @@ var IdsView = (function () {
 
   // ------------------------------------------------------------------ pieces (plain functions, tested)
 
-  /** The NOTAM clauses of ATIS texts, in order, once each. */
+  /**
+   * The NOTAM clauses of ATIS texts (one text per station), in order, once each. Pieces the parser can take for a
+   * NOTAM but aren't one are left out: the observation time ("0153Z"), a header ("KMCO ATIS INFORMATION F") and
+   * the closing ("ADVS YOU HAVE INFO F").
+   */
   IdsView.notamLines = function (texts) {
     var out = [], seen = {};
     (texts || []).forEach(function (t) {
       if (!t || typeof VatflowDatis === "undefined") return;
       VatflowDatis.parseAtis(t).forEach(function (s) {
         var x = String(s.text || "").replace(/[.\s]+$/, "").trim();
-        if (s.kind !== "notam" || !/[A-Z0-9]/i.test(x) || seen[x]) return;
+        if (s.kind !== "notam" || !/[A-Z0-9]/i.test(x) || seen[x] || IdsView.notNotam(x)) return;
         seen[x] = true;
         out.push(x);
       });
     });
     return out;
+  };
+
+  /** True for ATIS pieces that aren't NOTAMs: a time alone, the header, the closing. */
+  IdsView.notNotam = function (x) {
+    var t = String(x || "").toUpperCase().replace(/\s+/g, " ").trim();
+    return /^\d{4} ?Z$/.test(t) || /\bATIS\b.*\bINFO(RMATION)?\b/.test(t) || /^(ADVS?|ADVISE)\b.*\bINFO/.test(t) || /\bYOU HAVE INFO/.test(t);
   };
 
   /** "RNAV OTG - BIRDS - LAHSO": the ATIS's operational flags, "" for none. */
@@ -336,8 +347,11 @@ var IdsView = (function () {
     this.set("hold", lines(hub ? IdsView.holdLines(hub.groundStops) : [], hub ? "" : "HUB..."));
     this.set("rest", lines(hub ? IdsView.restrictionsFor(restr, icao, lid).slice(0, 6).map(function (x) { return esc(x.restriction); }) : []));
 
-    // NOTAMs / closures
-    this.set("sum", esc(IdsView.atisFlags(atisText + " " + (this.datis || []).map(function (d) { return d.datis; }).join(" "))) || "&nbsp;");
+    // NOTAMs / closures: from the VATSIM ATIS while one is online (the IDS must match what pilots hear);
+    // the real FAA D-ATIS only when the field has no VATSIM ATIS
+    var atisTexts = atis ? (atis.texts && atis.texts.length ? atis.texts : atisText ? [atisText] : []) : [];
+    if (!atisTexts.length) atisTexts = (this.datis || []).map(function (d) { return d.datis; });
+    this.set("sum", esc(IdsView.atisFlags(atisTexts.join(" "))) || "&nbsp;");
     var nl = sup ? sup.notams.slice() : [];
     if (typeof VatflowClosures !== "undefined") {
       var cl = VatflowClosures.load(icao);
@@ -347,7 +361,7 @@ var IdsView = (function () {
     }
     var have = {};
     nl.forEach(function (x) { have[x] = true; });
-    IdsView.notamLines([atisText].concat((this.datis || []).map(function (d) { return d.datis; }))).forEach(function (x) { if (!have[x]) { have[x] = true; nl.push(x); } });
+    IdsView.notamLines(atisTexts).forEach(function (x) { if (!have[x]) { have[x] = true; nl.push(x); } });
     this.set("not", lines(nl.slice(0, 14).map(esc)));
 
     this.set("letter", esc(depCode || "-"));
@@ -375,10 +389,12 @@ var IdsView = (function () {
         return '<div class="is-gmsg">' + (seq.nav ? "NO SIDS FOR " + esc(icao) + " - DEPARTURE FIXES SHOW AS THEY TAXI" : "LOADING NAV DATA...") + "</div>";
       }
     }
-    var rowH = Math.max(18, Math.min(34, Math.floor(452 / total))), fs = Math.round(rowH * 0.66), h = "";
+    // the N / W / S / E tabs all get one letter size, the largest that fits a one-row group (Matt 2026-12-27:
+    // a size per group, and letters wider than the tab, looked bad)
+    var rowH = Math.max(18, Math.min(34, Math.floor(452 / total))), fs = Math.round(rowH * 0.66), tabFs = Math.min(28, Math.round(rowH * 0.8)), h = "";
     DIRS.forEach(function (d) {
       var list = g[d].slice(0, 7), n = Math.max(1, list.length);
-      h += '<div class="is-grp" style="height:' + n * rowH + 'px"><div class="is-tab" style="font-size:' + Math.min(40, n * rowH * 0.7) + 'px">' + d + "</div><div class=\"is-rows\">";
+      h += '<div class="is-grp" style="height:' + n * rowH + 'px"><div class="is-tab" style="font-size:' + tabFs + 'px">' + d + "</div><div class=\"is-rows\">";
       if (!list.length) h += '<div class="is-row" style="height:' + rowH + "px;font-size:" + fs + 'px"><div class="is-fix"></div><div class="is-iv"></div><div class="is-lastd"></div></div>';
       list.forEach(function (r) {
         h += '<div class="is-row" style="height:' + rowH + "px;font-size:" + fs + 'px"><div class="is-fix"><span class="is-n">' + r.count + "</span>" + esc(r.sid) +

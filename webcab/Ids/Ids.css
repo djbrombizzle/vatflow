@@ -53,7 +53,7 @@
 .is-dh { height: 30px; line-height: 26px; margin: 4px 6px 0 0; border: 2px solid #d8d800; color: #f4f4f4; font-size: 19px; text-align: center; letter-spacing: 1px; }
 .is-grid { padding: 4px 6px 0 0; }
 .is-grp { display: flex; border-bottom: 2px solid #d8d800; }
-.is-tab { width: 44px; background: #3f7fe6; color: #e8f0ff; display: flex; align-items: center; justify-content: center; border: 1px solid #0b0b1d; }
+.is-tab { flex: 0 0 44px; width: 44px; overflow: hidden; line-height: 1; box-sizing: border-box; background: #3f7fe6; color: #e8f0ff; display: flex; align-items: center; justify-content: center; border: 1px solid #0b0b1d; }
 .is-rows { flex: 1; }
 .is-row { display: flex; align-items: center; border-bottom: 1px solid #50507a; white-space: nowrap; overflow: hidden; }
 .is-row:last-child { border-bottom: none; }

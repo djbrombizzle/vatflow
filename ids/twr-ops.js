@@ -467,7 +467,7 @@ var VatflowOps = (function () {
   // ---------------------------------------------------------------- the ATIS letters and the live wind
 
   /**
-   * The field's ATIS from the VATSIM feed's atis list: {code, arr, dep, text} or null. A field with an
+   * The field's ATIS from the VATSIM feed's atis list: {code, arr, dep, text, texts} or null (texts: each station's text apart). A field with an
    * arrival and a departure ATIS (KMCO_A_ATIS / KMCO_D_ATIS) has two letters: arr is the arrival one,
    * dep the departure one; a single KMCO_ATIS is both. code = arr, else dep (the one-letter screens).
    */
@@ -477,8 +477,9 @@ var VatflowOps = (function () {
       var cs = String((a && a.callsign) || "").toUpperCase(), pre = cs.split("_")[0];
       if ((pre !== icao && pre !== lid) || !/_ATIS$/.test(cs)) return;
       var code = String(a.atis_code || "").toUpperCase().trim(), text = (a.text_atis || []).join(" ");
-      if (!out) out = { code: "", arr: "", dep: "", text: "" };
+      if (!out) out = { code: "", arr: "", dep: "", text: "", texts: [] };
       out.text = out.text ? out.text + " " + text : text;
+      if (text.trim()) out.texts.push(text);
       if (/_A_ATIS$/.test(cs)) out.arr = code || out.arr;
       else if (/_D_ATIS$/.test(cs)) out.dep = code || out.dep;
       else { out.arr = out.arr || code; out.dep = out.dep || code; }

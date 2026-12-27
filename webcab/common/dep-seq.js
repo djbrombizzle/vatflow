@@ -45,7 +45,9 @@ var VatflowDepSeq = (function () {
     taxiCfgBusy = true;
     taxiCfgAt = Date.now();
     var x = new XMLHttpRequest();
-    x.open("GET", HUB + "/taxi/config", true);
+    // a new URL each time: the sim's browser keeps answering the same GET from its cache (the SUP desk's
+    // changes never reached the sim cab), as the VATSIM feed reader (VatflowFeed.httpGet) found before
+    x.open("GET", HUB + "/taxi/config?_=" + Date.now(), true);
     x.timeout = 15000;
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
