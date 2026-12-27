@@ -11,7 +11,7 @@ namespace TropoCars
 {
     public static class AppInfo
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.2.2";
         public const string DefaultHub = "https://vatflow-hub-production.up.railway.app";
         public const string Site = "https://vatflow.io/tropo/";
     }

@@ -236,6 +236,11 @@ namespace TropoCars
             {
                 if (flying != null && MessageBox.Show("Cancel this flight? Nothing is filed and the bid stays on your schedule.", "TropoCARS", MessageBoxButtons.YesNo) == DialogResult.Yes)
                 { flying = null; tracker.Reset(); notice = ""; LeaveLiveMap(); Redraw(); }
+                // A finished flight the hub will not take (a sim crash leaves a landing rate it refuses): let the pilot drop it.
+                else if (flying == null && settings.Pending != null && !busy
+                    && MessageBox.Show("Discard " + settings.Pending.Flight + "? It is not filed and pays nothing. The bid stays on your schedule, so you can fly it again.",
+                        "TropoCARS", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                { settings.Pending = null; settings.Save(); notice = ""; LoadBids(); Redraw(); }
             };
         }
 
@@ -440,6 +445,7 @@ namespace TropoCars
                     }
                     else notice = f.Flight + " is not filed: it ended " + r.Num("distNm") + " NM from " + r.Str("arr") + ".";
                 }
+                else if (r.Status == 400) notice = f.Flight + " is not filed: " + r.Error + " Discard flight drops it.";
                 else notice = f.Flight + " is not filed yet: " + r.Error;
             });
         }
@@ -471,7 +477,8 @@ namespace TropoCars
             PendingFlight pending = settings.Pending;
             bidsCount.Text = flying != null || bids.Count < 2 ? "" : (bidIndex + 1) + " OF " + bids.Count;
             change.Visible = flying == null && bids.Count > 1 && pending == null;
-            cancel.Visible = flying != null;
+            cancel.Visible = flying != null || pending != null;
+            cancel.Text = flying != null ? "Cancel flight" : "Discard flight";
             refresh.ForeColor = flying == null && !busy ? Text1 : Muted;
 
             if (b == null)
