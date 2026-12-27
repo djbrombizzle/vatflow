@@ -59,8 +59,8 @@
 <body>
 <div id="vatflowAppNav"></div>
 <main class="page">
-  <p class="eyebrow">MSFS 2024 add-on · test build 0.2.3 · 27 Dec 2026</p>
-  <h1>VATFLOW Tower Cab <span class="ver">v0.2.3</span></h1>
+  <p class="eyebrow">MSFS 2024 add-on · test build 0.2.4 · 27 Dec 2026</p>
+  <h1>VATFLOW Tower Cab <span class="ver">v0.2.4</span></h1>
   <p>A tower cab you load like an aircraft at any airport. It moves itself up onto the sim's control tower and gives you a
   real tower-cab view of live VATSIM traffic, with working controller screens on the consoles: tower and ground radar,
   departure sequence, IDS, IDST releases, VATSMART, ramp maps, flight strip bays and runway / taxiway closures.</p>
@@ -71,7 +71,7 @@
   <h2>Downloads</h2>
   <div class="downloads">
     <a class="dl main" href="downloads/tower-cab/VATFLOW-Tower-Cab.zip" download>
-      <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.2.3 · 27 Dec 2026 · 56 MB · what changed: see Changelog below</span></span></div>
+      <div class="txt"><b>VATFLOW Tower Cab</b><span>The add-on. Unzip and drag the <code>vatflow-towercab</code> folder into your MSFS 2024 Community folder.<span class="meta">Version 0.2.4 · 27 Dec 2026 · 56 MB · what changed: see Changelog below</span></span></div>
       <span class="btn">DOWNLOAD</span>
     </a>
     <a class="dl" href="downloads/tower-cab/VATFLOW-Tower-Cab-Maps.zip" download>
@@ -127,7 +127,16 @@
   <h2 id="changelog">Changelog</h2>
   <p>Which version you have: the <code>package_version</code> in <code>Community\vatflow-towercab\manifest.json</code>, or the first line of its <code>READ ME - install.txt</code>.</p>
   <div class="changes">
-    <h3>0.2.3<span class="when">27 Dec 2026</span><span class="tag">LATEST</span></h3>
+    <h3>0.2.4<span class="when">27 Dec 2026</span><span class="tag">LATEST</span></h3>
+    <ul>
+      <li>IDS: NOTAMS/CLOSURES lists the VATSIM ATIS's NOTAMs while the field has a VATSIM ATIS online, so it matches what pilots hear (the FAA D-ATIS only when there is none). The ATIS's time, header and "ADVS YOU HAVE INFO" no longer show up as NOTAMs.</li>
+      <li>IDS: the N / W / S / E tabs of DEPARTURE INTERVALS have one letter size and no longer cover the departure counts.</li>
+      <li>IDS: the AW wind is the field's live ITWS wind at the 32 airports it covers (ATL, MCO, DFW, ORD ...), else the METAR's.</li>
+      <li>Fixed: at fields with separate arrival and departure ATIS (KMCO), the IDS showed the arrival letter as DEP ATIS too and TWR INFO showed none. Now each shows the right letter (TWR INFO and the DBRITE show both).</li>
+    </ul>
+  </div>
+  <div class="changes">
+    <h3>0.2.3<span class="when">27 Dec 2026</span></h3>
     <ul>
       <li>Fixed: <b>Tower SUP desk</b> changes didn't reach the cab in the sim. The sim's browser kept answering with the first copy of the desk's settings it read. A desk change now shows within about a minute and a half.</li>
     </ul>
