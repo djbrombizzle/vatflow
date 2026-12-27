@@ -3,9 +3,10 @@
  * laid out like a real ATCT IDS page (Matt's photo of the Atlanta tower IDS, 2026-12-16), for
  * whichever airport the cab is working (cfg.icao):
  *
- *   top left        A / <ATIS code> <ATIS time>, the approach in use + the arrival runways
+ *   top left        A / <arrival ATIS code> <ATIS time>, the approach in use + the arrival runways
  *   METAR           the airport's METAR, with the Zulu clock
- *   AW              the wind (METAR, else the ATIS)
+ *   AW              the wind: the field's live ITWS wind (magnetic, runwayweather.com) where it has
+ *                   one, else the METAR, else the ATIS
  *   APREQ'S         strips with a VATFLOW FCA release time (REL): destination / time
  *   HOLDS           VATFLOW hub ground stops: airport / until; under it the hub's restrictions
  *                   that name the airport
@@ -13,7 +14,7 @@
  *   NOTAMS/CLOSURES a summary of the ATIS's flags (RNAV OTG, BIRDS, LAHSO ...), then the cab's
  *                   own closures (CLOSURES app), the VATSIM ATIS's NOTAMs and the real FAA D-ATIS
  *                   NOTAMs (atis.info, else datis.clowd.io, direct or through a CORS proxy)
- *   DEP ATIS        the ATIS letter
+ *   DEP ATIS        the departure ATIS letter (KMCO_D_ATIS; a single ATIS is both)
  *   SPLITS          the field's DEL / GND / TWR controllers online (CD / GC / LC)
  *   DEP SPLIT       which directions each departure runway takes (the VATFLOW IDST SID rules,
  *                   else the departures queued for it)
@@ -52,6 +53,7 @@ var IdsView = (function () {
     this.el = el;
     this.cfg = cfg;
     this.metar = null;
+    this.itws = null;           // the live ITWS wind {dirMag, kt, gust} or null
     this.datis = null;          // [{type, datis, time}] or null
     this.hub = null;
     this.cache = {};
@@ -80,6 +82,7 @@ var IdsView = (function () {
   IdsView.prototype.start = function () {
     var self = this, icao = this.cfg.icao;
     VatflowFeed.pollMetars([icao], function (m) { self.metar = m[icao] || null; });
+    if (VatflowOps.pollItws) VatflowOps.pollItws(icao, function (w) { self.itws = w; });
     if (typeof VatflowHub !== "undefined") VatflowHub.listen(function (h) { self.hub = h; });
     (function datis() { self.fetchDatis(); setTimeout(datis, DATIS_MS); })();
   };
@@ -309,7 +312,7 @@ var IdsView = (function () {
     var ops = VatflowStore.get("TWROPS_" + icao, null), es = O.ends(cfg.runways);
     var D = typeof VatflowDepSeq !== "undefined" ? VatflowDepSeq : null, seq = D ? D.stored(icao, now) : null;
     var atis = ops && ops.atis ? ops.atis : null, atisText = atis ? atis.text || "" : "";
-    var wind = this.metar && this.metar.wind ? this.metar.wind : ops && ops.wind;
+    var it = this.itws, wind = it ? { dir: it.dirMag, kt: it.kt, gust: it.gust } : this.metar && this.metar.wind ? this.metar.wind : ops && ops.wind;
     var hub = this.hub, restr = hub ? hub.restrictions : null;
     var arrIds = ops && ops.arr ? ops.arr.ids : [], depIds = seq && seq.depIds && seq.depIds.length ? seq.depIds : ops && ops.dep ? ops.dep.ids : [];
     var shared = D ? D.taxiConfigFor(icao, VatflowStore.get("TAXICFG", null) || undefined, true) : null;
@@ -317,7 +320,8 @@ var IdsView = (function () {
     this.sup = sup;
 
     // top: ATIS, approach, METAR, clock, wind
-    this.set("an", "A / " + esc(atis && atis.code ? atis.code : "-") + (IdsView.atisTime(atisText) ? "&nbsp;&nbsp;" + IdsView.atisTime(atisText) : "") +
+    var arrCode = atis ? atis.arr || atis.code : "", depCode = atis ? atis.dep || atis.code : "";
+    this.set("an", "A / " + esc(arrCode || "-") + (IdsView.atisTime(atisText) ? "&nbsp;&nbsp;" + IdsView.atisTime(atisText) : "") +
       '<span class="is-icao">' + esc(icao) + "</span>");
     this.set("app", ops || (sup && sup.approach) ? esc((sup && sup.approach) || IdsView.approachCode(atisText)) + " " + esc(arrIds.join("/")) : '<span class="is-dim">NO FEED</span>');
     this.set("metar", this.metar && this.metar.raw ? "METAR " + esc(this.metar.raw) : '<span class="is-dim">METAR ' + esc(icao) + " LOADING...</span>");
@@ -346,7 +350,7 @@ var IdsView = (function () {
     IdsView.notamLines([atisText].concat((this.datis || []).map(function (d) { return d.datis; }))).forEach(function (x) { if (!have[x]) { have[x] = true; nl.push(x); } });
     this.set("not", lines(nl.slice(0, 14).map(esc)));
 
-    this.set("letter", esc(atis && atis.code ? atis.code : "-"));
+    this.set("letter", esc(depCode || "-"));
     this.set("spl", lines(IdsView.splitLines(ops && ops.ctl, sup && sup.splits)));
     var rules = shared ? shared.sidRules : {};
     this.set("dsp", lines(IdsView.depSplit(depIds, seq && seq.sids, rules, seq).map(function (x) {

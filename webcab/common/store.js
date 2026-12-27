@@ -6,7 +6,7 @@
 /** The cab's version: shown on TOWER SETUP and written into the download's manifest.json
  * by distribution/make-community-zip.ps1. Bump it with each release and add the release
  * to CHANGELOG.md (and the changelog on vatflow.io/tower-cab.html). */
-var VATFLOW_CAB_VERSION = "0.2.1";
+var VATFLOW_CAB_VERSION = "0.2.2";
 
 var VatflowStore = (function () {
   var mem = {};

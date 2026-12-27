@@ -114,7 +114,7 @@ var TwrInfoView = (function () {
     this.metar = null;
     this.feedError = null;
     this.el = {};
-    var ids = ["icao", "zulu", "atis", "wind", "windArrow", "altim", "metar", "sim", "status"];
+    var ids = ["icao", "zulu", "atis", "wind", "windArrow", "altim", "metar", "sim", "status", "awSrc"];
     for (var i = 0; i < ids.length; i++) this.el[ids[i]] = root.querySelector("#ti-" + ids[i]);
     this.el.icao.textContent = cfg.icao;
     this.samples = [];
@@ -184,7 +184,11 @@ var TwrInfoView = (function () {
     tick();
   };
 
-  /** sim: { zuluSec, windDirTrue, windKt, slpMb } (any field may be missing) */
+  /**
+   * sim: { zuluSec, windDirTrue, windKt, slpMb } (any field may be missing). With no sim (the Web Cab):
+   * liveWind {dirMag, kt, gust, src} instead of windDirTrue / windKt, a wind already averaged (the field's
+   * ITWS wind, else the METAR's), shown as it is: no windshear alert from it.
+   */
   TwrInfoView.prototype.render = function (sim) {
     var pad = VatflowFeed.pad, el = this.el, cfg = this.cfg;
     sim = sim || {};
@@ -200,8 +204,11 @@ var TwrInfoView = (function () {
       if (!last || now - last.t >= 1000) this.samples.push({ t: now, dir: sim.windDirTrue, kt: sim.windKt });
       while (this.samples.length && now - this.samples[0].t > AVG_MS + PEAK_MS) this.samples.shift();
     }
-    var aw = actualWind(this.samples, now, this.gusts);
+    var aw = actualWind(this.samples, now, this.gusts), lw = sim.liveWind;
     this.checkWindshear(sim.moving ? null : windshear(this.samples, now), now);
+    if (!aw && lw && typeof lw.kt === "number") {
+      aw = lw.kt < 3 ? { calm: true } : { dir: lw.dirMag + cfg.magVarDeg, kt: lw.kt, gust: lw.gust || null };
+    }
     if (aw && aw.calm) {
       el.wind.textContent = "CALM";
       el.windArrow.style.display = "none";
@@ -216,6 +223,9 @@ var TwrInfoView = (function () {
       el.wind.textContent = "--- --";
       el.windArrow.style.display = "none";
     }
+    // where AW comes from: the sim at the cab, else (the Web Cab) the field's ITWS / METAR wind
+    var src = "ACTUAL WIND (MAG) - " + (this.samples.length || !lw ? "SIM AT CAB" : lw.src === "ITWS" ? "ITWS (LIVE)" : String(lw.src || ""));
+    if (el.awSrc && el.awSrc.textContent !== src) el.awSrc.textContent = src;
     var big = el.wind.textContent.length > 6 ? "78px" : "";   // gusts: keep it on one line
     if (el.wind.style.fontSize !== big) el.wind.style.fontSize = big;
     el.altim.textContent = m && m.altim ? m.altim : "--.--";

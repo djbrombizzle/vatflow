@@ -36,7 +36,7 @@ var VatflowFeed = (function () {
   /**
    * Reduce a raw feed to what the cab needs.
    * Returns { updated, traffic: [{callsign,lat,lon,x,y,distNm,alt,gs,hdg,type,dep,arr,squawk}],
-   *           controllers: [{callsign,freq,name}], atis: {code,text}|null, arrivals, departures }
+   *           controllers: [{callsign,freq,name}], atis: {code,arr,dep,text}|null, arrivals, departures }
    */
   function summarize(feed, cfg) {
     var center = cfg.arp;
@@ -70,12 +70,17 @@ var VatflowFeed = (function () {
       }
     }
     out.controllers.sort(function (a, b) { return a.callsign < b.callsign ? -1 : 1; });
-    var atis = feed.atis || [];
+    // the field's ATIS: KDCA_ATIS, or an arrival and a departure one (KMCO_A_ATIS / KMCO_D_ATIS): code "E/R"
+    var atis = feed.atis || [], arr = "", dep = "", text = [];
     for (var m = 0; m < atis.length; m++) {
-      if (atis[m].callsign === cfg.atisCallsign) {
-        out.atis = { code: atis[m].atis_code || "", text: (atis[m].text_atis || []).join(" ") };
-      }
+      var cs = String(atis[m].callsign || "").toUpperCase(), code = String(atis[m].atis_code || "").toUpperCase();
+      if (cs !== cfg.atisCallsign && !(cfg.icao && cs.indexOf(cfg.icao + "_") === 0 && /_ATIS$/.test(cs))) continue;
+      text.push((atis[m].text_atis || []).join(" "));
+      if (/_A_ATIS$/.test(cs)) arr = code || arr;
+      else if (/_D_ATIS$/.test(cs)) dep = code || dep;
+      else { arr = arr || code; dep = dep || code; }
     }
+    if (text.length) out.atis = { code: arr && dep && arr !== dep ? arr + "/" + dep : arr || dep, arr: arr, dep: dep, text: text.join(" ") };
     return out;
   }
 

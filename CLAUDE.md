@@ -252,7 +252,9 @@ is globals). Tests `node scripts/test-web-cab.mjs`; it fails when a file the pag
   intervals need it); pop-outs read the same localStorage, and two readers would print strips twice.
 - Video maps: `cfg.facilitiesBase` = the hub's `/hub/vnas-maps/<ARTCC>.json` (vatflow-hub `vnas-restrictions.js`; vNAS refuses other sites
   the ARTCC file). The map drawings are read from vNAS directly.
-- No sim: TWR INFO gets the METAR's wind as its wind sensor and no sim altimeter; the runway / windshear alarms have no sound.
+- No sim: TWR INFO's AW (and the IDS's AW everywhere) is the field's live ITWS wind (`VatflowOps.pollItws`, runwayweather.com,
+  magnetic, CORS open, 32 airports), else the METAR's; no sim altimeter; the runway / windshear alarms have no sound.
+  Fields with an arrival and a departure ATIS keep both letters (`VatflowOps.atisFor`: `arr`, `dep`).
 
 ## Tower SUP desk (sup.html)
 

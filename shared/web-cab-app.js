@@ -137,10 +137,16 @@
         var info = new TwrInfoView(tiEl.querySelector("#ti-root"), cfg);
         info.startMetar();
         VatflowFeed.poll(cfg, function (s) { info.setFeed(s); }, function (e) { info.setFeedError(e); });
-        // no sim here: the wind sensor reads the METAR's wind (true, like the sim's), and no sim altimeter
+        // no sim here: AW is the field's live ITWS wind (magnetic, runwayweather.com) where it has one, else the
+        // METAR's (true, made magnetic); no windshear alarm and no sim altimeter
+        var itws = null;
+        VatflowOps.pollItws(cfg.icao, function (w) { itws = w; });
         setInterval(function () {
           var w = info.metar && info.metar.wind, sim = { zuluSec: zuluSec() };
-          if (w && /^\d{3}$/.test(w.dir)) { sim.windDirTrue = +w.dir; sim.windKt = w.kt; }
+          if (itws) sim.liveWind = itws;
+          else if (w && /^\d{3}$/.test(w.dir)) {
+            sim.liveWind = { dirMag: ((+w.dir - (cfg.magVarDeg || 0)) % 360 + 360) % 360, kt: w.kt, gust: w.gust || null, src: "METAR" };
+          }
           info.render(sim);
         }, 500);
       });
