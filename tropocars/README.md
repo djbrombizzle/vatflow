@@ -30,6 +30,12 @@ asks whether you diverted:
   The logbook marks it as diverted.
 - **No** files nothing and keeps the flight going, so you can fly on to the destination.
 
+### A flight that will not file
+
+If the server refuses a finished flight for good (for example the simulator crashed and left a landing rate that is not real), TropoCARS says so and
+shows **Discard flight**. It drops that flight unfiled, with no pay; the bid stays on your schedule so you can fly it again. A flight that only failed
+to send (no connection) is kept: press **Send again**.
+
 ### Live Map
 
 During a flight TropoCARS sends the aircraft's position, altitude, heading and ground speed to Tropo every
